@@ -35,10 +35,26 @@ PMAP = (_rj(os.path.join(_A, 'price_map.json')).get('map') or {}) if os.path.exi
 DIMF = (_rj(os.path.join(_A, 'dims_fill.json')).get('items') or {}) if os.path.exists(os.path.join(_A, 'dims_fill.json')) else {}
 DIMR = (_rj(os.path.join(_A, 'dims_review.json')).get('items') or {}) if os.environ.get('FSU_DIMS_REVIEW') == '1' and os.path.exists(os.path.join(_A, 'dims_review.json')) else {}
 PR = _rj(os.path.join(_A, 'prais_rows.json')) if os.path.exists(os.path.join(_A, 'prais_rows.json')) else []
+# 28.11.2026 (агент anufriev, ответы технолога 18.11 и 20.11): ошибки выгрузки 1С 17.11 на карточках (assort/dims_cf.json: fix/drop)
+#   и характеристики из ответов сотрудников (assort/char_add.json — опора против опрокидывания)
+DIMC = (_rj(os.path.join(_A, 'dims_cf.json')).get('items') or {}) if os.path.exists(os.path.join(_A, 'dims_cf.json')) else {}
+CHADD = (_rj(os.path.join(_A, 'char_add.json')).get('items') or {}) if os.path.exists(os.path.join(_A, 'char_add.json')) else {}
 COLS = _rj(os.path.join(_A, 'colors.json')) if os.path.exists(os.path.join(_A, 'colors.json')) else {}
 OKNIGHT = {'katrin-kreslo', 'samba-box4-stul', 'chestermen-kreslo', 'metro-urna', 'kombi-urna', 'domik-urna', 'karandash-urna-213351698', 'opora-urna-statsionarnaya', 'zamok-urna', 'atlant-kreslo-1030986919', 'milan-kreslo'}
 try: OKNIGHT |= set(_rj(os.path.join(FSU, 'assort', 'oknight.json')))   # 22.11.2026: ночные интерьеры хитов (80% объёма), проверены Claude, Т. В. смотрит утром
 except (OSError, ValueError): pass   # нет файла — только встроенный список
+# 28.11.2026 (№437, агент sait2): контент FTP fabrikant.su → карточки. assort/info_add.json {код: [пути]} — новая инфографика маркетплейсов
+#   (папки /infographic/, привязанные к карточке автоматически «точно», не больше 40 на карточку вместе с info_all.json),
+#   assort/photo_add.json {код: [пути]} — новые фото товара из /catalog/products/; оба файла — из work/agents/sait2/tools/ftp_pick.py.
+#   Пути — только локальные копии FTP (work/fsu/ftp_extra) и копии сайта; FSU_INFO_ADD / FSU_PHOTO_ADD — другой файл (проверка на копии).
+def _paths(fn, env, roots):
+    p = os.environ.get(env) or os.path.join(_A, fn)
+    try: d = _rj(p)
+    except (OSError, ValueError): return {}
+    if not isinstance(d, dict): return {}
+    return {k: [x for x in v if isinstance(x, str) and x.startswith(roots) and '..' not in x] for k, v in d.items() if isinstance(k, str) and isinstance(v, list)}
+INFO_ADD = _paths('info_add.json', 'FSU_INFO_ADD', (FSU + '/ftp_extra/',))
+PHOTO_ADD = _paths('photo_add.json', 'FSU_PHOTO_ADD', (FSU + '/ftp_extra/', '/home/claude/build/'))
 DESCN = _rj(os.path.join(FSU, 'desc', 'ok.json')) if os.path.exists(os.path.join(FSU, 'desc', 'ok.json')) else {}
 DESCN = {k: v.strip() for k, v in (DESCN.items() if isinstance(DESCN, dict) else []) if isinstance(k, str) and isinstance(v, str) and 150 <= len(v.strip()) <= 2000}   # CG-67: проверка формата
 DESC_USED = []
@@ -224,6 +240,7 @@ for it in ITEMS:
         seen.add(p); L.append({'p': p, 'ai': ai, 'k': kind})
     for ph in (d.get('photos') or it.get('photos') or []): add(fpath(ph.get('src')))
     for p in g.get('studio', []) + g.get('detail_files', []): add(fpath(p))
+    for p in PHOTO_ADD.get(c, []): add(fpath(p))   # №437: новые фото товара с FTP
     # 21.11.2026, Т. В. («Катрин»: спинка сзади нарисована неверно): «три четверти сзади» ИИ путает — переносит строчку лицевой стороны на спинку;
     #   такие кадры не ставим совсем; отдельные неудачные кадры — в work/fsu/ai/_reject.json {"код": ["вид", …]}
     for v, _ in AIV:
@@ -240,6 +257,7 @@ for it in ITEMS:
         if os.path.exists(q): add(q, True, v)
     for q in sorted(glob.glob(os.path.join(AI, c, 'col', '*.png'))): add(q, True, 'cv:' + os.path.basename(q)[:-4])   # фото исполнения по цвету (после ✅ Т. В.)
     for p in INFO.get(c, []): add(p, False, 'info')   # 21.11.2026, Т. В.: «где вся инфографика с FTP» — в галерею после фото и интерьеров
+    for p in INFO_ADD.get(c, []): add(fpath(p), False, 'info')   # №437: инфографика маркетплейсов из новых папок FTP (assort/info_add.json)
     gal[c] = L; need.update(x['p'] for x in L)
 for f in ('fsu_photo_gap',): pass
 K2 = {}; DH = {}; bad = []
@@ -346,6 +364,23 @@ for it in ITEMS:
             elif _mode == 'fix': _g['v'][_i][1] = _dx[_n]
         for _k in ('w', 'dp', 'h'):
             if _dx.get(_k) and (_mode == 'fix' or not (e[_k] if _k != 'h' else any(e['h']))): e[_k] = _dx[_k]
+    _cf = DIMC.get(c)
+    if _cf:   # 28.11.2026: подтверждённые технологом ошибки — исправить или убрать до свежей выгрузки 1С
+        _g = next((g0 for g0 in ch if g0['t'] == 'Габариты'), None)
+        if _g is not None:
+            _g['v'] = [v for v in _g['v'] if v[0] not in (_cf.get('drop') or [])]
+            for _n, _val in (_cf.get('fix') or {}).items():
+                _i = next((j for j, v in enumerate(_g['v']) if v[0] == _n), None)
+                if _i is None: _g['v'].append([_n, _val])
+                else: _g['v'][_i][1] = _val
+        for _n, _k in (('Ширина', 'w'), ('Глубина', 'dp')):
+            if _n in (_cf.get('drop') or []): e[_k] = None
+        if _cf.get('h'): e['h'] = _cf['h']
+    for _n, _val in ((CHADD.get(c) or {}).get('v') or []):   # 28.11.2026: характеристики из ответов сотрудников
+        _gt = CHADD[c].get('group') or 'Конструкция'
+        _g = next((g0 for g0 in ch if g0['t'] == _gt), None)
+        if _g is None: _g = {'t': _gt, 'v': []}; ch.append(_g)
+        if not any(v[0] == _n for v in _g['v']): _g['v'].append([_n, _val])
     ft = [{'n': clean(f.get('name')), 'i': img(fpath((f.get('image') or {}).get('src'))) if f.get('image') else None} for f in ((d.get('features') or {}).get('items') or [])]
     desc = re.split(r'По прайсу', clean(d.get('description')))[0].strip()
     if len(re.sub(r'<[^>]+>', '', desc)) < 200 and DESCN.get(c): desc = DESCN[c]; DESC_USED.append(c)   # 22.11.2026, Т. В.: «полное описание — если нет, написать» (work/fsu/desc/out.json, проверено Claude)

@@ -119,7 +119,7 @@
     if (learned.lvl !== HW) { AUTO = learned.lvl; WHY = learned.why || 'так было в прошлый раз'; }
   }
   var choice = rd(KEY);
-  // 28.10.2026: своего выбора качества нет — следуем «Производительности» портала (assets/site.js, «t14.power»): «Экономно» → низкое, «Сотрудник13» → высокое
+  // 28.10.2026: своего выбора качества нет — следуем «Производительности» портала (assets/site.js, «t14.power»): «Экономно» → низкое, «Сотрудник18» → высокое
   if (!NAMES[choice]) { var pw = rd('t14.power'); choice = pw === 'eco' ? 'low' : pw === 'max' ? 'high' : 'auto'; }
   var LVL = choice === 'auto' ? AUTO : choice;
   function saveMem() { mem.ua = ua; wr(MEM, JSON.stringify(mem)); }
@@ -127,11 +127,14 @@
   saveMem();
 
   // ---------- what each level means (3D) ----------
-  var HI_PR0 = Math.min(COARSE ? (ANDR ? 1.75 : IOS ? 3 : 1.5) : 2, DPR);   // as index.html set it before 26.10
+  // 28.11.2026 (реестр № 401, «скорость на iPhone»): iPhone/iPad на «Высоком» — чёткость 2,25–2,5× вместо 3× (нижняя граница 2,25× у новых iPhone —
+  // как решил Т. В. 26.10): на экране ~460 точек на дюйм со сглаживанием разница не видна, а точек считать в 1,8 раза меньше (2,25×) — 1,44 (2,5×).
+  var HI_PR0 = Math.min(COARSE ? (ANDR ? 1.75 : IOS ? 2 : 1.5) : 2, DPR);   // as index.html set it before 26.10 (iPhone 3 → 2: 28.11.2026)
   function P(l) {
     l = l || LVL;
-    if (l === 'high') return { aa: true, pr0: HI_PR0, prMin: Math.min(DPR, IOS_TOP ? 2.25 : 1), prMax: Math.min(DPR, IOS ? 3 : 2), shadow: 2, map: (IOS || !COARSE) ? 4096 : 2048,
-      ground: IOS_TOP ? 2 : 2.5, idle: 0, shEvery: 0, labMs: 0, precip: 1, lite: false };
+    if (l === 'high') return { aa: true, pr0: HI_PR0, prMin: Math.min(DPR, IOS_TOP ? 2.25 : 1), prMax: Math.min(DPR, IOS ? 2.5 : 2), shadow: 2, map: IOS ? 2048 : !COARSE ? 4096 : 2048,
+      // 28.11.2026: iPhone — тени 2048 (тени у камеры, pbr_part: 2–4 см на точку вблизи; память 16 МБ вместо 64), площадки по 2,5 м, как на компьютере
+      ground: 2.5, idle: 0, shEvery: 0, labMs: 0, precip: 1, lite: false };
     if (l === 'mid') return { aa: true, pr0: Math.min(DPR, 1.25), prMin: Math.min(DPR, .85), prMax: Math.min(DPR, 1.25), shadow: 0, map: 0,   // 26.10.2026: «Среднее» — без теней
       ground: 2.5, idle: 1500, shEvery: 0, labMs: 0, precip: 1, lite: false };
     return { aa: false, pr0: Math.min(DPR, .75), prMin: Math.min(DPR, .75), prMax: Math.min(DPR, 1), shadow: 0, map: 0,
@@ -224,7 +227,7 @@
     applyLevel = function (first) {
       var p = P(), sm = r.shadowMap, changed = false;
       var lp = first && choice === 'auto' && learned && learned.lvl === LVL && learned.pr ? learned.pr : null;   // чёткость, на которой устройство осталось в прошлый раз
-      var want = Math.min(p.prMax, Math.max(p.prMin, lp || (first && LVL === 'high' ? r.getPixelRatio() : p.pr0)));
+      var want = Math.min(p.prMax, Math.max(p.prMin, lp || (first && LVL === 'high' && !IOS ? r.getPixelRatio() : p.pr0)));   // iPhone: с 2× (28.11.2026)
       if (Math.abs(want - r.getPixelRatio()) > .001) setPR(want); else pr = r.getPixelRatio();
       if (sm) {
         var en = p.shadow > 0, type = p.shadow === 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -355,7 +358,9 @@
     // index.html frame(): how long the model may stay without a redraw while nothing moves
     idleMs: function (lite) { var i = P().idle; return i || (lite ? 1500 : 500); },
     // shadows are redrawn while the model stands still; on «Среднем» not more often than every 1,5 s
-    shadowDue: function (t) { var e = P().shEvery; if (!e) return true; if (t - lastShadow < e) return false; lastShadow = t; return true; },
+    // 28.11.2026: need — в сцене что-то поменялось (склейка, небо, слой, выбор); без этого перерисовка в покое (раз в 0,5 с)
+    // тени не пересчитывает: тень не зависит от того, откуда смотрим, а pbr_part сам просит её при сдвиге теневой камеры. Раз в 3 с — всё равно.
+    shadowDue: function (t, need) { var e = P().shEvery; if (!e) { if (need === false && t - lastShadow < 3000) return false; lastShadow = t; return true; } if (t - lastShadow < e) return false; lastShadow = t; return true; },
     // labels follow the moving model; on «Низком» not more often than every 0,1 s, and once more as soon as it stops
     labelsDue: function (t, last, moved) {
       if (!moved) { if (labLate) { labLate = false; return true; } return false; }

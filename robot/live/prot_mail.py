@@ -38,10 +38,10 @@ def _ext(n):
 
 def _stem(n):
     s = unicodedata.normalize('NFC', os.path.splitext(str(n or ''))[0]).lower().replace('ё', 'е')
-    return re.sub(r'\.(docx?|pdf|xlsx?)$', '', re.sub(r'\s*\(\d\)\s*$', '', s)).strip()
+    return re.sub(r'\.(docx?|pdf|xlsx?|odt|rtf|jpe?g|png)$', '', re.sub(r'\s*\(\d\)\s*$', '', s)).strip()
 
 
-# REDACTED_B64_9 текст файла
+# REDACTED_B64_12 текст файла
 def _docx_lines(xml):
     """document.xml → строки: абзацы как есть, строка таблицы — «ячейка | ячейка» (вложенные таблицы — тоже)"""
     out, par, stack = [], [], []
@@ -105,7 +105,7 @@ def text_of(path):
         return [], 'не прочитался (%s)' % e.__class__.__name__
 
 
-# REDACTED_B64_9 разбор протокола
+# REDACTED_B64_12 разбор протокола
 MON = (('январ', 1), ('феврал', 2), ('март', 3), ('апрел', 4), ('ма', 5), ('июн', 6), ('июл', 7), ('август', 8), ('сентябр', 9), ('октябр', 10), ('ноябр', 11), ('декабр', 12))   # «март» раньше «ма»
 D_NUM = r'(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)'
 D_TXT = r'«?(\d{1,2})»?\s+(январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр)[а-я]*\s+(\d{4})'
@@ -316,7 +316,9 @@ def run(L, log, jload, jsave, publish, publish_file, now):
                     p = os.path.join(L, 'arch', 'files', a['sha'] + _ext(a.get('n')))
                     if os.path.exists(p) and os.path.getsize(p) <= FILE_MAX:
                         with open(p, 'rb') as fb: raw = fb.read()
-                        if not publish_file(a['sha'], raw): ok = False; break          # не выложился — письмо разберём в следующий проход
+                        try: okf = publish_file(a['sha'], raw)
+                        except Exception: okf = False                                    # 28.11 (Рекс r020): сбой выкладки не роняет проход
+                        if not okf: ok = False; break          # не выложился — письмо разберём в следующий проход
                         group.append((a, p, len(raw)))
                     elif a['sha'] in f2c:                                               # старая запись (до 28.11): файл уже выложен, на хостинге удалён
                         o = cards[f2c[a['sha']]]
@@ -341,7 +343,9 @@ def run(L, log, jload, jsave, publish, publish_file, now):
     st['items'] = allc
     if new or upd: st['dirty'] = True
     if st.get('dirty') or not st.get('pub'):
-        if publish('prot.bin', {'v': 2, 't': now.strftime('%Y-%m-%dT%H:%M'), 'items': out}) is not False:
+        try: okp = publish('prot.bin', {'v': 2, 't': now.strftime('%Y-%m-%dT%H:%M'), 'items': out}) is not False
+        except Exception: okp = False                                                    # 28.11 (Рекс r020): повтор в следующий проход
+        if okp:
             st['pub'] = now.strftime('%Y-%m-%dT%H:%M'); st.pop('dirty', None)
     jsave('prot.json', st)
     return {'state': 'ok', 'n': len(out), 'new': new, 'upd': upd, 'ok': sum(1 for x in out if x.get('st') == 'ok'),

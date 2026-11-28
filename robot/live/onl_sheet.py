@@ -114,14 +114,17 @@ def run(L, CODE, log, jload, jsave, publish, now=None):
     # 1) Claude положил code/online.json пакетом (как с 19.11) — основа для всех полей; цены — более свежие из двух
     po = os.path.join(CODE, 'online.json')
     if os.path.exists(po) and st.get('m') != os.path.getmtime(po):
-        with open(po, encoding='utf-8') as f: oj = json.load(f)
+        try:                                               # 28.11 (Рекс r019): битый online.json не мешает чтению таблицы
+            with open(po, encoding='utf-8') as f: oj = json.load(f)
+            if isinstance(oj, dict) and oj.get('arts'):
+                new = dict(oj)
+                if last and str(last.get('t') or '') > str(oj.get('t') or ''):
+                    for k in ('prices', 't', 'thr', 'psrc'):
+                        if k in last: new[k] = last[k]
+                if publish('onl.bin', new): last = new; jsave('onl_last.json', new); res['code'] = new.get('t')
+        except Exception as e:
+            st['err'] = 'code/online.json: ' + e.__class__.__name__; log('  ! онлайн-цены (code/online.json):', e.__class__.__name__)
         st['m'] = os.path.getmtime(po)
-        if isinstance(oj, dict) and oj.get('arts'):
-            new = dict(oj)
-            if last and str(last.get('t') or '') > str(oj.get('t') or ''):
-                for k in ('prices', 't', 'thr', 'psrc'):
-                    if k in last: new[k] = last[k]
-            if publish('onl.bin', new): last = new; jsave('onl_last.json', new); res['code'] = new.get('t')
         jsave('onl_pub.json', st)
     # 2) Google Таблица цен — раз в EVERY
     gd = _gd()
@@ -132,7 +135,7 @@ def run(L, CODE, log, jload, jsave, publish, now=None):
             with open(po, encoding='utf-8') as f: base = json.load(f)
         try:
             r = gd.get_file(L, SHEET_ID)
-            if not r.get('ok'): raise RuntimeError('Диск: %s' % r.get('err'))
+            if not r.get('ok'): raise RuntimeError('Диск: ошибка веб-приложения')   # 28.11 (Рекс r019): текст ответа Диска в статус не выносим
             if r.get('mod') and r.get('mod') == st.get('mod') and st.get('h'): res['state'] = 'таблица не менялась'
             elif not isinstance(base, dict) or not base.get('arts'): raise RuntimeError('нет основы online.json (arts)')
             else:

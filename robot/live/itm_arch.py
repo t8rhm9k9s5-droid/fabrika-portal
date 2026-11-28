@@ -59,9 +59,9 @@ def _file_1c(M, raw, mv, log):
         for u, lab in mv:
             try:
                 M.uid('STORE', str(u), '+FLAGS', '(\\Seen)')
-                typ, _ = M.uid('MOVE', str(u), '"%s"' % IT.utf7_encode(lab))      # 19.11.2026: Gmail — MOVE в ярлык = из «Входящих» в папку (снять \\Inbox при выбранной INBOX нельзя)
-                if typ != 'OK':
-                    M.uid('STORE', str(u), '+X-GM-LABELS', '("%s")' % IT.utf7_encode(lab))
+                typ, _ = _move(M, u, '"%s"' % IT.utf7_encode(lab))      # 19.11.2026: Gmail — MOVE в ярлык = из «Входящих» в папку (снять \\Inbox при выбранной INBOX нельзя)
+                if typ != 'OK':                                         # 28.11.2026 (№137): не перенеслось — в счёт не идёт; остаток подберёт tidy_1c
+                    M.uid('STORE', str(u), '+X-GM-LABELS', '("%s")' % IT.utf7_encode(lab)); continue
                 n += 1
             except Exception as e: log('  ! 1c@: не перенёс письмо', u, lab, e.__class__.__name__)
     except Exception as e: log('  ! 1c@: перенос писем по папкам', e.__class__.__name__, e)
@@ -70,6 +70,198 @@ def _file_1c(M, raw, mv, log):
 
 MTS_FROM = 'user38@example.org'   # 20.11.2026: детализации МТС (mts.py берёт .xls из arch/files) — после сохранения вложения в «Учтено на портале»
 CCTV_FROM = 'user32@example.org'   # 19.11.2026: письма регистраторов — снимки .jpg тоже в arch/files (cctv.py → портал)   # 13.11.2026, Т. В.: «расходы транспорта и обходы охраны — выводить на портал»
+
+
+# 28.11.2026, реестр №137 «Робот: раскладывать ящик 1c@ сам после разбора». Почему ящик не разбирался:
+#  • _file_1c переносил письмо ОДИН раз — в момент первого разбора; сбой переноса (или письмо, разобранное до 19.11) — навсегда во «Входящих»;
+#  • письма с ярлыком «Учтено на портале» / «Не для портала» (их ставит Claude после внесения на портал) из «Входящих» никто не убирал;
+#  • itm_sort / itm_tidy раскладывают только itm@ (Mail.ru) и при read=1c выключены — для 1c@ они не работают;
+#  • письма камер старше 4 дней в корзину носил Claude руками (вечерний цикл), робот — нет; итога раскладки в status не было.
+# tidy_1c — в том же сеансе IMAP, после разбора (run_box). Только перенос по ярлыкам Gmail (MOVE из «Входящих» = снять \\Inbox), без \\Deleted
+# и EXPUNGE. Единственное удаление — письма cctv@ в «Видеонаблюдении» старше 4 дней → в корзину Gmail (решение Т. В. 27.11), раз в сутки.
+#   1) раз в час «Входящие» (только уже разобранные письма, UID ≤ отметки архива): от cctv@ → «Видеонаблюдение»; отчёт учтён (в реестре
+#      есть r) или МТС с сохранённой детализацией → «Учтено на портале» (прочитанными, как _file_1c);
+#      ПРОЧИТАННЫЕ письма с ярлыком «Учтено на портале» / «Не для портала» → из «Входящих» в этот ярлык (флаги не меняются);
+#      остальное (письма людей, ждущие решения, непрочитанные) — не трогается;
+#   2) раз в сутки «Видеонаблюдение»: от cctv@ (адрес точно), дата письма старше 4 суток и письмо есть в реестре → в корзину (папка с флагом \\Trash).
+# Режим — code/mail_cfg.json → "tidy_1c": "off" (выключено) | "plan" (только подсчёт) | иначе — работает.
+NOPORTAL_LABEL = 'Не для портала'
+HAND_LABELS = (DONE_LABEL, NOPORTAL_LABEL)
+TIDY_EVERY, TIDY_CAP, TIDY_BUDGET = 3600, 300, 25
+TRASH_DAYS, TRASH_CAP = 4, 500
+_HDR = 'BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE MESSAGE-ID)]'
+
+
+def _move(M, u, box):
+    """UID MOVE (RFC 6851). imaplib Python 3.6 до 3.6.7 не знает MOVE в uid() → команда напрямую (как itm_rules.uid_move)"""
+    try: return M.uid('MOVE', str(u), box)
+    except imaplib.IMAP4.error as e:
+        if 'unknown' not in str(e).lower(): raise
+        return M._simple_command('UID', 'MOVE', str(u), box)
+
+
+def _mid(msg, frm, subj, t):
+    """ключ письма в реестре arch_index.jsonl (тот же, что у строки run_box)"""
+    return hashlib.sha256(str(msg['Message-ID'] or (frm + subj + t)).encode('utf-8')).hexdigest()[:16]
+
+
+def _head(x):
+    """ответ FETCH (кортеж) → (uid, флаги, ярлыки Gmail, дата письма (эпоха) или None, mid, отправитель)"""
+    meta = x[0].decode('utf-8', 'replace') if isinstance(x[0], bytes) else str(x[0])
+    mu = re.search(r'UID (\d+)', meta)
+    fl = (re.search(r'FLAGS \(([^)]*)\)', meta) or [0, ''])[1]
+    idate = None
+    try:
+        tt = imaplib.Internaldate2tuple(meta.encode('utf-8'))
+        if tt: idate = time.mktime(tt)
+    except Exception: pass  # нет даты — письмо не удаляется
+    msg = email.message_from_bytes(x[1] or b'', policy=email.policy.default)
+    _n, frm = IT.addr(msg['From']); subj = IT.clean(msg['Subject']).strip()
+    try: t = email.utils.parsedate_to_datetime(msg['Date']).astimezone(IT.MSK).strftime('%Y-%m-%dT%H:%M')
+    except Exception: t = ''
+    return (int(mu.group(1)) if mu else None), fl, _labels(meta), idate, _mid(msg, frm, subj, t), frm
+
+
+def _labels(meta):
+    """X-GM-LABELS (…) → множество имён ярлыков (раскодированы из modified UTF-7)"""
+    i = meta.find('X-GM-LABELS (')
+    if i < 0: return set()
+    i += len('X-GM-LABELS ('); out = []
+    while i < len(meta) and meta[i] != ')':
+        c = meta[i]
+        if c == ' ': i += 1; continue
+        if c == '"':
+            j, buf = i + 1, ''
+            while j < len(meta) and meta[j] != '"':
+                if meta[j] == '\\' and j + 1 < len(meta): j += 1
+                buf += meta[j]; j += 1
+            out.append(buf); i = j + 1; continue
+        j = i
+        while j < len(meta) and meta[j] not in ' )': j += 1
+        out.append(meta[i:j]); i = j
+    return set(IT.utf7_decode(x) for x in out)
+
+
+def _fetch(M, uids, what):
+    for i in range(0, len(uids), 100):
+        typ, d = M.uid('FETCH', ','.join(str(u) for u in uids[i:i + 100]), what)
+        for x in (d or []) if typ == 'OK' else []:
+            if isinstance(x, tuple): yield x
+
+
+def _tidy_mode(path=None):
+    p = path or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mail_cfg.json')
+    try: v = str((json.loads(_rd(p, encoding='utf-8')) or {}).get('tidy_1c') or '').strip().lower()
+    except Exception: v = ''
+    return v if v in ('off', 'plan') else 'on'
+
+
+def _idx_scan(L, ts):
+    """реестр писем → ts['rep'] (mid учтённых: отчёт разобран / МТС сохранена), ts['cam'] (mid писем камер); читается с прошлого места"""
+    p = os.path.join(L, 'state', 'arch_index.jsonl')
+    rep, cam = list(ts.get('rep') or []), list(ts.get('cam') or [])
+    try: size = os.path.getsize(p)
+    except Exception: return set(rep), set(cam)
+    off = int(ts.get('off') or 0)
+    if off > size: off, rep, cam = 0, [], []                       # реестр пересоздан — с начала
+    with open(p, 'rb') as f:
+        f.seek(off)
+        for ln in f:
+            if not ln.endswith(b'\n'): break                          # строка дописывается — в следующий раз
+            off += len(ln)
+            try: r = json.loads(ln.decode('utf-8'))
+            except Exception: continue
+            fr, mid = str(r.get('fr') or ''), r.get('mid')
+            if not mid: continue
+            if r.get('r') or (fr == MTS_FROM and any(a.get('p') for a in r.get('a') or [])): rep.append(mid)
+            if fr == CCTV_FROM: cam.append(mid)
+    ts['off'], ts['rep'], ts['cam'] = off, rep[-40000:], cam[-40000:]
+    return set(ts['rep']), set(ts['cam'])
+
+
+def tidy_1c(M, all_fl, inbox_raw, inbox_last, L, jload, jsave, log, budget=TIDY_BUDGET, now=None, md=None):
+    """→ итог для status: {'t', 'mode', 'moved': {ярлык: n}, 'left', 'wait', 'trash': {...}, 'err'} (только числа — без тем и адресов)"""
+    md = md or _tidy_mode()
+    now = now or time.time()
+    res = {'t': IT._now().strftime('%Y-%m-%dT%H:%M'), 'mode': md, 'moved': {}, 'err': []}
+    if md == 'off': return res
+    t0 = time.time()
+    ts = jload('tidy_1c.json', {}) or {}
+    rep, cam = _idx_scan(L, ts)
+    names = {name: raw for raw, name, flags in all_fl or []}
+    # 1) «Входящие»: раз в час (или продолжить прошлый проход)
+    if inbox_last and (now - float(ts.get('sweep_ts') or 0) >= TIDY_EVERY or ts.get('cur')):
+        typ, _ = M.select('"%s"' % inbox_raw, readonly=(md != 'on'))
+        if typ == 'OK':
+            cur = int(ts.get('cur') or 0)
+            typ, d = M.uid('SEARCH', None, 'UID', '%d:%d' % (cur + 1, int(inbox_last)))
+            uids = sorted(int(u) for u in (d[0] or b'').split() if cur < int(u) <= int(inbox_last)) if typ == 'OK' else []
+            left = int(ts.get('left_run') or 0) if cur else 0
+            wait = int(ts.get('wait_run') or 0) if cur else 0
+            done_all, n = True, 0
+            for x in _fetch(M, uids, '(FLAGS X-GM-LABELS %s)' % _HDR):
+                u, fl, labs, _d, mid, frm = _head(x)
+                if u is None: continue
+                if time.time() - t0 > budget or n >= TIDY_CAP: done_all = False; break
+                seen = '\\Seen' in fl
+                lab, mark = None, False
+                if frm == CCTV_FROM: lab, mark = CCTV_LABEL, True              # разобрано роботом (камеры)
+                elif mid in rep: lab, mark = DONE_LABEL, True                 # отчёт учтён роботом
+                else:
+                    hand = [h for h in HAND_LABELS if h in labs]
+                    if hand and seen: lab = hand[0]                           # учтено / не для портала — решение уже принято
+                    elif hand: wait += 1                                      # ярлык есть, но не прочитано — ждёт человека
+                    else: left += 1
+                if lab and lab not in names:
+                    res['err'].append('нет ярлыка ' + lab); lab = None; left += 1
+                if lab:
+                    n += 1
+                    if md == 'on':
+                        try:
+                            if mark and not seen: M.uid('STORE', str(u), '+FLAGS', '(\\Seen)')
+                            typ_, _ = _move(M, u, '"%s"' % names[lab])
+                            if typ_ == 'OK': res['moved'][lab] = res['moved'].get(lab, 0) + 1
+                            else: res['err'].append('MOVE ' + lab)
+                        except Exception as e:
+                            res['err'].append('MOVE %s: %s' % (lab, e.__class__.__name__)); log('  ! 1c@ раскладка:', u, lab, e.__class__.__name__)
+                    else: res['moved'][lab] = res['moved'].get(lab, 0) + 1
+                cur = u
+            if done_all:
+                ts.update({'cur': 0, 'sweep_ts': now, 'left': left, 'wait': wait}); ts.pop('left_run', None); ts.pop('wait_run', None)
+            else: ts.update({'cur': cur, 'left_run': left, 'wait_run': wait})
+        else: res['err'].append('INBOX не открывается')
+    res['left'], res['wait'] = ts.get('left'), ts.get('wait')
+    # 2) камеры: раз в сутки — «Видеонаблюдение» → корзина (единственное разрешённое удаление)
+    today = IT._now().strftime('%Y-%m-%d'); trashed = 0
+    if ts.get('trash_day') != today and time.time() - t0 < budget:
+        tr = {'day': today, 'n': 0, 'skip': 0}
+        box = names.get(CCTV_LABEL)
+        trash = next((raw for raw, name, flags in all_fl or [] if '\\trash' in (flags or '').lower()), None)
+        if not box or not trash: tr['err'] = 'нет папки «Видеонаблюдение» или корзины'
+        else:
+            cut = now - TRASH_DAYS * 86400
+            typ, _ = M.select('"%s"' % box, readonly=(md != 'on'))
+            typ, d = M.uid('SEARCH', None, 'FROM', '"%s"' % CCTV_FROM, 'BEFORE', time.strftime('%d-%b-%Y', time.localtime(cut))) if typ == 'OK' else ('NO', [b''])
+            uids = sorted(int(u) for u in (d[0] or b'').split()) if typ == 'OK' else []
+            full = len(uids) <= TRASH_CAP
+            for x in _fetch(M, uids[:TRASH_CAP], '(INTERNALDATE %s)' % _HDR):
+                u, _fl, _l, idate, mid, frm = _head(x)
+                if time.time() - t0 > budget: full = False; break
+                if u is None or frm != CCTV_FROM or not idate or idate >= cut or mid not in cam: tr['skip'] += 1; continue
+                if md != 'on': tr['n'] += 1; continue
+                try:
+                    typ_, _ = _move(M, u, '"%s"' % trash)                 # MOVE в [Gmail]/Корзина: Gmail хранит 30 дней; EXPUNGE / \\Deleted — нет
+                    if typ_ == 'OK': tr['n'] += 1
+                    else: tr['err'] = 'MOVE в корзину: ' + str(typ_)
+                except Exception as e: tr['err'] = 'MOVE в корзину: ' + e.__class__.__name__
+            if full and not tr.get('err'): ts['trash_day'] = today
+        ts['trash'] = tr; trashed = tr['n']
+    res['trash'] = ts.get('trash')
+    res['err'] = res['err'][:5]
+    jsave('tidy_1c.json', ts)
+    if res['moved'] or trashed:
+        log('1c@ раскладка:', ', '.join('%s %d' % kv for kv in res['moved'].items()) or '—', '; камеры в корзину', trashed)
+    return res
 KEEP_LAST = 2
 # 28.11.2026 (№421): протоколы переговоров ОМТС часто присылают фото скана с телефона — снимки .jpg/.png из таких писем тоже в arch/files
 #   (prot_mail.py выкладывает их в «Документы → Протоколы переговоров»); от 40 КБ — логотипы и картинки подписи мельче; остальные картинки из почты, как и раньше, не сохраняются
@@ -186,7 +378,8 @@ def run_box(L, ingest, log, jload, jsave, host, me, pw, pick, stname, label, who
         raise
     try:
         M.login(me, pw)
-        fl = pick(IT.folders(M))
+        all_fl = IT.folders(M)                                # 28.11.2026 (№137): полный список с флагами — для раскладки 1c@ (корзина — по флагу \\Trash)
+        fl = pick(all_fl)
         res['folders'] = [n for _, n in fl]
         pending = 0
         with open(idx, 'a', encoding='utf-8') as out:
@@ -236,7 +429,7 @@ def run_box(L, ingest, log, jload, jsave, host, me, pw, pick, stname, label, who
                     try: t = email.utils.parsedate_to_datetime(msg['Date']).astimezone(IT.MSK).strftime('%Y-%m-%dT%H:%M')
                     except Exception: t = ''
                     row = {'f': label or name, 'u': u, 't': t, 'fr': frm, 'n': fname[:80], 's': subj[:240], 'sz': size, 'a': [],
-                           'mid': hashlib.sha256(str(msg['Message-ID'] or (frm + subj + t)).encode('utf-8')).hexdigest()[:16]}
+                           'mid': _mid(msg, frm, subj, t)}
                     if full is None: row['big'] = True
                     if full and frm in SVC_FROM:                   # 13.11.2026: письма служб (расходы транспорта, обходы охраны) — начало текста для портала (svc_mail.py)
                         try:
@@ -294,6 +487,10 @@ def run_box(L, ingest, log, jload, jsave, host, me, pw, pick, stname, label, who
                     st['folders'][raw] = fs
                 st['folders'][raw] = fs
                 if mv: res['moved'] = res.get('moved', 0) + _file_1c(M, raw, mv, log)
+        if stname == 'arch_1c.json' and host == 'imap.gmail.com' and fl:   # 28.11.2026 (№137): раскладка 1c@ после разбора — тот же сеанс; сбой не мешает разбору
+            try: res['tidy'] = tidy_1c(M, all_fl, fl[0][0], (st['folders'].get(fl[0][0]) or {}).get('last'), L, jload, jsave, log)
+            except Exception as e:
+                res['tidy'] = {'t': res['t'], 'err': ['%s: %s' % (e.__class__.__name__, str(e)[:120])]}; log('  ! 1c@ раскладка:', e.__class__.__name__, e)
         res['state'] = 'идёт' if pending else 'готово'
     except imaplib.IMAP4.error as e:
         res['state'] = ('Mail.ru: ' if host == IT.HOST else host + ': ') + str(e)[:160]

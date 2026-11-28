@@ -40,7 +40,7 @@ CONTACTS = 'fabrikant.su · user7@example.org · +7 000 000-00-02'
 GREY, INK = (0.43, 0.43, 0.45), (0.11, 0.11, 0.12)
 
 SKIP_DIRS = ('brand', 'catalogs', 'prices', 'regs', 'dogovory', 'memo', 'cards', 'archive')
-SKIP_RE = [r'^katalog', r'^reports/stock-week-', r'^reports/svodnoe_predpisanie_', r'^reports/prilozhenie_ishodnye_predpisaniya_',
+SKIP_RE = [r'^katalog', r'^reports/predpisanie_', r'^reports/stock-week-', r'^reports/svodnoe_predpisanie_', r'^reports/prilozhenie_ishodnye_predpisaniya_',
            r'^other/shema_sborki_tris_g\.pdf$', r'^marketing/ch_ch_', r'_prezentaciya\.pdf$', r'^dogovory/_прежние']
 EXTERNAL_RE = [r'^certs/', r'^other/obrazec_', r'^marketing/umids_', r'^utils/', r'_ocr\.pdf$']
 VIEW_RE = r'\.(docx?|xlsx?|ods)\.pdf$'
@@ -114,7 +114,7 @@ def media():
                 im.convert('RGB').save(MEDIA + 'bg_a4.jpg', quality=85)   # фон листа (детали мебели в левом нижнем углу)
 
 
-# REDACTED_B64_8 PDF
+# REDACTED_B64_11 PDF
 def brand_pdf(src, dst, title, ent, external):
     import pymupdf
     S = pymupdf.open(src)
@@ -178,7 +178,7 @@ def brand_pdf(src, dst, title, ent, external):
     return n
 
 
-# REDACTED_B64_8 Word
+# REDACTED_B64_11 Word
 def brand_docx(src, dst, title, ent):
     from docx import Document
     from docx.shared import Mm, Pt, RGBColor
@@ -283,7 +283,7 @@ def brand_docx(src, dst, title, ent):
     d.save(dst)
 
 
-# REDACTED_B64_8 Excel (LibreOffice UNO)
+# REDACTED_B64_11 Excel (LibreOffice UNO)
 class LO:
     def __init__(self):
         self.prof = tempfile.mkdtemp(prefix='lo_brand_')
@@ -418,7 +418,7 @@ def has_mark(p):
     except Exception: return False
 
 
-# REDACTED_B64_8 main
+# REDACTED_B64_11 main
 def plan():
     T = titles()
     todo = []

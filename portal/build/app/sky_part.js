@@ -38,7 +38,7 @@
       if (!o.isMesh || !o.material) return;
       const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m) return;
       const lit = !m.isMeshBasicMaterial, solid = !(m.transparent && m.opacity < .99) && o.visible !== false;
-      const cast = lit && solid && !terSet.has(o), recv = lit;
+      const cast = o.userData.__batch ? o.castShadow : lit && solid && !terSet.has(o) && !(window.__t14flat && window.__t14flat.has(o)), recv = lit;   // 28.11.2026: в земле и вровень с ней — без тени (speed_part); склейка — как её части (batch_part делит по тени)
       if (o.castShadow !== cast || o.receiveShadow !== recv){ o.castShadow = cast; o.receiveShadow = recv; changed = true; }
       if (!o.userData._sh && recv){ o.userData._sh = 1; (Array.isArray(o.material) ? o.material : [o.material]).forEach(mm => { mm.needsUpdate = true; }); }
     });

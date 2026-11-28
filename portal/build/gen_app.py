@@ -36,7 +36,7 @@ seg1 = seg1.replace(_old, _old + "{const uv=new Float32Array(nV*2);for(let i=0;i
 seg1 = seg1.replace(", stage=document.getElementById('stage')", "")   # 15.11.2026 CodeQL: в модели портала переменная stage не нужна (setMove — только в шаблоне)
 seg1 = seg1.replace("let EX=3;", "let EX=1;")
 seg1 = seg1.replace("renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));",
-                    "renderer.setPixelRatio(Math.min(matchMedia('(pointer: coarse)').matches?(/Android/i.test(navigator.userAgent)?1.75:(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))?3:1.5):2,window.devicePixelRatio||1));   // phones: less GPU memory; Android (APK lag, 23.10.2026): 1.25; iPhone/iPad: full sharpness (23.10.2026)")
+                    "renderer.setPixelRatio(Math.min(matchMedia('(pointer: coarse)').matches?(/Android/i.test(navigator.userAgent)?1.75:(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))?2:1.5):2,window.devicePixelRatio||1));   // phones: less GPU memory; Android (APK lag, 23.10.2026): 1.25; iPhone/iPad: 2× до perf.js (28.11.2026, было 3×; perf.js ставит 2,25–2,5×)")
 assert 'pointer: coarse' in seg1
 # fence 17.11.2026: segments seen on camera frames as solid light grey-blue corrugated sheet (S.fence_prof, corr_1117) — profnastil; the rest as before
 seg1 = seg1.replace("verts.push(A0,B0,B1,A0,B1,A1); top.push(A1,B1);", "if((S.fence_prof||[]).includes(i)){const L=Math.hypot(b[0]-a[0],b[1]-a[1])/0.24;(gF.userData.pv=gF.userData.pv||[]).push(A0,B0,B1,A0,B1,A1);(gF.userData.fuv=gF.userData.fuv||[]).push(0,0,L,0,L,1,0,0,L,1,0,1);top.push(A1,B1);continue;} verts.push(A0,B0,B1,A0,B1,A1); top.push(A1,B1);")
@@ -123,7 +123,7 @@ _ti = app.index(";(function(){\n  const btn = document.getElementById('pagesBtn'
 app = app[:_tj] + _cg1_read_file(B + 'app/tabs_part.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/cardc_part.js', encoding='utf-8') + '\n' + app[_tj:]
 # time of day and weather (23.10.2026): app/sky_core.js (also assets/sky.js for the plan page) + app/sky_part.js (light, sky, rain and snow in the scene)
 _tk = app.index(";(function(){\n  const btn = document.getElementById('pagesBtn')"); _tk = app.rfind('})();', 0, _tk)
-app = app[:_tk] + _cg1_read_file(B + 'app/sky_core.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/sky_part.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/batch_part.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/pbr_part.js', encoding='utf-8') + '\n' + app[_tk:]   # batch_part: glued layers and 60 frames (23.10.2026)
+app = app[:_tk] + _cg1_read_file(B + 'app/sky_core.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/sky_part.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/batch_part.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/pbr_part.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/relief_part.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/speed_part.js', encoding='utf-8') + '\n' + app[_tk:]   # 28.11.2026: 3D этап 2 (рельеф поверхностей, № 399) и этап 4 (тени, № 401) — после pbr_part   # batch_part: glued layers and 60 frames (23.10.2026)
 _fr = "if (moved || tween || now < kickUntil || now - lastDraw > 500){ renderer.render(scene, camera);"
 assert app.count(_fr) == 1, 'frame'
 app = app.replace(_fr, "const skyA = window.__t14skyTick ? window.__t14skyTick(now) : false, bA = window.__t14batch ? window.__t14batch(now, moved || !!tween) : false;\n  if (window.__t14fps) window.__t14fps(now, moved || !!tween);\n  if (moved || tween || skyA || bA || now < kickUntil || now - lastDraw > 500){ if (!(moved || tween) || skyA || bA) renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera);")
@@ -201,7 +201,7 @@ if _bn:
     _P = _np.array(_bn['poly'], float); _i = max(range(len(_P)), key=lambda i: ((_P[i] + _P[(i + 1) % len(_P)]) / 2) @ _np.array([.46, .89]))
     _A, _B = _P[_i], _P[(_i + 1) % len(_P)]; _t = (_B - _A) / _np.linalg.norm(_B - _A); _n = _np.array([_t[1], -_t[0]])
     if _n @ (((_A + _B) / 2) - _P.mean(axis=0)) < 0: _n = -_n
-    _src = 'фото 21.10.2026 (О. Сотрудник13, ОМТС), «дорога у нового склада»'
+    _src = 'фото 21.10.2026 (О. Сотрудник14, ОМТС), «дорога у нового склада»'
     d['front']['surfaces'] += [
         {'kind': 'concrete', 'h': .15, 'name': 'Бетонная отмостка вдоль стены материального склада', 'src': _src, 'poly': _strip(_A, _B, _n, 0, 1.0),
          'note': 'Бетонная полоса ≈ 1 м вдоль северо-восточной стены двухэтажной части цеха мягкой мебели, с бортом ≈ 15 см. Ширина — по фото, приблизительно.'},
@@ -277,7 +277,7 @@ for _b in d['buildings']:
     if _b['k'] in _det: _b['det'] = _det[_b['k']]
 import corr_1026 as _C26; _C26.apply(d, _RV._zat(d))   # 26.10.2026: стык лит. Б–П, погрузочная площадка, эстакада у админздания, остатки «КН», цех директорских кресел, тексты Сотрудник32
 import corr_1027 as _C27; _C27.apply(d)   # 27.10.2026: Сотрудник32 B4 (раздевалки — кирпич, скатная кровля), B13 (спуски фидера № 8 к ТП-3 и КТП), B17 (отвод канализации W07)
-import corr_1028 as _C28; _C28.apply(d)   # 28.10.2026: бот №17 — часовня лит. Н по фото О. Сотрудник13 (кирпич, арочная кровля, главка с крестом)
+import corr_1028 as _C28; _C28.apply(d)   # 28.10.2026: бот №17 — часовня лит. Н по фото О. Сотрудник14 (кирпич, арочная кровля, главка с крестом)
 import corr_cams_1028 as _CC; _CC.apply(d, _RV._zat(d))   # 28.10.2026: камеры — места, направление, наклон, угол обзора по кадрам 26.10 и скриншотам А. Сотрудник1
 import corr_cams_1028b as _CB; _CB.apply(d, _RV._zat(d))   # 28.10.2026, второй заход: ответ А. Сотрудник1 — 053 выше, 042 на забор, 019 и 024 внутрь, 063 с вагончиком, новая 028, склад ТПА вплотную, 10 бытовок
 import corr_alex_1106 as _AX; _AX.apply(d, _RV._zat(d))   # 09.11.2026: правки А. В. Сотрудник1 (письмо 06.11, «да» 09.11) — work/alex_0611/plan.md

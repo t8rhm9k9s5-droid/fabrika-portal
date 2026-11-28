@@ -217,7 +217,7 @@ def jsave(n, v):
         except Exception as e: log('  ! .bak', n, e.__class__.__name__, e)
 
 
-# REDACTED_B64_8 30.10.2026 аудит P12 (DESIGN 7): оповещения владельцу
+# REDACTED_B64_11 30.10.2026 аудит P12 (DESIGN 7): оповещения владельцу
 # alert(key, text, critical=False): не чаще раза в 6 ч на ключ (state/alerts_sent.json, атомарно, под замком — участки параллельны);
 # некритичные с 20:00 до 08:00 МСК копятся и уходят в 08:00 одним сообщением (alert_flush — в конце каждого участка); критичные — сразу.
 # Каналы — прежние: max_send (владельцу в MAX) и mail_send (cfg.json → alert_to, как проверка 10:35). Сотрудник6 адресатов нет.
@@ -354,7 +354,7 @@ def prev_workday(d):
     return d
 
 
-# REDACTED_B64_8 1) mail
+# REDACTED_B64_11 1) mail
 # 04.11.2026, Т. В. Сотрудник1: «user5@example.org — лично мой ящик… Почту ты пока читаешь, пока не перестанет туда служебная почта приходить.
 # Во всём остальном owner@ не используешь вообще». Поэтому: ЧТЕНИЕ отчётов из Gmail владельца (cfg.json → mail) — пока остаётся (OWNER_GMAIL_READ),
 # выключить — когда служебная почта перестанет туда приходить (False + пакет кода); ОТПРАВКА с Gmail владельца (запасной SMTP) — выключена совсем,
@@ -480,7 +480,7 @@ def ingest_message(raw, recv):
                     jsave('sales_day.json', sdj)
                     got.append({'k': 'sday:' + rec['kind'], 'date': rec['date'], 'file': fn})
                     continue
-                mr = SDY.parse_month(data)                   # 30.10.2026: отчёт 1С «Продажи» за месяц по дням (В. В. Сотрудник11) — все дни + сумма месяца
+                mr = SDY.parse_month(data)                   # 30.10.2026: отчёт 1С «Продажи» за месяц по дням (В. В. Сотрудник12) — все дни + сумма месяца
                 if mr:
                     sdj = jload('sales_day.json', {})
                     SDY.merge_month(sdj, mr, iso(sent), fn[:80])
@@ -503,9 +503,9 @@ def ingest_message(raw, recv):
                     continue
             except Exception as e: log('  ! продажи за день:', fn, e.__class__.__name__, e); last_e = e
         if low.endswith('.xlsx') and re.search(r'запас\w*\s*гп|товары\s+на\s+складах', fn + ' ' + subj, re.I):
-            # 03.11.2026 (Т. В.: «Возьми отчет от Сотрудник14, используй его как базу… движение по складу в разрезе филиалов… склады брака
+            # 03.11.2026 (Т. В.: «Возьми отчет от Сотрудник15, используй его как базу… движение по складу в разрезе филиалов… склады брака
             #   внутри отчета… на главной — общее количество согласно того отчета»): 1С «Товары на складах» («Запасы ГП», ежедневно на 1c@ —
-            #   запрошено у В. В. Сотрудник11 03.11) → state/stock_mv.json → st/smv.bin, st/smvs.bin (stock_mv.py)
+            #   запрошено у В. В. Сотрудник12 03.11) → state/stock_mv.json → st/smv.bin, st/smvs.bin (stock_mv.py)
             try:
                 import stock_mv as SMV
                 rd = SMV.ingest(fn, data, iso(sent), jload, jsave, log)
@@ -638,7 +638,7 @@ def gas_inbox(recv, limit=30, budget=150):
     return res
 
 
-# REDACTED_B64_8 2) counting
+# REDACTED_B64_11 2) counting
 def stock_days(D, sraw, ds):
     """01.11.2026, пользователь: «Во всех отчетах нужны данные за вчера, за прошлую неделю и за прошлый месяц». parse_1c хранит историю
     остатков только за текущий месяц (wh_hist, free_hist) — копим её в state/stock_days.json: дата → {'w': склад → группа → шт, 'f': ПКС «Доступно»
@@ -702,7 +702,7 @@ def build_all():
     return parts
 
 
-# REDACTED_B64_8 3) status and publishing
+# REDACTED_B64_11 3) status and publishing
 def last_by_kind(recv):
     last = {}
     for r in recv:
@@ -736,7 +736,7 @@ REPORTS_X = [
     ('omts:zps', '1С «Жилпромсервис Заявки снабжения: просроченные даты поставки»', '08:35', 'same', 'all'),
     ('omts:fts', '1С «ФТС Заявки снабжения: просроченные даты поставки»', '08:35', 'same', 'all'),
     ('omts:pok', '1С «Покупные товары»', '08:30', 'same', 'mwf'),
-    ('recl', '1С «Реестр рекламаций»', 'по понедельникам', 'same', 'mon'),   # 12.11.2026, Сотрудник11 В. В.: «ТЗ в работе» и «Реестр рекламаций» — раз в неделю, по понедельникам
+    ('recl', '1С «Реестр рекламаций»', 'по понедельникам', 'same', 'mon'),   # 12.11.2026, Сотрудник12 В. В.: «ТЗ в работе» и «Реестр рекламаций» — раз в неделю, по понедельникам
 ]
 
 
@@ -790,8 +790,63 @@ def expected_x(day, last):
 # 21.11.2026 (аудит): T14B2 — JSON сжат zlib до шифрования (живые файлы в ~10 раз меньше), ключи потока и подписи разделены.
 #   Шаг 2 выкладки: включается файлом zlive.on рядом с роботом, когда у всех страницы с поддержкой T14B2 (live.js от 21.11).
 ZLIVE = not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'zlive.off'))   # 21.11.2026, Т. В. «доустанавливай всё»: шаг 2 включён; выключить — файл zlive.off
-#   Сжимаются только файлы, которые читают страницы портала и сверка (sverka.py умеет T14B2); боты, отчёты и PHP читают свои файлы в T14B1.
-ZNAMES = ('ls.bin', 'pf.bin', 'sales.bin', 'cam.bin', 'omts.bin', 'smvs.bin')
+#   Сжатая копия — ДОПОЛНИТЕЛЬНЫЙ файл st/z/<имя>: прежний st/<имя> (T14B1) пишется как раньше — его читают боты, PHP, сверка и старые страницы.
+# 28.11.2026 (агент szhatie, вопрос 1 skorost: 8,3 → 1,1 МБ): ZNAMES = None — сжатая копия у ВСЕХ файлов ключом сайта (не владельца, не exp_*);
+#   прежний список из 6 файлов — вернуть кортеж ('ls.bin', 'pf.bin', 'sales.bin', 'cam.bin', 'omts.bin', 'smvs.bin').
+ZNAMES = None
+
+
+def zname(name):
+    return ZNAMES is None or name in ZNAMES
+
+
+def zput(name, obj):
+    """st/z/<имя> — сжатая копия (T14B2). Не вышло или zlive.off — старая копия удаляется: страницы возьмут прежний st/<имя>, а не вчерашнюю копию"""
+    pz = os.path.join(SITE, 'st', 'z', name); tz = '%s.%d.tmp' % (pz, os.getpid())
+    if ZLIVE:
+        try:
+            os.makedirs(os.path.dirname(pz), exist_ok=True)
+            with open(tz, 'w') as f: f.write(seal2(obj, KEY))
+            os.chmod(tz, 0o644); os.replace(tz, pz)
+            return True
+        except Exception as e: log('  ! сжатая копия %s:' % name, e.__class__.__name__, e)
+    for x in (tz, pz):
+        try: os.remove(x)
+        except OSError: pass
+    return False
+
+
+def unseal1(text, key):
+    """T14B1 → объект; не тот формат или чужой ключ (подпись не сошлась) — None"""
+    if not text.startswith('T14B1.'): return None
+    b = base64.b64decode(text[6:]); nonce, tag, ct = b[:16], b[16:48], b[48:]
+    if not hmac.compare_digest(tag, hmac.new(key, nonce + ct, hashlib.sha256).digest()): return None
+    ks = b''.join(hmac.new(key, nonce + i.to_bytes(4, 'big'), hashlib.sha256).digest() for i in range((len(ct) + 31) // 32))[:len(ct)]
+    return json.loads(((int.from_bytes(ct, 'big') ^ int.from_bytes(ks, 'big')).to_bytes(len(ct), 'big') if ct else b'').decode('utf-8'))
+
+
+def zsync():
+    """28.11.2026 (szhatie): сжатые копии для файлов st/*.bin, у которых копии нет или она старее самого файла: файл положил не publish()
+    (poruch.bin — с Диска, bots_drive.py) или первый прогон после выкладки (копии сразу у всех, не ждать, пока каждый файл обновится).
+    Файлы владельца и чужой ключ (kb.bin, ev.bin) — без копии. Файл поменялся, пока делалась копия, — копия удаляется (следующий прогон)."""
+    d = os.path.join(SITE, 'st'); dz = os.path.join(d, 'z'); n = 0
+    def ok(name): return ZLIVE and re.match(r'^[a-z0-9_]+\.bin$', name) and name not in OWNER_BINS and not name.startswith('exp_') and zname(name)
+    for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if not ok(name): continue
+        p, pz = os.path.join(d, name), os.path.join(dz, name)
+        try:
+            m0 = os.path.getmtime(p)
+            if os.path.exists(pz) and os.path.getmtime(pz) >= m0: continue
+            obj = unseal1(_rd(p), KEY)
+            if obj is None or not zput(name, obj): continue
+            if os.path.getmtime(p) != m0: os.remove(pz)
+            else: n += 1
+        except Exception as e: log('  ! сжатая копия %s:' % name, e.__class__.__name__, e)
+    for name in os.listdir(dz) if os.path.isdir(dz) else []:   # копия без своего файла, вне ZNAMES или при zlive.off — убрать: страницы читали бы старую
+        if name.endswith('.bin') and not (ok(name) and os.path.exists(os.path.join(d, name))):
+            try: os.remove(os.path.join(dz, name))
+            except OSError: pass
+    return n
 
 
 def seal2(obj, key=None):
@@ -856,12 +911,7 @@ def publish(name, obj):
     tmp = '%s.%d.tmp' % (p, os.getpid())                    # 29.10.2026: процессы работают параллельно — у каждого свой временный файл
     with open(tmp, 'w') as f: f.write(seal(obj, KEY_OWNER if owner else KEY))   # 21.11.2026 (Рекс CG-56): прежний формат остаётся на месте — старые страницы и боты читают его
     os.chmod(tmp, 0o644); os.replace(tmp, p)
-    if globals().get('ZLIVE') and not owner and name in globals().get('ZNAMES', ()):   # сжатая копия T14B2 — st/z/<имя>, её берут новые страницы (live.js), при сбое — прежний файл
-        try:
-            dz = os.path.join(d, 'z'); os.makedirs(dz, exist_ok=True); pz = os.path.join(dz, name); tz = '%s.%d.tmp' % (pz, os.getpid())
-            with open(tz, 'w') as f: f.write(globals()['seal2'](obj, KEY))
-            os.chmod(tz, 0o644); os.replace(tz, pz)
-        except Exception as e: log('  ! сжатая копия %s:' % name, e.__class__.__name__, e)
+    if not owner and zname(name): zput(name, obj)           # сжатая копия T14B2 — st/z/<имя>, её берут новые страницы (live.js), при сбое — прежний файл
     try:                                                    # 04.11.2026, Т. В. «Файл сверки на Диске»: итоги того же объекта → state/sverka/<name>.json (sverka.py)
         import sverka as SV
         SV.note(STATE, name, obj)
@@ -869,7 +919,7 @@ def publish(name, obj):
     return True
 
 
-# REDACTED_B64_8 4) the 10:35 check
+# REDACTED_B64_11 4) the 10:35 check
 def max_send(text):
     """to the owner in MAX, if the MAX bot is set up (token and /owner in ~/.fabrika_max/config.json)"""
     try:
@@ -1129,7 +1179,7 @@ def watch_d(t, hb, alerts, status):
     return out
 
 
-# REDACTED_B64_8 run
+# REDACTED_B64_11 run
 # 29.10.2026, пользователь: «Работа хостинга не должна никак зависеть от почтовых рассылок… Хостинг — это портал в первую очередь…
 # нужны 2-3-10 процессов параллельных». cron раз в 10 минут запускает live.py → main() только РАЗДАЁТ работу: каждый участок —
 # отдельный процесс (python3 live.py --lane <имя>) со своим замком и пределом времени; завис один — остальные работают,
@@ -1284,7 +1334,7 @@ def sales_day_backfill():
     mk = jload('sales_day_bf.json', {}) or {}
     pos, size = int(mk.get('pos') or 0), os.path.getsize(idx)
     if pos > size or mk.get('v') != BF_V: pos = 0                       # 30.10.2026 ~18:50: v2 — отчёт «за месяц» (parse_month): архив перечитать один раз —
-                                                                          # письмо Сотрудник11 30.10 17:30 пришло до установки разборщика месяца, позиция ушла дальше
+                                                                          # письмо Сотрудник12 30.10 17:30 пришло до установки разборщика месяца, позиция ушла дальше
     if pos == size: return {'state': 'ok', 'n': 0}
     sdj, n = None, 0
     with open(idx, 'rb') as f:
@@ -1605,6 +1655,8 @@ def lane_reports():
     st_pub = {k: status.get(k) for k in ('t', 'mail', 'mail_t', 'expect', 'last', 'check_at', 'deploy', 'gas', 'itm', 'ozon', 'mail_q', 'mail_out',
                                          'mail_mode', 'gas_in', 'period_lock', 'vyp_note', 'probe_vi', 'fresh12', 'cctv', 'mts', 'ftp', 'onl', 'prot', 'mreg', 'maxrep')}   # 19.11.2026: итоги камер, звонков МТС и FTP — для проверки выкладки   # 29.10.2026: режим почты и письма от бота (read="gas"); 02.11: закрытие месяца — порталу
     st_pub['lanes'] = lanes_status()
+    _a1 = status.get('arch_1c') or {}                     # 28.11.2026 (реестр №137): итог разбора и раскладки ящика 1c@ — только числа (без тем и адресов)
+    st_pub['arch_1c'] = {k: _a1.get(k) for k in ('t', 'state', 'new', 'reports', 'moved', 'tidy')} if _a1 else None
     st_pub['arch_prune'] = status.get('arch_prune') or (status.get('arch') or {}).get('prune') or (status.get('arch_1c') or {}).get('prune')   # 13.11.2026: итог очистки вложений (сколько удалилось бы / удалено) — для проверки перед включением
     st_pub['alert'] = a if a and (a.get('miss') or a.get('none')) else None
     try:                                                   # 13.11.2026, Т. В.: раз в сутки — целостность портала и документов по реестру (docs_check.py)
@@ -1699,6 +1751,8 @@ def lane_bots():
     try:                                                   # 05.11.2026 шаг 4: обмен с Диском 1c@ («Для ботов» / «От ботов», bots_drive.py); флаг code/bots_off.json — остальной участок выключен (боты в Google)
         import bots_drive as BD
         status['bots_drive'] = BD.run(L, CODE, SITE, log, jload, jsave, iso)
+        try: status['zsync'] = zsync()                     # 28.11.2026 (szhatie): сжатые копии st/z/ — poruch.bin с Диска и всё, у чего копии нет
+        except Exception as e: log('  ! сжатые копии:', e.__class__.__name__, e)
         if BD.off(CODE): status['bots_off'] = True; return status
     except Exception as e:
         status['bots_drive'] = {'state': 'ошибка: %s' % (str(e)[:160] or e.__class__.__name__)}; log('  ! обмен с Диском 1c@:', e.__class__.__name__, e)

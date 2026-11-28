@@ -99,7 +99,7 @@ for _n in frags:
 with open(os.path.join(SITE, 'assets', 'sky.js'), 'w', encoding='utf-8') as _cg1_output_file:
     _cg1_output_file.write(_cg1_read_file('/home/claude/build/app/sky_core.js', encoding='utf-8') + "\nwindow.T14SKY && T14SKY.mount('right');\n")
 frags['plan.html'] += '\n<script src="assets/sky.js"></script>\n'
-# 02.11.2026, замечания Т. В.: на главной — день недели, дата и погода (Сотрудник12 Сотрудник28); ядро погоды без плашки — assets/sky0.js
+# 02.11.2026, замечания Т. В.: на главной — день недели, дата и погода (Сотрудник13 Сотрудник29); ядро погоды без плашки — assets/sky0.js
 with open(os.path.join(SITE, 'assets', 'sky0.js'), 'w', encoding='utf-8') as _cg1_output_file:
     _cg1_output_file.write(_cg1_read_file('/home/claude/build/app/sky_core.js', encoding='utf-8'))
 frags['home.html'] += '\n<script src="assets/sky0.js"></script>\n'
@@ -200,7 +200,7 @@ try:
     _SHIP = {'v': 1, 'weeks': _W, 'op': _OP, 'stock_date': _so.get('date'), 'asked': '2026-10-29'}
 except Exception as _e:
     print('график отгрузки:', _e); _SHIP = None
-# 11.11.2026: «План отгрузки на неделю» — 1С «График отгрузки за неделю» от Сотрудник27 Ю. А. (build/ship_plan/<дата>.json ← ship_plan/parse_ship_plan.py)
+# 11.11.2026: «План отгрузки на неделю» — 1С «График отгрузки за неделю» от Сотрудник28 Ю. А. (build/ship_plan/<дата>.json ← ship_plan/parse_ship_plan.py)
 try:
     _spl = sorted(_gl.glob('/home/claude/build/ship_plan/2*.json'))
     if _spl and _SHIP is not None:
@@ -240,7 +240,7 @@ try:
                     for _it in _o.get('items', []): _it.pop('ch', None)
         _SHIP['plan'] = _pl
 except Exception as _e: print('план отгрузки:', _e)
-# 11.11.2026, Сотрудник16 К. В.: «Ежедневное выполнение плана по менеджерам» (build/sales_plan_mgr/<ГГГГ-ММ>.json) → #planm-data
+# 11.11.2026, Сотрудник17 К. В.: «Ежедневное выполнение плана по менеджерам» (build/sales_plan_mgr/<ГГГГ-ММ>.json) → #planm-data
 try:
     _pmf = sorted(_gl.glob('/home/claude/build/sales_plan_mgr/2*.json'))
     _PM = _cg1_read_json(_pmf[-1], encoding='utf-8') if _pmf else None
@@ -257,8 +257,12 @@ try:
     except Exception: _NUM2 = {}
     _DI = {}
     import re as _re_di
+    # 28.11.2026 (агент dokumenty2, №92): Excel/Word с тем же номером ФАБ, что и PDF раздела, — не второй строкой (открывается из карточки PDF в «Документах»)
+    _PDFN = {(_x.get('cat'), _x.get('number') or _NUM2.get(_re_di.sub(r'\.(pdf|docx?|xlsx?|ods)$', '', _x.get('file', '')), '')) for _x in _LJ2.get('items', []) if not _x.get('hidden') and _x.get('file', '').lower().endswith('.pdf')}
     for _it in _LJ2.get('items', []):
         if _it.get('hidden'): continue
+        _n0 = _it.get('number') or _NUM2.get(_re_di.sub(r'\.(pdf|docx?|xlsx?|ods)$', '', _it.get('file', '')), '')
+        if _n0 and not _it.get('file', '').lower().endswith('.pdf') and (_it.get('cat'), _n0) in _PDFN: continue
         _f = _it.get('file', ''); _web = 'library/' + _f.replace('raw/', '', 1)
         _stem = _re_di.sub(r'\.(pdf|docx?|xlsx?|ods)$', '', _f)
         if not _f.lower().endswith('.pdf') and any(_x.get('file') == _stem + '.pdf' and not _x.get('hidden') for _x in _LJ2['items']): continue   # Word/Excel с готовым PDF — показываем PDF
@@ -283,7 +287,7 @@ if 'infografika.html' in frags: frags['infografika.html'] = frags['infografika.h
 try: _JK = _cg1_read_json('/home/claude/build/jps/kb_2026.json', encoding='utf-8')
 except Exception as _e: print('ЖПС база:', _e); _JK = None
 # 19.11.2026, Т. В.: «изменения из базы 1С не применяй, применяй те данные, которые у тебя были» — месяцы, по которым у портала
-#   есть принятый итог (sales_1c/month_override.json: октябрь 124,52 млн по отчёту Сотрудник11), берутся оттуда, а не из выгрузки
+#   есть принятый итог (sales_1c/month_override.json: октябрь 124,52 млн по отчёту Сотрудник12), берутся оттуда, а не из выгрузки
 try:
     _MOV = _cg1_read_json('/home/claude/build/sales_1c/month_override.json', encoding='utf-8')
     if _JK:
@@ -323,7 +327,7 @@ try:
     _mof = sorted(_gl.glob('/home/claude/build/sales_mgr_op/2*.json'))
     _MO = _cg1_read_json(_mof[-1], encoding='utf-8') if _mof else None
 except Exception as _e: print('менеджеры × ОП:', _e); _MO = None
-# 12.11.2026: раздел «ФТС» в «Продажах» — build/fts/fts_year.json (отчёты Сотрудник16 из папки «Планы» itm@)
+# 12.11.2026: раздел «ФТС» в «Продажах» — build/fts/fts_year.json (отчёты Сотрудник17 из папки «Планы» itm@)
 try: _FY = _cg1_read_json(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fts', 'fts_year.json'), encoding='utf-8')
 except Exception: _FY = None
 frags['sales.html'] = frags['sales.html'].replace('__FTSYEAR__', _js.dumps(_FY, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c'), 1)
@@ -492,7 +496,7 @@ if(document.readyState==='complete')setTimeout(go,400);else addEventListener('lo
 # ---- портал (27.10.2026, пользователь: «из плана сайта сделаем портал»; макет «Fabrikant_portal.html» и промт): home.html, products.html,
 # assets/portal.css, оболочка в assets/site.js; тема по умолчанию тёмная — выставляется до отрисовки (выбор пользователя — в браузере)
 # 28.10.2026 (утверждённые макеты): тема по умолчанию — «Авто» (как в системе), выбор «Светлая / Тёмная» — t14.theme;
-# производительность «Авто / Сотрудник17 / Экономно» — t14.power; уровень устройства, выученный assets/site.js (видеокарта, замер кадров
+# производительность «Авто / Сотрудник18 / Экономно» — t14.power; уровень устройства, выученный assets/site.js (видеокарта, замер кадров
 # при прокрутке), — t14.dev. Всё ставится на <html> до отрисовки: data-theme, data-perf (max|mid|eco; eco = прежний data-fx="lite"), data-plat.
 _THEME = ("<script>(function(){var d=document.documentElement,n=navigator,u=n.userAgent||'',L=null;"
           "function g(k){try{return localStorage.getItem(k)}catch(e){return null}}"
@@ -522,7 +526,7 @@ _THEME = ("<script>(function(){var d=document.documentElement,n=navigator,u=n.us
           "else if((dm&&dm<=2)||(hc&&hc<=2)||cn.effectiveType==='3g'||rm||((screen.width*screen.height*(devicePixelRatio||1)*(devicePixelRatio||1))>8.3e6&&dm&&dm<=4))L='mid';"
           # 28.10.2026 23:00, пользователь: «лаги при скроллинге — и это только iPhone и iPad». Safari не сообщает память и ядра, поэтому iOS
           # всегда получал «max» (стекло с размытием на всю боковую панель). По умолчанию для iOS — «mid» (размытие только на малых поверхностях);
-          # замер кадров при прокрутке (site.js) опустит до «eco», «Сотрудник17» — вручную в «Профиль и настройки».
+          # замер кадров при прокрутке (site.js) опустит до «eco», «Сотрудник18» — вручную в «Профиль и настройки».
           "else if(d.getAttribute('data-plat')==='ios'&&!dm)L='mid'}}"
           "d.setAttribute('data-perf',L);if(L==='eco')d.setAttribute('data-fx','lite')})()</script>\n")
 # 04.11.2026, замечание Т. В. («Назад» водит по кругу): после шага «назад» по истории на другую страницу — сразу, до отрисовки, уровень выше того места,
@@ -636,7 +640,7 @@ try:   # сумма продаж — отчёт 1С «Продажи» по ме
     _PU['rev'] = {'m': list(range(_m0, _m1 + 1)), 'v': [round(sum((t.get('sm') or [0] * 4)[i] for t in _A['types'])) for i in range(_m1 - _m0 + 1)],
                   'to': '%s-%s-%s' % (_dm.group(5), _dm.group(4), _dm.group(3)), 'src': 'отчёт 1С «Продажи»'}
     _PU['items'] = _A.get('n')
-    # 30.10.2026, пользователь: «в портале не обновилась сумма продаж» — отчёт 1С «Продажи» за месяц по дням (В. В. Сотрудник11) и ежедневные рассылки
+    # 30.10.2026, пользователь: «в портале не обновилась сумма продаж» — отчёт 1С «Продажи» за месяц по дням (В. В. Сотрудник12) и ежедневные рассылки
     # (sales_day.py → daily.json): пришёл отчёт «за месяц» — сумма текущего месяца = сумма дней (на время последнего письма), а не факт на 28.10
     try:
         import sys as _sys; _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -679,7 +683,7 @@ try:   # склад — тот же снимок, что у раздела «С�
         _AW = _SD.get('allwh') or {}
         if _AW.get('list'): _PU['stock']['allwh'] = {'date': _AW.get('date'), 'list': [{'n': w.get('n'), 'q': w.get('q'), 'd': w.get('d')} for w in _AW['list']]}
     except Exception as _e4: print('пульс, все склады:', _e4)
-    try:   # 03.11.2026, Т. В.: «На главной плашке… общее количество согласно того отчета» — итог отчёта 1С «Товары на складах» (М. М. Сотрудник14; свежий — smvs.bin)
+    try:   # 03.11.2026, Т. В.: «На главной плашке… общее количество согласно того отчета» — итог отчёта 1С «Товары на складах» (М. М. Сотрудник15; свежий — smvs.bin)
         import glob as _gl
         _mf = sorted(_gl.glob('/home/claude/stock/move/[0-9][0-9][0-9][0-9]-[0-9][0-9].json'))
         if _mf:
@@ -889,7 +893,12 @@ _lib = '/home/claude/library/raw'
 # 14.11.2026, Т. В.: «все файлы на портале, какими бы они ни были, обязаны иметь только фирменный стиль, кроме каталогов и презентаций» —
 #   brand_all.py ставит новые и заменённые файлы library/raw на фирменный бланк (оригиналы — library/orig), уже оформленные пропускает
 if os.path.exists(os.path.join(SITE, 'library')): shutil.rmtree(os.path.join(SITE, 'library'))
-if os.path.isdir(_lib) and any(f for _, _, fs in os.walk(_lib) for f in fs): shutil.copytree(_lib, os.path.join(SITE, 'library'))
+# 28.11.2026 (агент dokumenty2), решение Т. В.: чужие документы на портале не нужны вообще — файлы из library.json → removed в сайт не копируются,
+#   даже пока лежат в library/raw (перенос в _удалить — отдельно); без них их нет ни в enc_map/map.json, ни в реестре робота
+try: _GONE = {_f for _r in (_cg1_read_json('/home/claude/library/library.json', encoding='utf-8').get('removed') or []) for _f in (_r.get('files') or [_r.get('file', '')])}
+except Exception as _e: _GONE = set(); print('library removed:', _e)
+def _lib_ignore(_d, _names): return [_n for _n in _names if os.path.relpath(os.path.join(_d, _n), '/home/claude/library').replace(os.sep, '/') in _GONE]
+if os.path.isdir(_lib) and any(f for _, _, fs in os.walk(_lib) for f in fs): shutil.copytree(_lib, os.path.join(SITE, 'library'), ignore=_lib_ignore)
 # 20.11.2026, Т. В.: раздел «Сайт» — копия fabrikant.su один к одному (fabrika/work/fsu/fsu_build.py → build/fsu)
 if os.path.isdir('/home/claude/build/fsu'): shutil.rmtree(os.path.join(SITE, 'fsu'), ignore_errors=True); shutil.copytree('/home/claude/build/fsu', os.path.join(SITE, 'fsu'), copy_function=os.link)
 shutil.copy2(_staged_price, pathlib.Path(SITE) / 'library' / 'prices' / _staged_price.name)
