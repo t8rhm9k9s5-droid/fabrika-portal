@@ -374,6 +374,7 @@ def executors(cfg, ctl, names, today, owner_uid, bot_uid):
             else: ex[u]['src'] = 'ctl+cfg'
             continue
         if banned(cfg, today, name=p.get('name'), mail=p.get('mail')): continue
+        if LD.is_lead(name=p.get('max') or p.get('name'), mail=p.get('mail')): continue
         disp = str(p.get('max') or p.get('name') or '').strip()
         if disp and not any(e['n'] == disp for e in ex.values()):
             ex['n:' + disp] = {'uid': None, 'n': disp, 'over': 0, 'src': 'cfg', 'why': 'id в группе неизвестен' if not hits else 'несколько участников с такой фамилией'}
@@ -514,6 +515,7 @@ def run(L, CFG, log, jload, jsave, publish, iso, mail_send=None):
         d, kind, rec = polls[m['rmid']]
         key = ans_key(m, rec, cfg)
         if banned(cfg, today, name=m['name']): continue
+        if LD.is_lead(name=m['name'], uid=m['uid'], owner_uid=owner_uid): continue
         e = rec['exec'].get(key) or {}
         if kind == 'evening': miss = check_evening(m['text'], m['name'], q_on(cfg, d))
         elif cfg.get('morning_q'): miss = [] if (q_morning(m['text'])[0] or q_morning(m['text'])[1]) else ['нет вопросов на совещание или «нет вопросов»']
@@ -649,14 +651,14 @@ def repeat_evening(ctx, cfg, st, D, times, t, today, tod, wd, stp):
 def iso_(t): return t.strftime('%Y-%m-%dT%H:%M')
 
 
-Q_TO_DEF = ['user5@example.org', 'user8@example.org', 'user16@example.org']     # Т. В. Сотрудник1, М. И. Сотрудник5, К. В. Сотрудник19
+Q_TO_DEF = ['user8@example.org', 'user16@example.org']     # М. И. Сотрудник5, К. В. Сотрудник19 (02.12.2026: владельцу сводка — в Telegram, не на itm@)
 
 
 def q_people(org, cfg, today, skip):
     """оргструктура → [(основа фамилии, почта, ФИО кратко)] для поиска «отмеченных» по фамилии в тексте вопроса"""
     out = []
     for ml, v in org.items():
-        if not v or ml in skip or banned(cfg, today, mail=ml): continue
+        if not v or ml in skip or banned(cfg, today, mail=ml, name=v[0]) or LD.is_lead(name=v[0], mail=ml): continue
         sn = str(v[0]).split()[0] if v[0] else ''
         if len(sn) < 4 or not re.match(r'^[А-ЯЁ]', sn): continue
         stem = sn[:-1] if len(sn) >= 6 and sn[-1] in 'аяоеиыйь' else sn
@@ -672,7 +674,7 @@ def q_marked(item, ments, names, cfg, org, people, today, skip):
         nm = names.get(str(uid)) or ''
         p = person(cfg, org, nm, uid) or {}
         ml = (p.get('mail') or '').lower()
-        if not ml or ml in skip or banned(cfg, today, mail=ml, name=nm): continue
+        if not ml or ml in skip or banned(cfg, today, mail=ml, name=nm) or LD.is_lead(name=nm, uid=uid, mail=ml): continue
         ws = [w for w in words(nm) + words(p.get('fio') or '') if len(w) >= 4]
         if single or any(w[:-1] in low for w in ws):
             got[ml] = p.get('short') or p.get('fio') or nm
@@ -707,7 +709,7 @@ def q_digest(ctx, cfg, org, st, t, today, tod, wd, mail_send, stp):
     if ctx['on'] and mail_send is None:
         ctx['res']['q_err'] = 'нет mail_send (новый live.py ещё не встал) — сводка вопросов ждёт'; return
     to = [x.lower() for x in (cfg.get('q_digest_to') or Q_TO_DEF)]
-    skip = set(to) | {'user42@example.org'}
+    skip = set(to) | {'user42@example.org', ITM}
     names = st.get('names') or {}
     people = q_people(org, cfg, today, skip)
     lines, noq, none, personal, silent = [], [], [], {}, []
@@ -752,11 +754,12 @@ def q_digest(ctx, cfg, org, st, t, today, tod, wd, mail_send, stp):
                ('Нет вопросов: ' + '; '.join(noq) + '\n') if noq else '',
                ('Без вопросов в отчёте или без отчёта: ' + '; '.join(none) + '\n') if none else '', '\n' if (silent or noq or none) else ''))
     ok = q_send(ctx, mail_send, 'mail:qdigest', subj, text, to, [])
+    if ITM not in to: q_send(ctx, mail_send, 'mail:qdigest-owner', subj, text, [], [])   # 02.12.2026: владельцу — через оповещение (Telegram), не письмом на itm@
     if not ok: return
     for ml, pq in sorted(personal.items()):
         p_org = org.get(ml) or []
         head = head_of(cfg, org, p_org[2] if len(p_org) > 2 else '', ml)
-        if head and (banned(cfg, today, mail=head) or head in to or head == ml): head = None
+        if head and (banned(cfg, today, mail=head, name=(org.get(head) or [''])[0]) or head in to or head == ml): head = None
         greet = first_name('', (p_org[0] if p_org else pq['short']))
         body = ('%s, добрый день.\n\nК вам %s на совещание %s (офисы продаж, группа MAX «Коммерческий отдел»):\n\n%s\n\n'
                 'Ответ — на совещании или ответом на это письмо.%s\n— бот «Фабрикант»'
