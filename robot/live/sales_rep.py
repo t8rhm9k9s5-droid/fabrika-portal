@@ -28,19 +28,19 @@ def _rd(p, mode='r', **kw):   # 14.11.2026: CodeQL py/file-not-closed — фай
 import mx_ctl as MC, itm as IT
 
 SINCE = datetime.date(2026, 10, 1)
-RULE_FROM = datetime.date(2026, 10, 7)          # «где отчёты ежедневные» 06.10, правило М. Сотрудник9 — с 07.10
+RULE_FROM = datetime.date(2026, 10, 7)          # «где отчёты ежедневные» 06.10, правило М. Сотрудник8 — с 07.10
 MSK = MC.MSK
 # офис продаж: ключ, название, имя в MAX (рег. выражение), признаки в тексте, адреса почты
 OPS = [
-    ('ekb', 'ОП Екатеринбург', r'^Сотрудник51$|Сотрудник18', r'\bЕКБ\b|Екатеринбург', ('user46@example.org', 'user47@example.org')),
-    ('sam', 'ОП Самара', r'Сотрудник21', r'\bСамар', ('user48@example.org', 'user49@example.org')),
-    ('nn', 'ОП Сотрудник15 Имя3', r'Сотрудник20', r'\bНН\b|Сотрудник15\w* Имя3', ('user50@example.org', 'user51@example.org')),
-    ('krd', 'ОП Краснодар', r'Сотрудник19|Сотрудник36', r'склад\w* Краснодар|\bОП Краснодар', ('user52@example.org', 'user53@example.org')),
-    ('sim', 'ОП Симферополь', r'Сотрудник22', r'Симферопол|\bКрым', ('user54@example.org', 'user55@example.org')),
-    ('msk', 'ОП Москва', r'Сотрудник24', r'\bОП Москва', ('user21@example.org',)),
+    ('ekb', 'ОП Екатеринбург', r'^Сотрудник52$|Сотрудник20', r'\bЕКБ\b|Екатеринбург', ('user46@example.org', 'user47@example.org')),
+    ('sam', 'ОП Самара', r'Сотрудник24', r'\bСамар', ('user48@example.org', 'user49@example.org')),
+    ('nn', 'ОП Сотрудник10 Имя3', r'Сотрудник23', r'\bНН\b|Сотрудник10\w* Имя3', ('user50@example.org', 'user51@example.org')),
+    ('krd', 'ОП Краснодар', r'Сотрудник21|Сотрудник22', r'склад\w* Краснодар|\bОП Краснодар', ('user52@example.org', 'user53@example.org')),
+    ('sim', 'ОП Симферополь', r'Сотрудник25', r'Симферопол|\bКрым', ('user54@example.org', 'user55@example.org')),
+    ('msk', 'ОП Москва', r'Сотрудник27', r'\bОП Москва', ('user21@example.org',)),
     # 02.11.2026, замечания Т. В.: «Узбекистан исключи из всего портала» — офис не показывается (исходная переписка не трогается)
-    # ('uz', 'Узбекистан', r'Сотрудник57|Имя12|Fakhriddin|Kodirov', r'Узбекистан|Ташкент', ('user56@example.org',)),
-    ('net', 'Сеть офисов продаж', r'Сотрудник9', r'', ('user10@example.org', 'user45@example.org')),
+    # ('uz', 'Узбекистан', r'Сотрудник58|Имя12|Fakhriddin|Kodirov', r'Узбекистан|Ташкент', ('user56@example.org',)),
+    ('net', 'Сеть офисов продаж', r'Сотрудник8', r'', ('user10@example.org', 'user45@example.org')),
 ]
 MGR_RX = {k: re.compile(rx) for k, _, rx, _, _ in OPS}
 HEAD_RE = re.compile(r'^\s*ОП\s+[А-ЯЁA-Z][\w\- ]{2,30}?\s+(\d{1,2})\.(\d{1,2})')
@@ -267,8 +267,15 @@ def run(L, CFG, log, jload, jsave, publish, iso):
         sd = jload('sales_day.json', {})
         if sd.get('days'): data['sday'] = {'src': sd.get('src') or 'рассылки 1С «Продажи в разрезе типов товаров» и «… мощностей производства»', 'days': _sday_keep(sd['days']),
                                           'months': {k: v for k, v in sorted((sd.get('months') or {}).items())[-3:]}}   # 30.10.2026: отчёт «за месяц» пришёл — сумма месяца по дням
+        if sd.get('pmgr') and data.get('sday'): data['sday']['pmgr'] = sd['pmgr']   # 30.11.2026: «Выполнение плана по менеджерам» — факт с начала месяца
         res['sday'] = max(sd['days']) if sd.get('days') else None
     except Exception as e: res['sday'] = 'ошибка: %s' % str(e)[:80]
+    try:                                                   # 28.11.2026, Т. В.: «Продано сегодня к 15:00» — рассылка 1С «Продажи на сегодняшний день», только за сегодня
+        import sales_day as SDY
+        td = SDY.today_pub(jload('sales_today.json', {}), now.date().isoformat())
+        if td: data['today'] = td
+        res['today'] = '%s %s' % (td['d'], td['at']) if td else None
+    except Exception as e: res['today'] = 'ошибка: %s' % str(e)[:80]
     publish('sales.bin', data)
     jsave('sales.json', st)
     res.update({'reports': sum(len(o['reports']) for o in data['ops']), 'letters': sum(len(o['mail']) for o in data['ops'])})

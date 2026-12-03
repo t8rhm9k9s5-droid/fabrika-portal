@@ -1,6 +1,6 @@
 # Сверка «План 2D» ↔ «Модель 3D» по действующей версии портала (правило 25.11: одни и те же объекты, названия, привязки). 25.11.2026
 import json, re, sys, collections
-S = 'REDACTED_B64_33'
+S = '/home/claude/fabrika/work/_sp/'
 site = json.load(open(S + 'site.json')); p = open(S + 'plan_live.html', encoding='utf-8').read()
 B3 = {b['k']: b for b in site['buildings']}
 b2 = collections.Counter(re.findall(r'<path class="bld[^"]*" data-b="([^"]+)"', p))

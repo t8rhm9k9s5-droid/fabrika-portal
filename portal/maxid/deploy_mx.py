@@ -27,7 +27,7 @@ if what == 'tg':
     p = dep.call({'op': 'patch', 's': 'tg', 'base': g['sha'], 'put': {'Код': {'type': 'SERVER_JS', 'source': kod}, 'MxLogin': {'type': 'SERVER_JS', 'source': mx}}, 'desc': '25.11: вход на портал по MAX ID (MxLogin)'})
     print('patch', {k: v for k, v in p.items() if k != 'files'}); assert p.get('ok'), p
     print('promote', dep.call({'op': 'promote', 's': 'tg', 'v': p['version'], 'desc': '25.11: вход на портал по MAX ID'})); time.sleep(8)
-    url = re.search(r'"url":\s*"([^"]+)"', open('REDACTED_B64_32.html', encoding='utf-8').read()).group(1)
+    url = re.search(r'"url":\s*"([^"]+)"', open('/home/claude/fabrika/work/_sp/login_live.html', encoding='utf-8').read()).group(1)
     import hashlib, secrets, base64
     okk = False
     try:

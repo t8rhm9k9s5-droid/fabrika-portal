@@ -3,7 +3,7 @@
 #   python3 morning.py post [ГГГГ-ММ-ДД]   — выложить в группу (id snab-day-ДАТА, до 4 попыток при занятом замке)
 import sys, os, json, re, time, importlib.util
 from datetime import datetime, timezone, timedelta
-sys.path.insert(0, 'REDACTED_B64_28')
+sys.path.insert(0, '/home/claude/fabrika/tools')   # 30.11.2026: mxcall и др. — из tools (scratchpad очищается)
 TZ = timezone(timedelta(hours=3)); D0 = os.path.dirname(os.path.abspath(__file__))
 WD = ['понедельник', 'вторник', 'среду', 'четверг', 'пятницу', 'субботу', 'воскресенье']
 def prev_day():

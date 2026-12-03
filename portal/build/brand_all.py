@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """«Фабрика» — все файлы раздела «Документы» в фирменном стиле ГК «Фабрикант» (14.11.2026).
+29.11.2026 (аудит документов, Т. В.): в шапке и плашке — без 8-800; номер ФАБ из реестра — в подвале каждого листа.
 Т. В., 14.11.2026: «все файлы на портале, какими бы они ни были, обязаны иметь только фирменный стиль оформления,
 кроме каталогов и презентаций — которые и так оформлены».
 
@@ -30,23 +31,31 @@ RAW = LIB + '/raw'
 ORIG = LIB + '/orig'
 LOG = '/home/claude/build/brand_log.json'
 BR = '/home/claude/docs_brand/brand/'
-FONTS = '/home/claude/docs_brand/fonts/'
+FONTS = '/home/claude/docs_brand/fonts/' if os.path.isdir('/home/claude/docs_brand/fonts/') else '/root/.local/share/fonts/'   # 29.11.2026: папки docs_brand/fonts нет — шрифт из установленных
 FR, FB = FONTS + 'ALS Ekibastuz Regular.otf', FONTS + 'ALS Ekibastuz Bold.otf'
 MEDIA = '/home/claude/build/brand_media/'          # шапки бланков, вынутые из library/raw/brand/blank_*.docx
 DRY = '--dry' in sys.argv
 ONLY = sys.argv[sys.argv.index('--only') + 1] if '--only' in sys.argv else ''
 MARK = 'fabrikant-brand'
-CONTACTS = 'fabrikant.su · user7@example.org · +7 000 000-00-02'
+CONTACTS = 'fabrikant.su · user7@example.org'   # 29.11.2026, правило Т. В.: без 8-800 (шапки brand_media — тоже без телефона)
 GREY, INK = (0.43, 0.43, 0.45), (0.11, 0.11, 0.12)
 
 SKIP_DIRS = ('brand', 'catalogs', 'prices', 'regs', 'dogovory', 'memo', 'cards', 'archive')
-SKIP_RE = [r'^katalog', r'^reports/stock-week-', r'^reports/svodnoe_predpisanie_', r'^reports/prilozhenie_ishodnye_predpisaniya_',
+SKIP_RE = [r'^katalog', r'^reports/predpisanie_', r'^reports/stock-week-', r'^reports/svodnoe_predpisanie_', r'^reports/prilozhenie_ishodnye_predpisaniya_',
            r'^other/shema_sborki_tris_g\.pdf$', r'^marketing/ch_ch_', r'_prezentaciya\.pdf$', r'^dogovory/_прежние']
 EXTERNAL_RE = [r'^certs/', r'^other/obrazec_', r'^marketing/umids_', r'^utils/', r'_ocr\.pdf$']
 VIEW_RE = r'\.(docx?|xlsx?|ods)\.pdf$'
 
 
 def log(*a): print('[brand]', *a, flush=True)
+
+
+def fabno(rel):
+    """29.11.2026 (аудит документов): номер ФАБ из реестра build/doc_numbers.json — на каждый лист (подвал)"""
+    try:
+        R = json.loads(pathlib.Path('/home/claude/build/doc_numbers.json').read_text(encoding='utf-8'))['docs']
+        return R.get('raw/' + re.sub(r'\.(pdf|docx?|xlsx?|ods)$', '', rel), {}).get('n')
+    except Exception: return None
 
 
 def sha(p):
@@ -114,8 +123,79 @@ def media():
                 im.convert('RGB').save(MEDIA + 'bg_a4.jpg', quality=85)   # фон листа (детали мебели в левом нижнем углу)
 
 
-# REDACTED_B64_8 PDF
-def brand_pdf(src, dst, title, ent, external):
+# 29.11.2026 (аудит документов, правило Т. В. «без 8-800»): шапка бланка картинкой — строка «+7 000 000-00-02» вычищается,
+#   info@ сдвигается на её место (для PDF-копий договоров юриста, где шапка — картинка в самом Word)
+CLEAN = {}
+def no800_strip(data):
+    import io
+    """bytes картинки → bytes без строки 8-800 или None (не шапка бланка)"""
+    from PIL import Image
+    import numpy as np
+    k = hashlib.sha1(data).hexdigest()
+    if k in CLEAN: return CLEAN[k]
+    res = None
+    try:
+        im = Image.open(io.BytesIO(data)); fmt = im.format
+        w, h = im.size
+        if w >= 1000 and 2.8 <= w / h <= 7.5:
+            rgb = im.convert('RGB'); a = np.asarray(rgb.convert('L'))
+            reg = a[:, int(w * 0.80):int(w * 0.99)] < 110
+            rows = reg.sum(1) > 0
+            bands, st = [], None
+            for y, v in enumerate(rows):
+                if v and st is None: st = y
+                if not v and st is not None: bands.append([st, y]); st = None
+            if st is not None: bands.append([st, h])
+            bands = [b for b in bands if b[1] - b[0] >= max(4, h * 0.02)]
+            if len(bands) >= 4 and bands[0][0] < 0.05 * h:
+                g = 0
+                while g + 1 < len(bands) and bands[g + 1][0] - bands[g][1] < 0.02 * h: g += 1
+                if g + 2 < len(bands):
+                    info, ph = bands[g + 1], bands[g + 2]
+                    hi, hp = info[1] - info[0], ph[1] - ph[0]
+                    # телефон: строка той же высоты, что info@, и сразу под ней; цифры — без нижних выносных элементов
+                    if 0.6 < hp / hi < 1.5 and ph[0] - info[1] < hi * 1.2 and info[0] > bands[g][1] + 0.05 * h:
+                        x0 = int(w * 0.5); pad = max(2, int(hi * 0.25))
+                        dy = ph[0] - info[0]
+                        full = (a < 110).mean(1)                       # нижняя линия бланка — строка, тёмная почти на всю ширину
+                        rule = next((y for y in range(ph[1], h) if full[y] > 0.7), h)
+                        nxt = bands[g + 3][0] if g + 3 < len(bands) else h
+                        lim = min(rule, nxt) - 1
+                        top_info = info[0] - pad
+                        bot_info = min(info[1] + int(hi * 0.45), ph[0] - 1)   # хвост «@» и выносные элементы
+                        crop = rgb.crop((x0, top_info, w, bot_info))
+                        ca = np.asarray(crop).copy(); ca[ca > 200] = 255; crop = Image.fromarray(ca)
+                        rgb.paste((255, 255, 255), (x0, top_info, w, lim))
+                        if top_info + dy + crop.size[1] > lim: crop = crop.crop((0, 0, crop.size[0], max(1, lim - top_info - dy)))
+                        rgb.paste(crop, (x0, top_info + dy))
+                        out = io.BytesIO()
+                        if (fmt or '').upper() in ('JPEG', 'JPG'): rgb.save(out, 'JPEG', quality=93)
+                        else: rgb.save(out, 'PNG')
+                        res = out.getvalue()
+    except Exception as e:
+        print('   strip?', e)
+    CLEAN[k] = res
+    return res
+
+
+def no800_pdf(path):
+    import pymupdf
+    D = pymupdf.open(path); n = 0; seen = set()
+    for page in D:
+        for im in page.get_images(full=True):
+            if im[0] in seen or im[2] < 1000: continue
+            seen.add(im[0])
+            try: c = no800_strip(D.extract_image(im[0])['image'])
+            except Exception: c = None
+            if c: page.replace_image(im[0], stream=c); n += 1
+    if n:
+        tmp = path + '.n8.pdf'; D.save(tmp, garbage=3, deflate=True); D.close(); os.replace(tmp, path)
+    else: D.close()
+    return n
+
+
+# REDACTED_B64_7 PDF
+def brand_pdf(src, dst, title, ent, external, fab=None):
     import pymupdf
     S = pymupdf.open(src)
     D = pymupdf.open()
@@ -161,8 +241,8 @@ def brand_pdf(src, dst, title, ent, external):
         # подвал
         p.draw_line((12 * mm, bot + 2 * mm), (W - 12 * mm, bot + 2 * mm), color=(0.75, 0.75, 0.75), width=0.4)
         foot = ('Документ сторонней организации — приводится без изменений · ' if external else ent[1] + ' · ') + title
-        text(p, W - 12 * mm, bot + 6 * mm, 'Лист %d из %d' % (i + 1, n), 7.5, right=True)
-        text(p, 12 * mm, bot + 6 * mm, fit(foot, W - 50 * mm, 7.5), 7.5)
+        text(p, W - 12 * mm, bot + 6 * mm, ((fab + ' · ') if fab else '') + 'Лист %d из %d' % (i + 1, n), 7.5, right=True)
+        text(p, 12 * mm, bot + 6 * mm, fit(foot, W - (70 if fab else 50) * mm, 7.5), 7.5)
         # страница исходника — целиком, пропорционально, по верхнему краю
         box = pymupdf.Rect(10 * mm, top, W - 10 * mm, bot)
         k = min(box.width / r.width, box.height / r.height)
@@ -178,8 +258,8 @@ def brand_pdf(src, dst, title, ent, external):
     return n
 
 
-# REDACTED_B64_8 Word
-def brand_docx(src, dst, title, ent):
+# REDACTED_B64_7 Word
+def brand_docx(src, dst, title, ent, fab=None):
     from docx import Document
     from docx.shared import Mm, Pt, RGBColor
     from docx.enum.text import WD_TAB_ALIGNMENT
@@ -276,14 +356,14 @@ def brand_docx(src, dst, title, ent):
             par = ft.add_paragraph()
             par.paragraph_format.tab_stops.add_tab_stop(tw, WD_TAB_ALIGNMENT.RIGHT)
             border(par, 'top', 4, 'BFBFBF')
-            run(par, ent[1] + ' · ' + short + '\tЛист ')
+            run(par, ent[1] + ' · ' + short + '\t' + ((fab + ' · ') if fab else '') + 'Лист ')
             field(par, 'PAGE'); run(par, ' из '); field(par, 'NUMPAGES')
     cp = d.core_properties
     cp.keywords = MARK; cp.title = title; cp.author = 'ГК «Фабрикант»'
     d.save(dst)
 
 
-# REDACTED_B64_8 Excel (LibreOffice UNO)
+# REDACTED_B64_7 Excel (LibreOffice UNO)
 class LO:
     def __init__(self):
         self.prof = tempfile.mkdtemp(prefix='lo_brand_')
@@ -320,7 +400,7 @@ class LO:
 FILTER = {'.xlsx': 'Calc MS Excel 2007 XML', '.xls': 'MS Excel 97', '.ods': 'calc8'}
 
 
-def brand_sheet(lo, src, dst, title, ent):
+def brand_sheet(lo, src, dst, title, ent, fab=None):
     from com.sun.star.awt import Size, Point
     from com.sun.star.table import BorderLine2
     doc = lo.open(src)
@@ -355,7 +435,7 @@ def brand_sheet(lo, src, dst, title, ent):
             sh.getCellRangeByPosition(0, 2, last, 2).BottomBorder = line
             c = sh.getCellByPosition(0, 1); c.setString(title); c.CharHeight = 12; c.CharWeight = 150; c.CharColor = 0x1C1C1E
             c.VertJustify = 2
-            c = sh.getCellByPosition(0, 2); c.setString(ent[1] + '  ·  ' + CONTACTS); c.CharHeight = 8; c.CharColor = 0x6E6E73
+            c = sh.getCellByPosition(0, 2); c.setString(ent[1] + '  ·  ' + CONTACTS + (('  ·  ' + fab) if fab else '')); c.CharHeight = 8; c.CharColor = 0x6E6E73
             c.VertJustify = 1
             c = sh.getCellByPosition(last, 0); c.setString('fabrikant.su'); c.CharHeight = 8; c.CharColor = 0x6E6E73; c.HoriJustify = 3; c.VertJustify = 2
             # логотип
@@ -383,7 +463,7 @@ def brand_sheet(lo, src, dst, title, ent):
                 ps.FooterIsOn = True
                 fc = ps.RightPageFooterContent
                 fc.LeftText.setString((ent[1] + ' · ' + title)[:110]); fc.CenterText.setString('')
-                rt = fc.RightText; rt.setString('Лист ')
+                rt = fc.RightText; rt.setString(((fab + ' · ') if fab else '') + 'Лист ')
                 tc = rt.createTextCursor(); tc.gotoEnd(False)
                 rt.insertTextContent(tc, doc.createInstance('com.sun.star.text.TextField.PageNumber'), False)
                 tc.gotoEnd(False); rt.insertString(tc, ' из ', False); tc.gotoEnd(False)
@@ -418,7 +498,7 @@ def has_mark(p):
     except Exception: return False
 
 
-# REDACTED_B64_8 main
+# REDACTED_B64_7 main
 def plan():
     T = titles()
     todo = []
@@ -429,6 +509,8 @@ def plan():
             ext = os.path.splitext(f)[1].lower()
             if top in SKIP_DIRS or any(re.search(x, rel) for x in SKIP_RE) or re.search(VIEW_RE, rel): continue
             if top == 'reissue' and not rel.endswith('_ocr.pdf'): continue
+            # 29.11.2026, решение Т. В.: документы сторонних организаций — только оригиналом, в нашу рамку не оформляются (EXTERNAL_RE)
+            if any(re.search(x, rel) for x in EXTERNAL_RE): continue
             if ext not in ('.pdf', '.docx', '.xlsx', '.xls', '.ods'): continue
             if ONLY and ONLY not in rel: continue
             stem = os.path.splitext(p)[0]
@@ -464,12 +546,12 @@ def main():
                 if lo is None: lo = LO()
                 to_pdf(lo, os.path.splitext(p)[0] + '.docx', tmp); how = 'из оформленного Word'
             elif x['ext'] == '.pdf':
-                n = brand_pdf(o, tmp, x['title'], x['ent'], x['external']); how = 'фирменный лист, %d стр.' % n
+                n = brand_pdf(o, tmp, x['title'], x['ent'], x['external'], fabno(rel)); how = 'фирменный лист, %d стр.' % n
             elif x['ext'] == '.docx':
-                brand_docx(o, tmp, x['title'], x['ent']); how = 'бланк Word'
+                brand_docx(o, tmp, x['title'], x['ent'], fabno(rel)); how = 'бланк Word'
             else:
                 if lo is None: lo = LO()
-                n = brand_sheet(lo, o, tmp, x['title'], x['ent']); how = 'плашка на %d лист.' % n
+                n = brand_sheet(lo, o, tmp, x['title'], x['ent'], fabno(rel)); how = 'плашка на %d лист.' % n
             os.replace(tmp, p)
             L[rel] = dict(sha=sha(p), orig='orig/' + rel, how=how, title=x['title'], entity=x['ent'][1], external=x['external'],
                           at=datetime.datetime.now().strftime('%Y-%m-%d %H:%M'))

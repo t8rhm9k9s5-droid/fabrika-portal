@@ -108,7 +108,7 @@ body{background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSy
   function person(u) {
     var s = UI.sheet(u.name, 'логин ' + u.login + ' · ' + (u.st === 'pending' ? 'ждёт подтверждения' : u.st === 'off' ? 'отключён' : u.role === 'admin' ? 'администратор' : 'сотрудник'));
     var g = UI.el('div', 'iform');
-    function act(text, cls, fn) { var b = UI.btn(text, cls); b.addEventListener('click', function () { UI.busy(b, true); fn().then(function (r) { UI.busy(b, false); return load().then(function () { if (r !== 'keep') s.close(); }); }, function (e) { UI.busy(b, false); UI.msg(g, e.message, true); }); }); g.appendChild(b); return b; }
+    function act(text, cls, fn) { var b = UI.btn(text, cls); b.addEventListener('click', function () { UI.busy(b, true); fn().then(function (r) { UI.busy(b, false); if (r !== 'keep') s.close(); load(); }, function (e) { UI.busy(b, false); UI.msg(g, e.message, true); }); }); g.appendChild(b); return b; }
     var me = A.me() || {};
     if (u.st === 'pending') {
       act('Подтвердить', 'pri', function () { return A.api('userset', { tok: A.tok(), id: u.id, st: 'active', role: 'user' }); });
@@ -142,7 +142,13 @@ body{background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSy
       r.addEventListener('click', function () { mxPerson(q); }); grp.appendChild(r);
     });
   }
-  function mxLoad() { return A.api('mxlist', { tok: A.tok() }).then(function (r) { MXR = (r && r.reqs) || []; if (D) draw(); }, function () { /* нет связи — список запросов появится при следующем открытии */ }); }
+  function mxHash() {   // 27.11.2026 Т. В.: кнопка «Пустить» в Telegram открывает admin.html#mx=КОД — сразу карточка этого запроса
+    var m = /(?:^|[#&])mx=(\d{6})/.exec(location.hash || ''); if (!m || !D) return;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* без смены адреса */ }
+    var q = MXR.filter(function (x) { return String(x.code) === m[1]; })[0];
+    if (q) mxPerson(q); else UI.sheet('Сотрудник4 не найден', 'Сотрудник4 с кодом ' + m[1] + ' уже подтверждён, отклонён или истёк. Если сотрудник ещё ждёт — пусть запросит вход заново.');
+  }
+  function mxLoad() { return A.api('mxlist', { tok: A.tok() }).then(function (r) { MXR = (r && r.reqs) || []; if (D) draw(); mxHash(); }, function () { /* нет связи — список запросов появится при следующем открытии */ }); }
   function mxPerson(q) {
     var s = UI.sheet(q.name, 'MAX ID ' + q.uid + ' — бот MAX подтвердил, что это наш сотрудник. Код на его экране: ' + q.code + '.'), f = UI.el('div', 'iform');
     var login = 'max' + q.uid, was = (D.users || []).filter(function (u) { return u.login === login; })[0];
@@ -172,7 +178,7 @@ body{background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSy
     function dm(d) { return d.slice(8, 10) + '.' + d.slice(5, 7); }
     function when(t) { var d = new Date(t + 3 * 36e5), p = function (x) { return (x < 10 ? '0' : '') + x; }; return p(d.getUTCDate()) + '.' + p(d.getUTCMonth() + 1) + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()); }
     A.api('vssum', { tok: A.tok(), days: 7 }).then(function (r) {
-      UI.msg(f, '');
+      UI.msg(f, ''); r = r || {}; r.byDay = r.byDay || []; r.people = r.people || []; r.pages = r.pages || []; r.errors = r.errors || [];   // 27.11.2026 (Рекс r002): пустая сводка не роняет раздел
       if (!r.hits) { UI.msg(f, 'Посещений пока нет: счётчик включён 26.11.2026, данные появятся, когда сотрудники откроют портал.'); }
       var g1 = grp('По дням'); r.byDay.slice().reverse().forEach(function (d) { line(g1, dm(d.d), 'человек: ' + d.people, d.hits + ' откр.'); });
       var g2 = grp('Люди', r.people.length); r.people.forEach(function (p) { line(g2, p.name, 'был ' + when(p.last) + ' · разделов: ' + p.pages + ' · ' + p.dev, p.hits); });
@@ -184,7 +190,10 @@ body{background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSy
   }
   function showPw(where, r) {
     var c = UI.el('div', 'igroup pwcard'); c.append(UI.copyRow('Логин', r.login), UI.copyRow('Пароль', r.pw));
-    where.appendChild(c); where.appendChild(UI.el('p', 'ifoot', 'Передайте лично (не в общий чат). Пароль показывается один раз; сменить его можно в «Ещё» → «Личный вход».'));
+    // 27.11.2026 Т. В.: «новый пароль не появляется» — карточка уходила вниз, под кнопки, за край экрана. Теперь — наверх карточки человека, с прокруткой к ней
+    var note = UI.el('p', 'ifoot', 'Передайте лично (не в общий чат). Пароль показывается один раз; сменить его можно в «Ещё» → «Личный вход».');
+    var host = where.parentNode || where; host.insertBefore(note, host.firstChild); host.insertBefore(c, host.firstChild);
+    try { c.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* старые браузеры */ }
   }
   function addPerson() {
     var s = UI.sheet('Сотрудник6 человек', 'Логин и пароль появятся здесь — передайте их лично.'), f = UI.el('div', 'iform');

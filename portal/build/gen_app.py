@@ -36,7 +36,7 @@ seg1 = seg1.replace(_old, _old + "{const uv=new Float32Array(nV*2);for(let i=0;i
 seg1 = seg1.replace(", stage=document.getElementById('stage')", "")   # 15.11.2026 CodeQL: в модели портала переменная stage не нужна (setMove — только в шаблоне)
 seg1 = seg1.replace("let EX=3;", "let EX=1;")
 seg1 = seg1.replace("renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));",
-                    "renderer.setPixelRatio(Math.min(matchMedia('(pointer: coarse)').matches?(/Android/i.test(navigator.userAgent)?1.75:(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))?3:1.5):2,window.devicePixelRatio||1));   // phones: less GPU memory; Android (APK lag, 23.10.2026): 1.25; iPhone/iPad: full sharpness (23.10.2026)")
+                    "renderer.setPixelRatio(Math.min(matchMedia('(pointer: coarse)').matches?(/Android/i.test(navigator.userAgent)?1.75:(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))?2:1.5):2,window.devicePixelRatio||1));   // phones: less GPU memory; Android (APK lag, 23.10.2026): 1.25; iPhone/iPad: 2× до perf.js (28.11.2026, было 3×; perf.js ставит 2,25–2,5×)")
 assert 'pointer: coarse' in seg1
 # fence 17.11.2026: segments seen on camera frames as solid light grey-blue corrugated sheet (S.fence_prof, corr_1117) — profnastil; the rest as before
 seg1 = seg1.replace("verts.push(A0,B0,B1,A0,B1,A1); top.push(A1,B1);", "if((S.fence_prof||[]).includes(i)){const L=Math.hypot(b[0]-a[0],b[1]-a[1])/0.24;(gF.userData.pv=gF.userData.pv||[]).push(A0,B0,B1,A0,B1,A1);(gF.userData.fuv=gF.userData.fuv||[]).push(0,0,L,0,L,1,0,0,L,1,0,1);top.push(A1,B1);continue;} verts.push(A0,B0,B1,A0,B1,A1); top.push(A1,B1);")
@@ -100,7 +100,7 @@ seg1 = _UI.seg1(_RP.seg1(seg1)); segU = _RP.segU(segU)
 # 17.11.2026 (Т. В.): автопарк на парковках — грузовые у гаража в фирменной ливрее, легковые у АБК (app/fleet_part.js, fleet/fleet.py)
 _FLEET_JS = _cg1_read_file(B + 'app/fleet_part.js', encoding='utf-8').replace("'/*__FLEET_LOGO__*/'", json.dumps(_cg1_read_file('/home/claude/fabrika/src/Исходники/docs_brand/brand/logo-h.svg', encoding='utf-8').strip(), ensure_ascii=False))
 assert '__FLEET_LOGO__' not in _FLEET_JS
-segP = segP.replace('buildParking();', 'buildParking();buildFleet();'); segR = segR.replace('buildParking();', 'buildParking();buildFleet();')
+segP = segP.replace('buildParking();', 'buildParking();buildTraffic();buildFleet();'); segR = segR.replace('buildParking();', 'buildParking();buildTraffic();buildFleet();')   # 29.11.2026 (noov2911): + схема движения транспорта (27.11, Камаева; buildTraffic — app/app.js) — как на портале
 assert 'buildFleet()' in segP and 'buildFleet()' in segR
 scene = '\n'.join(['/* ===================== SCENE (from the 3D page) ===================== */', seg1, _cg1_read_file(B + 'app/detail_part.js', encoding='utf-8'), segM, segU, _RP.net(_cg1_read_file(B + 'app/net_part.js', encoding='utf-8')), _cg1_read_file(B + 'app/review_part.js', encoding='utf-8'), _FLEET_JS, segP, segR])
 for bad in ("document.getElementById('card')", "UI.", "setMove(", "showObj("):
@@ -123,7 +123,7 @@ _ti = app.index(";(function(){\n  const btn = document.getElementById('pagesBtn'
 app = app[:_tj] + _cg1_read_file(B + 'app/tabs_part.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/cardc_part.js', encoding='utf-8') + '\n' + app[_tj:]
 # time of day and weather (23.10.2026): app/sky_core.js (also assets/sky.js for the plan page) + app/sky_part.js (light, sky, rain and snow in the scene)
 _tk = app.index(";(function(){\n  const btn = document.getElementById('pagesBtn')"); _tk = app.rfind('})();', 0, _tk)
-app = app[:_tk] + _cg1_read_file(B + 'app/sky_core.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/sky_part.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/batch_part.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/pbr_part.js', encoding='utf-8') + '\n' + app[_tk:]   # batch_part: glued layers and 60 frames (23.10.2026)
+app = app[:_tk] + _cg1_read_file(B + 'app/sky_core.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/sky_part.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/batch_part.js', encoding='utf-8') + '\n' + _cg1_read_file(B + 'app/pbr_part.js', encoding='utf-8') + _cg1_read_file(B + 'app/relief_part.js', encoding='utf-8') + _cg1_read_file(B + 'app/speed_part.js', encoding='utf-8') + '\n' + app[_tk:]   # 28.11.2026: 3D этап 2 (рельеф поверхностей, № 399) и этап 4 (тени, № 401) — после pbr_part (29.11 noov2911: части подряд, без пустой строки — как на портале)   # batch_part: glued layers and 60 frames (23.10.2026)
 _fr = "if (moved || tween || now < kickUntil || now - lastDraw > 500){ renderer.render(scene, camera);"
 assert app.count(_fr) == 1, 'frame'
 app = app.replace(_fr, "const skyA = window.__t14skyTick ? window.__t14skyTick(now) : false, bA = window.__t14batch ? window.__t14batch(now, moved || !!tween) : false;\n  if (window.__t14fps) window.__t14fps(now, moved || !!tween);\n  if (moved || tween || skyA || bA || now < kickUntil || now - lastDraw > 500){ if (!(moved || tween) || skyA || bA) renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera);")
@@ -162,7 +162,7 @@ for _a, _b in (('видны в режиме «Под землёй»', 'видн�
     assert app.count(_a) == 1, _a; app = app.replace(_a, _b)   # the button «Под землёй» is gone: underground by tilting
 _lay = "['park','Проезд, газоны и парковка у админ. здания','#7a8084',['parking'],1,'Здания и участок'],"
 assert app.count(_lay) == 1, 'fleet layer'
-app = app.replace(_lay, _lay + "['fleet','Автопарк на парковках','#c1121c',['fleet'],1,'Здания и участок'],")
+app = app.replace(_lay, _lay + "['traffic','Схема движения транспорта (печать А4 — внизу «Ещё слоёв»)','#d35400',['traffic'],0,'Здания и участок'],['fleet','Автопарк на парковках','#c1121c',['fleet'],1,'Здания и участок'],")   # 29.11.2026 (noov2911): слой «Схема движения транспорта» (27.11) — как на портале
 _wsj = "  // panel joints\n"
 assert app.count(_wsj) == 1, 'ws joints'
 app = app.replace(_wsj, "  // 17.11.2026 (камера 050, кадр 26.10): красно-оранжевая полоса от земли до подоконников по всем фасадам (по проекту — серый профлист цоколя RAL 7043)\n"
@@ -201,7 +201,7 @@ if _bn:
     _P = _np.array(_bn['poly'], float); _i = max(range(len(_P)), key=lambda i: ((_P[i] + _P[(i + 1) % len(_P)]) / 2) @ _np.array([.46, .89]))
     _A, _B = _P[_i], _P[(_i + 1) % len(_P)]; _t = (_B - _A) / _np.linalg.norm(_B - _A); _n = _np.array([_t[1], -_t[0]])
     if _n @ (((_A + _B) / 2) - _P.mean(axis=0)) < 0: _n = -_n
-    _src = 'фото 21.10.2026 (О. Сотрудник12, ОМТС), «дорога у нового склада»'
+    _src = 'фото 21.10.2026 (О. Сотрудник15, ОМТС), «дорога у нового склада»'
     d['front']['surfaces'] += [
         {'kind': 'concrete', 'h': .15, 'name': 'Бетонная отмостка вдоль стены материального склада', 'src': _src, 'poly': _strip(_A, _B, _n, 0, 1.0),
          'note': 'Бетонная полоса ≈ 1 м вдоль северо-восточной стены двухэтажной части цеха мягкой мебели, с бортом ≈ 15 см. Ширина — по фото, приблизительно.'},
@@ -275,9 +275,9 @@ import sys as _sys; _sys.path.insert(0, B + 'detail'); import specs as _DS   # d
 _det = _DS.specs(d['buildings'])
 for _b in d['buildings']:
     if _b['k'] in _det: _b['det'] = _det[_b['k']]
-import corr_1026 as _C26; _C26.apply(d, _RV._zat(d))   # 26.10.2026: стык лит. Б–П, погрузочная площадка, эстакада у админздания, остатки «КН», цех директорских кресел, тексты Сотрудник29
-import corr_1027 as _C27; _C27.apply(d)   # 27.10.2026: Сотрудник29 B4 (раздевалки — кирпич, скатная кровля), B13 (спуски фидера № 8 к ТП-3 и КТП), B17 (отвод канализации W07)
-import corr_1028 as _C28; _C28.apply(d)   # 28.10.2026: бот №17 — часовня лит. Н по фото О. Сотрудник12 (кирпич, арочная кровля, главка с крестом)
+import corr_1026 as _C26; _C26.apply(d, _RV._zat(d))   # 26.10.2026: стык лит. Б–П, погрузочная площадка, эстакада у админздания, остатки «КН», цех директорских кресел, тексты Сотрудник33
+import corr_1027 as _C27; _C27.apply(d)   # 27.10.2026: Сотрудник33 B4 (раздевалки — кирпич, скатная кровля), B13 (спуски фидера № 8 к ТП-3 и КТП), B17 (отвод канализации W07)
+import corr_1028 as _C28; _C28.apply(d)   # 28.10.2026: бот №17 — часовня лит. Н по фото О. Сотрудник15 (кирпич, арочная кровля, главка с крестом)
 import corr_cams_1028 as _CC; _CC.apply(d, _RV._zat(d))   # 28.10.2026: камеры — места, направление, наклон, угол обзора по кадрам 26.10 и скриншотам А. Сотрудник1
 import corr_cams_1028b as _CB; _CB.apply(d, _RV._zat(d))   # 28.10.2026, второй заход: ответ А. Сотрудник1 — 053 выше, 042 на забор, 019 и 024 внутрь, 063 с вагончиком, новая 028, склад ТПА вплотную, 10 бытовок
 import corr_alex_1106 as _AX; _AX.apply(d, _RV._zat(d))   # 09.11.2026: правки А. В. Сотрудник1 (письмо 06.11, «да» 09.11) — work/alex_0611/plan.md
@@ -294,6 +294,10 @@ import base64 as _b64
 _BP = _cg1_read_json(B + 'bld_photos.json', encoding='utf-8') if os.path.exists(B + 'bld_photos.json') else {}
 d['bphotos'] = {k: [{'src': 'data:image/jpeg;base64,' + _b64.b64encode(_cg1_read_file(B + 'bld_photos/' + x['f'], 'rb')).decode(), 'cap': x.get('cap', ''), 'by': x.get('by', ''), 'date': x.get('date', '')}
                     for x in v if os.path.exists(B + 'bld_photos/' + x['f'])] for k, v in _BP.items() if not k.startswith('_')}
+import corr_cams_2811 as _K28; _K28.apply(d)   # 28.11.2026 (агент karta): камеры по ответу Сотрудник50 И. 27.11 (028 «ГКЗ улица», 017/019, 004 → рег. 249, вторые имена 005/016), IP с экрана сняты
+import corr_net_2911 as _NET29; _NET29.apply(d)   # 29.11.2026 (Т. В., сверка карты — сети): разрывы сетей закрыты по колодцам/соседним трубам/стенам, кабель к камере 048 (fabrika/work/map2911/networks.xlsx)
+import corr_live_2911 as _LV29; _LV29.apply(d)   # 29.11.2026 (noov2911): правки модели 25–28.11 с действующего портала (build/corr_live_2911.json)
+import corr_byt_2911 as _BY29; _BY29.apply(d)   # 29.11.2026 (Т. В., снимок с iPad): бытовки у склада лит. Ф — прямоугольные, два ровных яруса, ряд вдоль забора; коробки с перекосом (mM2, nAdmN) — прямоугольники
 site_json = json.dumps(d, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
 edits_js = _cg1_read_file('/home/claude/site/assets/edits.js', encoding='utf-8')
 import perf_hooks as _PH; app = _PH.app(app)   # 26.10.2026: качество отрисовки по силе устройства (app/perf.js)

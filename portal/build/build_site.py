@@ -60,11 +60,41 @@ for name, src in (('home.html', '/home/claude/build/home_frag.html'), ('products
                   # 23.11.2026, Т. В.: «форму расчёта клади на портал с тем же кодом… в разделе продажи»; база и расчёты — общие с веб-приложением (work/calc)
                   ('calc.html', '/home/claude/build/calc_frag.html'),
                   # 16.11.2026, Т. В. (опрос): «Структура» — своя страница в разделе «Люди» (оргструктура, коммерческий отдел, СИМ-карты; раньше внутри «Продаж»)
-                  ('struct.html', '/home/claude/build/struct_frag.html')):
+                  ('struct.html', '/home/claude/build/struct_frag.html'),
+                  # 28.11.2026 (агент chaty, задача №353): «Чаты» — группы MAX, личные сообщения ботам, вопросы без ответа; пункт меню и данные — только администраторам (op chats бота)
+                  ('chaty.html', '/home/claude/build/chaty_frag.html'),
+                  # 28.11.2026, решение Т. В.: «Стратегия» — «на портале, только вы и А. В.»; текста в странице нет — его отдаёт бот (op sec, part strat; build/gen_sec.py)
+                  ('strategy.html', '/home/claude/build/strategy_frag.html')):
     frags[name] = _cg1_read_file(src, encoding='utf-8')
+# 28.11.2026 (агент raschety_portal, задача №475): «Произведённые расчёты» и «База цен» внутри калькулятора (calc.html#raschety, #ceny).
+#   calc_frag.html пишет fabrika/work/calc/calc_build.py и при перезапуске стирает вставку — поэтому блок ставится здесь, на каждой сборке:
+#   build/raschety/apply.py (якоря по одному, повторно не вставляет), код раздела — build/raschety/reg_*.html|css|js
+if 'RASCHETY-2811' not in frags['calc.html']:
+    import tempfile as _tf_r
+    with _tf_r.TemporaryDirectory() as _td_r:
+        _wr(frags['calc.html'], os.path.join(_td_r, 'a.html'), 'w', encoding='utf-8')
+        subprocess.run(['python3', '/home/claude/build/raschety/apply.py', os.path.join(_td_r, 'a.html'), os.path.join(_td_r, 'b.html')], check=True)
+        frags['calc.html'] = _rd(os.path.join(_td_r, 'b.html'), encoding='utf-8')
+# 29.11.2026, Т. В.: второй калькулятор в «Расчётах» — «Площади и объёмы «Вкусно — и точка»» (calc.html#ploshchadi): work/vkt_calc/page/apply.py
+#   (после RASCHETY-2811; движок — work/vkt_calc/engine/vit_*.js; библиотека чтения DWG — assets/libredwg/, wasm 11 МБ)
+if 'VIT-2911' not in frags['calc.html']:
+    import tempfile as _tf_v
+    with _tf_v.TemporaryDirectory() as _td_v:
+        _wr(frags['calc.html'], os.path.join(_td_v, 'a.html'), 'w', encoding='utf-8')
+        subprocess.run(['python3', '/home/claude/fabrika/work/vkt_calc/page/apply.py', os.path.join(_td_v, 'a.html'), os.path.join(_td_v, 'b.html')], check=True)
+        frags['calc.html'] = _rd(os.path.join(_td_v, 'b.html'), encoding='utf-8')
+# 29.11.2026, Т. В.: «proj.html — второй калькулятор: грузим файлы другого объекта и считаем по тем же правилам, как Каширская 43» —
+#   work/vkt_calc/page/proj.py: proj.html = калькулятор объекта (раздел VIT) + «Расчёты объектов» (Каширка 43 первой) + «Как считаем»;
+#   calc.html — без вкладки площадей, ссылка «Расчёт объекта (DWG/PDF) →», расчёты «vit…» открываются в proj.html
+if 'T14_PROJ' not in frags.get('proj.html', ''):
+    import tempfile as _tf_p
+    with _tf_p.TemporaryDirectory() as _td_p:
+        _wr(frags['calc.html'], os.path.join(_td_p, 'a.html'), 'w', encoding='utf-8')
+        subprocess.run(['python3', '/home/claude/fabrika/work/vkt_calc/page/proj.py', os.path.join(_td_p, 'a.html'), os.path.join(_td_p, 'p.html'), os.path.join(_td_p, 'c.html')], check=True)
+        frags['proj.html'] = _rd(os.path.join(_td_p, 'p.html'), encoding='utf-8'); frags['calc.html'] = _rd(os.path.join(_td_p, 'c.html'), encoding='utf-8')
 # the name everywhere is «Фабрика» (22.10.2026): the first <title> of each page
-_TITLES = {'home.html': 'Фабрика', 'calc.html': 'Фабрика — калькулятор мебели', 'razdel.html': 'Фабрика — разделы', 'poruch.html': 'Фабрика — поручения', 'infografika.html': 'Фабрика — инфографика', 'ppr.html': 'Фабрика — календарь ППР', 'products.html': 'Фабрика — изделия и материалы', 'index.html': 'Фабрика — модель', 'plan.html': 'Фабрика — план', 'stores.html': 'Фабрика — остатки ОП', 'sales.html': 'Фабрика — продажи', 'calls.html': 'Фабрика — кому звонить', 'omts.html': 'Фабрика — ОМТС', 'docs.html': 'Фабрика — чертежи', 'staff.html': 'Фабрика — производство',
-           'archive.html': 'Фабрика — архив', 'stock.html': 'Фабрика — склад', 'library.html': 'Фабрика — документы', 'cams.html': 'Фабрика — видеонаблюдение', 'jps.html': 'Фабрика — Жилпромсервис', 'mts.html': 'Фабрика — звонки МТС', 'ftp.html': 'Фабрика — файлы FTP сайта', 'site.html': 'Фабрика — сайт', 'chat.html': 'Фабрика — чат', 'admin.html': 'Фабрика — управление', 'struct.html': 'Фабрика — структура', 'transport.html': 'Фабрика — транспорт', 'utils.html': 'Фабрика — энергоресурсы и счётчики'}
+_TITLES = {'home.html': 'Фабрика', 'calc.html': 'Фабрика — калькулятор мебели', 'proj.html': 'Фабрика — проектный расчёт объекта', 'razdel.html': 'Фабрика — разделы', 'poruch.html': 'Фабрика — поручения', 'infografika.html': 'Фабрика — инфографика', 'ppr.html': 'Фабрика — календарь и журнал ППР', 'products.html': 'Фабрика — изделия и материалы', 'index.html': 'Фабрика — модель', 'plan.html': 'Фабрика — план', 'stores.html': 'Фабрика — остатки ОП', 'sales.html': 'Фабрика — продажи', 'calls.html': 'Фабрика — кому звонить', 'omts.html': 'Фабрика — ОМТС', 'docs.html': 'Фабрика — чертежи', 'staff.html': 'Фабрика — производство',
+           'archive.html': 'Фабрика — архив', 'stock.html': 'Фабрика — склад', 'library.html': 'Фабрика — документы', 'cams.html': 'Фабрика — видеонаблюдение', 'jps.html': 'Фабрика — Жилпромсервис', 'mts.html': 'Фабрика — звонки МТС', 'ftp.html': 'Фабрика — файлы FTP сайта', 'site.html': 'Фабрика — сайт', 'chat.html': 'Фабрика — чат', 'admin.html': 'Фабрика — управление', 'struct.html': 'Фабрика — структура', 'chaty.html': 'Фабрика — чаты', 'strategy.html': 'Фабрика — стратегия', 'transport.html': 'Фабрика — транспорт', 'utils.html': 'Фабрика — энергоресурсы и счётчики'}
 for _n, _t in _TITLES.items():
     if _n in frags: frags[_n] = re.sub(r'<title>[^<]*</title>', '<title>' + _t + '</title>', frags[_n], count=1)
 # one look for every page (22.10.2026): the model's colours, type and glass (assets/ui.css) and the tab bar below (assets/site.js); no address
@@ -88,7 +118,7 @@ for _n in frags:
 with open(os.path.join(SITE, 'assets', 'sky.js'), 'w', encoding='utf-8') as _cg1_output_file:
     _cg1_output_file.write(_cg1_read_file('/home/claude/build/app/sky_core.js', encoding='utf-8') + "\nwindow.T14SKY && T14SKY.mount('right');\n")
 frags['plan.html'] += '\n<script src="assets/sky.js"></script>\n'
-# 02.11.2026, замечания Т. В.: на главной — день недели, дата и погода (Сотрудник11 Сотрудник27); ядро погоды без плашки — assets/sky0.js
+# 02.11.2026, замечания Т. В.: на главной — день недели, дата и погода (Сотрудник14 Сотрудник30); ядро погоды без плашки — assets/sky0.js
 with open(os.path.join(SITE, 'assets', 'sky0.js'), 'w', encoding='utf-8') as _cg1_output_file:
     _cg1_output_file.write(_cg1_read_file('/home/claude/build/app/sky_core.js', encoding='utf-8'))
 frags['home.html'] += '\n<script src="assets/sky0.js"></script>\n'
@@ -99,6 +129,8 @@ frags['plan.html'] = frags['plan.html'].replace(_tf, "window.T14Plan={cams,camEl
 frags['plan.html'] += '\n<script src="assets/blind.js"></script>\n'
 frags['plan.html'] += '<script src="assets/mapinfo.js"></script>\n'   # 02.11.2026: сводка карты в свободной области
 frags['plan.html'] += '<script src="assets/layers.js"></script>\n'   # 16.11.2026, Т. В.: таблетка «Слои / + / −», «Камеры» и окно слоёв (образец — сайт «Дом»)
+shutil.copy('/home/claude/build/app/layers.js', os.path.join(SITE, 'assets', 'layers.js'))   # 28.11.2026 (агент karta → источники): исходник окна слоёв — build/app/layers.js (раньше файл жил только в site/assets)
+shutil.copy('/home/claude/build/app/site.js', os.path.join(SITE, 'assets', 'site.js'))   # 28.11.2026 (агент chaty → источники): меню портала — исходник build/app/site.js (раньше файл жил только в site/assets); пункт «Чаты» — администраторам
 
 if os.path.exists('/home/claude/build/wx/wx.json'): shutil.copy('/home/claude/build/wx/wx.json', os.path.join(SITE, 'assets', 'wx.json'))   # the forecast for pages that cannot reach api.met.no
 # PDF inside the site with a fixed «‹ Назад» (23.10.2026): the library opens its files here
@@ -182,12 +214,12 @@ try:
                    'oz': round(sum(r['rev'] for r in _rows)) if _rows else None, 'ozu': round(sum(r['units'] for r in _rows)) if _rows else None,
                    'stock': round(_tot) if _so.get('date') and _d0.isoformat() <= _so['date'] <= _d1.isoformat() else None})
         _d0 = _d1 + _dt.timedelta(days=1)
-    _OPn = {'moscow': 'Москва', 'ekb': 'Екатеринбург', 'krasnodar': 'Краснодар', 'nn': 'Сотрудник14 Имя3', 'samara': 'Самара', 'simferopol': 'Симферополь', 'ryazan': 'Рязань', 'spb': 'Санкт-Петербург'}
+    _OPn = {'moscow': 'Москва', 'ekb': 'Екатеринбург', 'krasnodar': 'Краснодар', 'nn': 'Сотрудник10 Имя3', 'samara': 'Самара', 'simferopol': 'Симферополь', 'ryazan': 'Рязань', 'spb': 'Санкт-Петербург'}
     _OP = [{'k': k, 't': (c.get('wh') or _OPn.get(k) or k).replace('Имя2 продаж ', ''), 'stock': round(c.get('total') or 0)} for k, c in sorted(_so.get('cities', {}).items(), key=lambda kv: -(kv[1].get('total') or 0))]
     _SHIP = {'v': 1, 'weeks': _W, 'op': _OP, 'stock_date': _so.get('date'), 'asked': '2026-10-29'}
 except Exception as _e:
     print('график отгрузки:', _e); _SHIP = None
-# 11.11.2026: «План отгрузки на неделю» — 1С «График отгрузки за неделю» от Сотрудник26 Ю. А. (build/ship_plan/<дата>.json ← ship_plan/parse_ship_plan.py)
+# 11.11.2026: «План отгрузки на неделю» — 1С «График отгрузки за неделю» от Сотрудник29 Ю. А. (build/ship_plan/<дата>.json ← ship_plan/parse_ship_plan.py)
 try:
     _spl = sorted(_gl.glob('/home/claude/build/ship_plan/2*.json'))
     if _spl and _SHIP is not None:
@@ -227,7 +259,7 @@ try:
                     for _it in _o.get('items', []): _it.pop('ch', None)
         _SHIP['plan'] = _pl
 except Exception as _e: print('план отгрузки:', _e)
-# 11.11.2026, Сотрудник16 К. В.: «Ежедневное выполнение плана по менеджерам» (build/sales_plan_mgr/<ГГГГ-ММ>.json) → #planm-data
+# 11.11.2026, Сотрудник12 К. В.: «Ежедневное выполнение плана по менеджерам» (build/sales_plan_mgr/<ГГГГ-ММ>.json) → #planm-data
 try:
     _pmf = sorted(_gl.glob('/home/claude/build/sales_plan_mgr/2*.json'))
     _PM = _cg1_read_json(_pmf[-1], encoding='utf-8') if _pmf else None
@@ -244,15 +276,21 @@ try:
     except Exception: _NUM2 = {}
     _DI = {}
     import re as _re_di
+    # 28.11.2026 (агент dokumenty2, №92): Excel/Word с тем же номером ФАБ, что и PDF раздела, — не второй строкой (открывается из карточки PDF в «Документах»)
+    _PDFN = {(_x.get('cat'), _x.get('number') or _NUM2.get(_re_di.sub(r'\.(pdf|docx?|xlsx?|ods)$', '', _x.get('file', '')), '')) for _x in _LJ2.get('items', []) if not _x.get('hidden') and _x.get('file', '').lower().endswith('.pdf')}
     for _it in _LJ2.get('items', []):
         if _it.get('hidden'): continue
+        _n0 = _it.get('number') or _NUM2.get(_re_di.sub(r'\.(pdf|docx?|xlsx?|ods)$', '', _it.get('file', '')), '')
+        if _n0 and not _it.get('file', '').lower().endswith('.pdf') and (_it.get('cat'), _n0) in _PDFN: continue
         _f = _it.get('file', ''); _web = 'library/' + _f.replace('raw/', '', 1)
         _stem = _re_di.sub(r'\.(pdf|docx?|xlsx?|ods)$', '', _f)
-        if not _f.lower().endswith('.pdf') and any(_x.get('file') == _stem + '.pdf' for _x in _LJ2['items']): continue   # Word/Excel с готовым PDF — показываем PDF
+        if not _f.lower().endswith('.pdf') and any(_x.get('file') == _stem + '.pdf' and not _x.get('hidden') for _x in _LJ2['items']): continue   # Word/Excel с готовым PDF — показываем PDF
+        # 28.11.2026 (агент dokumenty): PDF-двойник скрыт (одна строка на документ) — строка Word открывает этот PDF для просмотра
+        _twin = ('library/' + _stem.replace('raw/', '', 1) + '.pdf') if not _f.lower().endswith('.pdf') and os.path.exists('/home/claude/library/' + _stem + '.pdf') else ''
         # 16.11.2026 (R5-10 Рекса): копия <файл>.pdf старше самого файла (конвертация нового Word/Excel не удалась) — превью не показываем,
         #   иначе под карточкой нового файла открылся бы старый текст; остаётся открытие самого файла
         _src = '/home/claude/library/' + _f
-        _pdf = _web if _f.lower().endswith('.pdf') else (_web + '.pdf' if os.path.exists(_src + '.pdf') and (not os.path.exists(_src) or os.path.getmtime(_src + '.pdf') >= os.path.getmtime(_src)) else '')
+        _pdf = _web if _f.lower().endswith('.pdf') else (_web + '.pdf' if os.path.exists(_src + '.pdf') and (not os.path.exists(_src) or os.path.getmtime(_src + '.pdf') >= os.path.getmtime(_src)) else _twin)
         _DI.setdefault(_it.get('cat', 'other'), []).append([_re_di.sub(r'\s*\((PDF|Word|Excel)[^)]*\)\s*$', '', _it.get('title', '')), _NUM2.get(_stem, ''), _web, _pdf, str(_it.get('date') or '')[:10]])
     for _k in _DI: _DI[_k].sort(key=lambda r: r[4], reverse=True)
 except Exception as _e: _DI = {}; print('docidx', _e)
@@ -268,7 +306,7 @@ if 'infografika.html' in frags: frags['infografika.html'] = frags['infografika.h
 try: _JK = _cg1_read_json('/home/claude/build/jps/kb_2026.json', encoding='utf-8')
 except Exception as _e: print('ЖПС база:', _e); _JK = None
 # 19.11.2026, Т. В.: «изменения из базы 1С не применяй, применяй те данные, которые у тебя были» — месяцы, по которым у портала
-#   есть принятый итог (sales_1c/month_override.json: октябрь 124,52 млн по отчёту Сотрудник10), берутся оттуда, а не из выгрузки
+#   есть принятый итог (sales_1c/month_override.json: октябрь 124,52 млн по отчёту Сотрудник13), берутся оттуда, а не из выгрузки
 try:
     _MOV = _cg1_read_json('/home/claude/build/sales_1c/month_override.json', encoding='utf-8')
     if _JK:
@@ -308,10 +346,14 @@ try:
     _mof = sorted(_gl.glob('/home/claude/build/sales_mgr_op/2*.json'))
     _MO = _cg1_read_json(_mof[-1], encoding='utf-8') if _mof else None
 except Exception as _e: print('менеджеры × ОП:', _e); _MO = None
-# 12.11.2026: раздел «ФТС» в «Продажах» — build/fts/fts_year.json (отчёты Сотрудник16 из папки «Планы» itm@)
+# 12.11.2026: раздел «ФТС» в «Продажах» — build/fts/fts_year.json (отчёты Сотрудник12 из папки «Планы» itm@)
 try: _FY = _cg1_read_json(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fts', 'fts_year.json'), encoding='utf-8')
 except Exception: _FY = None
 frags['sales.html'] = frags['sales.html'].replace('__FTSYEAR__', _js.dumps(_FY, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c'), 1)
+# 29.11.2026, Т. В.: «анализ конкурентов и анализ их финансов — на портал в раздел продажи» — build/konk/konk_fin.json (work/konkurenty_fin2911/konk_prep.py) → #konk
+try: _KF = _cg1_read_json(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'konk', 'konk_fin.json'), encoding='utf-8')
+except Exception: _KF = None
+frags['sales.html'] = frags['sales.html'].replace('__KONK__', _js.dumps(_KF, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c'), 1)
 frags['sales.html'] = frags['sales.html'].replace('__MGROP__', _js.dumps(_MO, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c'), 1)
 try: _ON = _cg1_read_json('/home/claude/build/online/online.json', encoding='utf-8')
 except Exception as _e: print('онлайн-продажи:', _e); _ON = None
@@ -327,7 +369,7 @@ try:
     if _ON is not None and _ON.get('runet') and os.path.exists('/home/claude/build/online/client_check.json'):
         _ON['runet']['check'] = _cg1_read_json('/home/claude/build/online/client_check.json', encoding='utf-8')
 except Exception as _e: print('рунет:', _e)
-# 14.11.2026, Т. В.: «по Онлайн Имя6 и ВсеИнструментам — их склад, продажи, динамика… подсветки, рекомендации» — витрина ВИ (ежедневная
+# 14.11.2026, Т. В.: «по Онлайн Имя4 и ВсеИнструментам — их склад, продажи, динамика… подсветки, рекомендации» — витрина ВИ (ежедневная
 #   проверка vi_*.json: есть / мало / нет / под заказ) против нашего склада (ctx.json → our_stock), ошибки карточек ВИ (weekly_extra)
 try:
     if _ON is not None:
@@ -378,7 +420,7 @@ frags['sales.html'] = frags['sales.html'].replace('__RECLA__', _raj.replace('<',
 try:
     _od = _cg1_read_json('/home/claude/build/ozon_report/ozon_daily.json', encoding='utf-8')
     _osk = _cg1_read_json('/home/claude/build/ozon_report/ozon_sku.json', encoding='utf-8')
-    _OZ = {'v': 1, 'src': 'Ozon Seller API — аналитика (заказано на сумму и в штуках), кабинет ООО «ПКС»', 'cab': 'ПКС', 't': '2026-10-28T11:42',
+    _OZ = {'v': 1, 'src': 'Ozon Seller API — аналитика (заказано на сумму и в штуках), кабинет ООО «Промкомплектсервис»', 'cab': 'ПКС', 't': '2026-10-28T11:42',
            'days': [[r['d'], round(r['rev']), round(r['units'])] for r in _od['rows']],
            'sku': [[r['sku'], r['name'], r['month'][:7], round(r['rev']), round(r['units'])] for r in _osk['rows']],
            'plan': {'2026-11': 5000000}}
@@ -452,6 +494,12 @@ _repairs = _cg1_read_json('/home/claude/build/transport/repairs.json', encoding=
 if isinstance(_repairs, dict) and isinstance(_repairs.get('note'), str):
     _repairs['note'] = repair_note(_repairs['note'])
 frags['transport.html'] = frags['transport.html'].replace('__REPAIRS__', _js.dumps(_repairs, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c'), 1)
+# 29.11.2026, решение Т. В.: «ГСМ за октябрь — ок, на портал» (build/transport/gsm_portal.py → gsm_2026-10.json; нет файла — раздела нет)
+import glob as _glob_gsm
+_gsmf = sorted(_glob_gsm.glob('/home/claude/build/transport/gsm_2*.json'))
+_gsm = _cg1_read_json(_gsmf[-1], encoding='utf-8') if _gsmf else None
+assert frags['transport.html'].count('__GSM__') == 1
+frags['transport.html'] = frags['transport.html'].replace('__GSM__', _js.dumps(_gsm, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c'), 1)
 frags['transport.html'] = frags['transport.html'].replace('__FLEET__', _js.dumps(_FL, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c'), 1)
 frags['sales.html'] = frags['sales.html'].replace('__SALES__', _sj).replace('<script src="assets/edits.js"></script>', '<script src="assets/live.js"></script>\n<script src="assets/edits.js"></script>', 1)
 # quality by the strength of the device (26.10.2026): assets/perf.js — in the model (gen_app.py) and on the plan
@@ -477,7 +525,7 @@ if(document.readyState==='complete')setTimeout(go,400);else addEventListener('lo
 # ---- портал (27.10.2026, пользователь: «из плана сайта сделаем портал»; макет «Fabrikant_portal.html» и промт): home.html, products.html,
 # assets/portal.css, оболочка в assets/site.js; тема по умолчанию тёмная — выставляется до отрисовки (выбор пользователя — в браузере)
 # 28.10.2026 (утверждённые макеты): тема по умолчанию — «Авто» (как в системе), выбор «Светлая / Тёмная» — t14.theme;
-# производительность «Авто / Сотрудник17 / Экономно» — t14.power; уровень устройства, выученный assets/site.js (видеокарта, замер кадров
+# производительность «Авто / Сотрудник18 / Экономно» — t14.power; уровень устройства, выученный assets/site.js (видеокарта, замер кадров
 # при прокрутке), — t14.dev. Всё ставится на <html> до отрисовки: data-theme, data-perf (max|mid|eco; eco = прежний data-fx="lite"), data-plat.
 _THEME = ("<script>(function(){var d=document.documentElement,n=navigator,u=n.userAgent||'',L=null;"
           "function g(k){try{return localStorage.getItem(k)}catch(e){return null}}"
@@ -507,7 +555,7 @@ _THEME = ("<script>(function(){var d=document.documentElement,n=navigator,u=n.us
           "else if((dm&&dm<=2)||(hc&&hc<=2)||cn.effectiveType==='3g'||rm||((screen.width*screen.height*(devicePixelRatio||1)*(devicePixelRatio||1))>8.3e6&&dm&&dm<=4))L='mid';"
           # 28.10.2026 23:00, пользователь: «лаги при скроллинге — и это только iPhone и iPad». Safari не сообщает память и ядра, поэтому iOS
           # всегда получал «max» (стекло с размытием на всю боковую панель). По умолчанию для iOS — «mid» (размытие только на малых поверхностях);
-          # замер кадров при прокрутке (site.js) опустит до «eco», «Сотрудник17» — вручную в «Профиль и настройки».
+          # замер кадров при прокрутке (site.js) опустит до «eco», «Сотрудник18» — вручную в «Профиль и настройки».
           "else if(d.getAttribute('data-plat')==='ios'&&!dm)L='mid'}}"
           "d.setAttribute('data-perf',L);if(L==='eco')d.setAttribute('data-fx','lite')})()</script>\n")
 # 04.11.2026, замечание Т. В. («Назад» водит по кругу): после шага «назад» по истории на другую страницу — сразу, до отрисовки, уровень выше того места,
@@ -534,7 +582,7 @@ for _n in frags:
 import datetime as _fdt, json as _fjs
 _FDAY = (_fdt.datetime.utcnow() + _fdt.timedelta(hours=3)).strftime('%Y-%m-%d')
 _FCAT = {'catalogs': ['docs', 'items'], 'prices': ['docs', 'items'], 'memo': ['docs'], 'cards': ['docs'], 'regs': ['docs'], 'forms': ['docs'], 'reports': ['fin', 'sales'],
-         'other': ['quality'], 'certs': ['quality'], 'recl': ['quality'], 'hr': ['people'], 'econ': ['fin', 'prod'], 'marketing': ['docs'], 'brand': ['docs']}
+         'other': ['quality'], 'certs': ['quality'], 'recl': ['quality'], 'hr': ['people'], 'econ': ['fin', 'prod'], 'marketing': ['docs'], 'brand': ['docs'], 'legal': ['docs']}   # 28.11.2026 (агент znak): «Правовые и регистрационные» — в «Договоры и формы»
 _FI = []
 try:
     for _it in (_cg1_read_json('/home/claude/library/library.json', encoding='utf-8') or {}).get('items', []):
@@ -605,6 +653,8 @@ for _n in frags:
     if _n == 'home.html' and '<script src="assets/days_data.js">' not in frags[_n]: frags[_n] += '<script src="assets/days_data.js"></script>\n'
     for _mjs in ('motion.js', 'fav.js'):                # не _js: так в файле назван модуль json
         if '<script src="assets/%s">' % _mjs not in frags[_n]: frags[_n] += '<script src="assets/%s"></script>\n' % _mjs
+    # 29.11.2026 (noov2911, перенос с портала): «План» и 3D-модель — лист А4 «Схема движения транспорта» (27.11, Камаева) идёт в самом конце страницы, после скриптов
+    if _n in ('plan.html', 'index.html') and 'id="tsOv"' not in frags[_n]: frags[_n] += _cg1_read_file('/home/claude/build/%s_tail_traffic.html' % _n[:-5], encoding='utf-8')
 print('подсветка нового: %d записей на %s' % (len(_FI), _FDAY))
 def _ddmm(s): return (s[8:10] + '.' + s[5:7]) if s and len(s) >= 10 else 'нет данных'
 def _nn(x): return '{:,}'.format(x).replace(',', ' ') if isinstance(x, int) else 'нет данных'
@@ -621,7 +671,7 @@ try:   # сумма продаж — отчёт 1С «Продажи» по ме
     _PU['rev'] = {'m': list(range(_m0, _m1 + 1)), 'v': [round(sum((t.get('sm') or [0] * 4)[i] for t in _A['types'])) for i in range(_m1 - _m0 + 1)],
                   'to': '%s-%s-%s' % (_dm.group(5), _dm.group(4), _dm.group(3)), 'src': 'отчёт 1С «Продажи»'}
     _PU['items'] = _A.get('n')
-    # 30.10.2026, пользователь: «в портале не обновилась сумма продаж» — отчёт 1С «Продажи» за месяц по дням (В. В. Сотрудник10) и ежедневные рассылки
+    # 30.10.2026, пользователь: «в портале не обновилась сумма продаж» — отчёт 1С «Продажи» за месяц по дням (В. В. Сотрудник13) и ежедневные рассылки
     # (sales_day.py → daily.json): пришёл отчёт «за месяц» — сумма текущего месяца = сумма дней (на время последнего письма), а не факт на 28.10
     try:
         import sys as _sys; _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -664,7 +714,7 @@ try:   # склад — тот же снимок, что у раздела «С�
         _AW = _SD.get('allwh') or {}
         if _AW.get('list'): _PU['stock']['allwh'] = {'date': _AW.get('date'), 'list': [{'n': w.get('n'), 'q': w.get('q'), 'd': w.get('d')} for w in _AW['list']]}
     except Exception as _e4: print('пульс, все склады:', _e4)
-    try:   # 03.11.2026, Т. В.: «На главной плашке… общее количество согласно того отчета» — итог отчёта 1С «Товары на складах» (М. М. Сотрудник13; свежий — smvs.bin)
+    try:   # 03.11.2026, Т. В.: «На главной плашке… общее количество согласно того отчета» — итог отчёта 1С «Товары на складах» (М. М. Сотрудник16; свежий — smvs.bin)
         import glob as _gl
         _mf = sorted(_gl.glob('/home/claude/stock/move/[0-9][0-9][0-9][0-9]-[0-9][0-9].json'))
         if _mf:
@@ -803,6 +853,9 @@ for _it in _lib.get('items') or []:
     _no = _it.get('number') or ''; _kn = ''
     if _no:
         _d = re.sub(r'\D', '', _no); _kn = ' '.join([_no, _no.replace('-', ''), 'фаб ' + _d, 'фаб ' + str(int(_d)) if _d else '', _d])
+    if _it.get('fab'):   # 28.11.2026 (агент znak): свой номер документа (свидетельство № …) и сквозной ФАБ — оба в поиске
+        _fd = re.sub(r'\D', '', _it['fab']); _no = (_no + ' · ' if _no else '') + _it['fab']
+        _kn = (_kn + ' ' if _kn else '') + ' '.join([_it['fab'].lower(), _it['fab'].lower().replace('-', ''), _fd, 'фаб ' + str(int(_fd)), 'правовые регистрационные'])
     _S.append({'t': _it.get('title'), 'x': (_no + ' · Документы') if _no else 'Документы',
                'u': ('library.html#open=' + _uq.quote(_it['file'], safe='/')) if _it.get('file') else 'library.html#' + (_it.get('cat') or ''),
                'g': 'Документы', 'i': 'file', 'c': 'var(--ic-docs)', **({'k': _kn} if _kn else {})})
@@ -811,7 +864,7 @@ for _d in (_lib.get('pub') or {}).get('docs') or []:
 # 02.11.2026, ночное задание пользователя «убрать все дубли документов»: одна форма договора у трёх юрлиц — в поиске одной строкой (юрлица — в подписи)
 _DGS = {}
 for _dg in ((_lib.get('dog') or {}).get('items') or []):   # типовые договоры юриста (27.10.2026); 30.10: ведут в «Договоры» (#dog), а не во второй список #tpl
-    _e = {'zps': 'ЗАО «Жилпромсервис»', 'pks': 'ООО «ПКС»', 'fts': 'ООО «ФТС»'}.get(_dg.get('ent'), 'Все юрлица')
+    _e = {'zps': 'ЗАО «Жилпромсервис»', 'pks': 'ООО «Промкомплектсервис»', 'fts': 'ООО «Фабрика торговых систем»'}.get(_dg.get('ent'), 'Все юрлица')
     _t = 'Типовой договор: ' + _dg.get('title', '')
     if _t in _DGS:
         if _e not in _DGS[_t]['x']: _DGS[_t]['x'] += ', ' + _e
@@ -842,6 +895,10 @@ for _x in _S:
 _S = _S2
 for _x in _S:
     for _f in ('t', 'x'): _x[_f] = re.sub(r'\b\d{2}:\d{2}:\d{6,7}:\d+\b|\b\d{1,3}(\.\d{1,3}){3}\b', '', str(_x.get(_f) or '')).strip(' ;,')
+# 29.11.2026 (noov2911, перенос с портала): поиск по номенклатуре 1С (агент nomenklatura, №408, 28.11) — 635 изделий в конце списка, как на портале;
+#   источник — build/search_nomen.json (= fabrika/work/agents/nomenklatura/out/search_add.json, пересобирается tools/build_nomen.py)
+try: _S += [_x for _x in _cg1_read_json('/home/claude/build/search_nomen.json', encoding='utf-8') if _x.get('t')]
+except Exception as _e: print('поиск, номенклатура:', _e)
 with open(os.path.join(SITE, 'assets', 'search.json'), 'w', encoding='utf-8') as _cg1_output_file:
     _cg1_output_file.write(_js.dumps([x for x in _S if x['t']], ensure_ascii=False, separators=(',', ':')))
 # 28.10.2026 23:00, пользователь: «переходы на другие сайты пока не допустимы — загрузи, оптимизируй тут». Всё внешнее — у нас:
@@ -871,7 +928,12 @@ _lib = '/home/claude/library/raw'
 # 14.11.2026, Т. В.: «все файлы на портале, какими бы они ни были, обязаны иметь только фирменный стиль, кроме каталогов и презентаций» —
 #   brand_all.py ставит новые и заменённые файлы library/raw на фирменный бланк (оригиналы — library/orig), уже оформленные пропускает
 if os.path.exists(os.path.join(SITE, 'library')): shutil.rmtree(os.path.join(SITE, 'library'))
-if os.path.isdir(_lib) and any(f for _, _, fs in os.walk(_lib) for f in fs): shutil.copytree(_lib, os.path.join(SITE, 'library'))
+# 28.11.2026 (агент dokumenty2), решение Т. В.: чужие документы на портале не нужны вообще — файлы из library.json → removed в сайт не копируются,
+#   даже пока лежат в library/raw (перенос в _удалить — отдельно); без них их нет ни в enc_map/map.json, ни в реестре робота
+try: _GONE = {_f for _r in (_cg1_read_json('/home/claude/library/library.json', encoding='utf-8').get('removed') or []) for _f in (_r.get('files') or [_r.get('file', '')])}
+except Exception as _e: _GONE = set(); print('library removed:', _e)
+def _lib_ignore(_d, _names): return [_n for _n in _names if os.path.relpath(os.path.join(_d, _n), '/home/claude/library').replace(os.sep, '/') in _GONE]
+if os.path.isdir(_lib) and any(f for _, _, fs in os.walk(_lib) for f in fs): shutil.copytree(_lib, os.path.join(SITE, 'library'), ignore=_lib_ignore)
 # 20.11.2026, Т. В.: раздел «Сайт» — копия fabrikant.su один к одному (fabrika/work/fsu/fsu_build.py → build/fsu)
 if os.path.isdir('/home/claude/build/fsu'): shutil.rmtree(os.path.join(SITE, 'fsu'), ignore_errors=True); shutil.copytree('/home/claude/build/fsu', os.path.join(SITE, 'fsu'), copy_function=os.link)
 shutil.copy2(_staged_price, pathlib.Path(SITE) / 'library' / 'prices' / _staged_price.name)
@@ -879,8 +941,9 @@ frags['library.html'] = update_library_sizes(frags['library.html'], SITE)
 # 28.10.2026, пользователь: «у тебя или день потерялся» — на «Производстве» и «ОМТС» не было live.js, страницы показывали запасные данные.
 # Любая страница, которая читает данные хостинга (T14Live), получает live.js ровно один раз.
 _LJ = '<script src="assets/live.js"></script>'
+_LJ_ALSO = ('chaty.html',)   # 29.11.2026 (noov2911, перенос с портала): «Чаты» на портале с live.js, хотя T14Live в странице нет — как на портале
 for name in list(frags):
-    if name == 'index.html' or 'T14Live' not in frags[name]: continue
+    if name == 'index.html' or ('T14Live' not in frags[name] and name not in _LJ_ALSO): continue
     _f = frags[name]
     while _f.count(_LJ) > 1:
         _i = _f.rindex(_LJ); _f = _f[:_i] + _f[_i + len(_LJ):]
@@ -931,12 +994,14 @@ with open(os.path.join(ZIP, 'README.txt'), 'w', encoding='utf-8') as _cg1_output
     'Без сервера браузер не даст странице прочитать свои файлы: тогда в модели «Ещё» → «Сохранить и скачать» →\n'
     '«Скачать сайт одним файлом» — этот файл открывается двойным щелчком и работает без интернета.\n'
     'Правки хранятся в браузере. Чтобы передать их, скачайте правки (JSON) или сайт одним файлом.\n')
+# 29.11.2026: архив сайта одним zip (~2 ГБ) никто дальше не читает, а диск контейнера полон — только по T14_SITE_ZIP=1
 zp = '/home/claude/out/Terekhina14_site.zip'
-os.makedirs('/home/claude/out', exist_ok=True)
-with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED) as z:
-    for root, _, files in os.walk(ZIP):
-        for f in files:
-            full_p = os.path.join(root, f)
-            z.write(full_p, os.path.join('Фабрика — сайт', os.path.relpath(full_p, ZIP)))
+if os.environ.get('T14_SITE_ZIP') == '1':
+    os.makedirs('/home/claude/out', exist_ok=True)
+    with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED) as z:
+        for root, _, files in os.walk(ZIP):
+            for f in files:
+                full_p = os.path.join(root, f)
+                z.write(full_p, os.path.join('Фабрика — сайт', os.path.relpath(full_p, ZIP)))
 subprocess.run(['python3', '/home/claude/build/art_tpl.py'], check=True)   # template downloads inside the claude.ai artifact
-print('site files', sum(len(f) for _, _, f in os.walk(SITE)), 'zip', round(os.path.getsize(zp) / 1e6, 2), 'MB')
+print('site files', sum(len(f) for _, _, f in os.walk(SITE)), 'zip', (round(os.path.getsize(zp) / 1e6, 2) if os.path.exists(zp) else 'нет'), 'MB')

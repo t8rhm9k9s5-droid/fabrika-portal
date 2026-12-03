@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const _mskDay = new Date(Date.now() + 3 * 3600e3).getUTCDate();   // 01.12.2026: первые дни месяца — данных за новый месяц ещё нет (продажи за 1-е приходят 2-го в 11:00), пустой график «по дням» — не ошибка
 /* «Фабрика» — пульс разделов в настоящем браузере (14.11.2026, Т. В.: «внутри разделов нет данных — а данные сами по себе точно есть!»;
    «красная точка у продаж не пропадает после просмотра раздела»). В отличие от test_pulse_live.js — настоящая страница razdel.html со всеми
    скриптами сайта в том порядке, как на хостинге (порядок подключения, ошибки страницы, перерисовка по приходу файлов). Хостинг не трогает:
@@ -53,7 +54,7 @@ function alertsFor(sec) {
     }));
     if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, 'pulse_' + s + '.png') });
     (EXP.cards[s] || []).forEach(t => { const c = r.K.find(x => titleIs(t, x.t)); if (!c) bad.push(s + ': нет карточки «' + t + '»'); else if (c.v === '—') bad.push(s + ': «' + c.t + '» = — (' + c.s + ')'); });
-    ((EXP.charts || {})[s] || []).forEach(t => { const c = r.B.find(x => titleIs(t, x.h)); if (!c) bad.push(s + ': нет диаграммы «' + t + '»'); else if (c.none || !c.n) bad.push(s + ': диаграмма «' + c.h + '» пустая'); });
+    ((EXP.charts || {})[s] || []).forEach(t => { const c = r.B.find(x => titleIs(t, x.h)); if (!c) bad.push(s + ': нет диаграммы «' + t + '»'); else if ((c.none || !c.n) && !(_mskDay <= 3 && /по дням/i.test(c.h))) bad.push(s + ': диаграмма «' + c.h + '» пустая'); });
     console.log('  ' + s + ': ' + r.K.map(k => k.t + ' ' + k.v).join(' | ') + ' · диаграммы: ' + r.B.map(b => b.none ? 'пусто' : b.n).join(', '));
     if (s === 'sales') {
       const d1 = await dot();

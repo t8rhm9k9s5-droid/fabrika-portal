@@ -7,14 +7,17 @@
 #   python3 snab_live.py docs                — список документов дня (для реестра 17:20: D в формате data_ДДММ.py)
 import sys, os, json, ssl, urllib.request, time
 from datetime import datetime, timezone, timedelta
-sys.path.insert(0, 'REDACTED_B64_27')
+sys.path.insert(0, '/home/claude/fabrika/tools')   # 30.11.2026: mxcall и др. — из tools (scratchpad очищается)
 import mxcall
 TZ = timezone(timedelta(hours=3)); CID = '-100000000003'; G = 'Снабжение _Производство'
 CA = ssl.create_default_context(cafile='/root/.ccr/ca-bundle.crt')
 TODAY = datetime.now(TZ).strftime('%Y-%m-%d')
+# 30.11.2026, Т. В.: «исправляй скрипты» — добор прошлого дня: --day ГГГГ-ММ-ДД (new/add/skip/ask/docs работают с этим днём; пост в группу — снизу, с датой дня)
+if '--day' in sys.argv:
+    _i = sys.argv.index('--day'); TODAY = sys.argv[_i + 1]; del sys.argv[_i:_i + 2]
 D0 = '/home/claude/fabrika/work/snab/live'; os.makedirs(D0, exist_ok=True)
 SP = f'{D0}/{TODAY}.json'
-PH = f'REDACTED_B64_28{TODAY}'; os.makedirs(PH, exist_ok=True)
+PH = f'/home/claude/fabrika/work/_sp/snab/live/{TODAY}'; os.makedirs(PH, exist_ok=True)
 TW = 31
 def load():
     try: return json.load(open(SP))
@@ -49,7 +52,7 @@ def render(d):
     if d.get('need'): t += f"\n⚠️ {esc(d['need'])}"
     return t
 def read():
-    r = json.loads(mxcall.call({'op': 'read', 'cid': CID, 'n': 100}))
+    r = json.loads(mxcall.call({'op': 'read', 'cid': CID, 'n': 100 if TODAY == datetime.now(TZ).strftime('%Y-%m-%d') else 300}))   # 30.11.2026: прошлый день — глубже
     return sorted(r['msgs'], key=lambda m: m['ts'])
 def cmd_new():
     st = load(); done = set(st['done']); out = []
@@ -57,7 +60,7 @@ def cmd_new():
     from PIL import Image
     ms = read()
     for m in ms:
-        if m['ts'] < day0 or m['mid'] in done or m.get('bot'): continue
+        if m['ts'] < day0 or m['ts'] >= day0 + 86400000 or m['mid'] in done or m.get('bot'): continue   # 30.11.2026: только свой день (и при --day)
         att = [a for a in (m.get('att') or []) if a.get('type') in ('image', 'file')]
         if not att: continue
         for k, a in enumerate(att):

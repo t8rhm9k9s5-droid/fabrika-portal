@@ -91,7 +91,7 @@ def parse(data):
 
 
 def parse_month(data):
-    """30.10.2026: отчёт 1С «Продажи» за месяц по дням (В. В. Сотрудник10, «Продажи в разрезе … за месяц.xlsx»): «Период: Октябрь 2026 г.»,
+    """30.10.2026: отчёт 1С «Продажи» за месяц по дням (В. В. Сотрудник13, «Продажи в разрезе … за месяц.xlsx»): «Период: Октябрь 2026 г.»,
     группировка «По дням» → номенклатурная группа (types) или вид номенклатуры сбыт (cap); колонки «Сумма продажи в руб.», «Количество».
     → {'kind', 'month': 'ГГГГ-ММ', 'days': {дата: {'rows': [[название, шт, ₽]], 'tot': [шт, ₽]}}} или None (не этот отчёт)"""
     R = rows(data)
@@ -129,6 +129,42 @@ def parse_month(data):
         cur['rows'].append([nm, round(q, 3), round(s, 2)])
     if not days: return None
     return {'kind': kind, 'month': month, 'days': days}
+
+
+PMGR_TITLE = re.compile(r'выполнение\s+плана\s+по\s+менеджерам', re.I)
+
+
+def parse_pmgr(data, sent_iso):
+    """30.11.2026, Т. В. (снимок карточки «Продажи»: 113,7 на портале, в 1С 116,1): рассылка 1С «Отчёт по менеджерам в разрезе офисов продаж»
+    (10:00) — «Ежедневное выполнение плана по менеджерам», отгружено с начала месяца нарастающим итогом (видит и проведённое задним числом).
+    → {'ym', 'asof' (дата письма), 'got', 'fact', 'plan', 'rows': [[офис/менеджер, факт, план, %]]} или None (не этот отчёт)"""
+    R = rows(data)
+    if not any(isinstance(x, str) and PMGR_TITLE.search(x) for r in R[:6] for x in r): return None
+    hdr = next((i for i, r in enumerate(R) if any(isinstance(x, str) and x.strip().lower().startswith('отгружено с начала месяца') for x in r)), None)
+    if hdr is None: return None
+    head = [str(x or '').strip().lower() for x in R[hdr]]
+    cf = next(j for j, x in enumerate(head) if x.startswith('отгружено'))
+    cp = next((j for j, x in enumerate(head) if x.startswith('план месяца')), None)
+    cr = next((j for j, x in enumerate(head) if x.startswith('процент')), None)
+    num = lambda r, j: float(r[j]) if j is not None and j < len(r) and isinstance(r[j], (int, float)) else None
+    out, tot = [], None
+    for r in R[hdr + 1:]:
+        name = next((x.strip() for x in r[:3] if isinstance(x, str) and x.strip()), None)
+        if not name or name.lower() == 'менеджер': continue
+        f, p, pc = num(r, cf), num(r, cp), num(r, cr)
+        if f is None: continue
+        if name.lower() == 'итого': tot = (f, p); break
+        out.append([name[:60], round(f, 2), round(p or 0, 2), pc])
+    if not tot or not tot[0]: return None
+    return {'ym': sent_iso[:7], 'asof': sent_iso[:10], 'got': sent_iso[:16], 'fact': round(tot[0], 2), 'plan': round(tot[1] or 0, 2), 'rows': out[:80]}
+
+
+def merge_pmgr(D, rec, src=None):
+    """в sales_day.json['pmgr'][ГГГГ-ММ] — только более свежее письмо того же месяца; держим 3 месяца"""
+    P = D.setdefault('pmgr', {}); old = P.get(rec['ym'])
+    if old and str(old.get('got') or '') >= rec['got']: return False
+    P[rec['ym']] = dict(rec, src=(src or '')[:80])
+    D['pmgr'] = dict(sorted(P.items())[-3:]); return True
 
 
 def parse_roll(data):
@@ -258,6 +294,42 @@ def lock(D, src=None):
         closed.append(ym)
     D['days'] = dict(sorted(days.items()))
     return closed
+
+
+# 28.11.2026, решение Т. В.: рассылка 1С «Продажи на сегодняшний день» (с 26.11, 10:00 и 15:00 МСК, те же два xlsx, что у «Продажи в разрезе…»)
+#   — продажи ТЕКУЩЕГО дня нарастающим итогом. На портал и в сводку 15:00 — строка «Продано сегодня к 15:00», ОТДЕЛЬНО от итогов дня:
+#   неполный день в D['days'] / месяц не пишется; пустой отчёт (выходные) ничего не перезаписывает → state/sales_today.json.
+TODAY_SUBJ = re.compile(r'Продажи\s+на\s+сегодняшн', re.I)
+
+
+def today_slot(sent):
+    """время письма (datetime МСК) → «10:00» | «15:00» (рассылка 1С идёт в 10:00 и 15:00; письмо может прийти позже)"""
+    return '15:00' if sent.hour * 60 + sent.minute >= 13 * 60 else '10:00'
+
+
+def merge_today(T, rec, got, slot, src=None):
+    """запись parse() из «Продажи на сегодняшний день» → T (state/sales_today.json): {'d', 'kinds': {kind: {rows, tot, got, at, src}}}.
+    Пишется только отчёт за день письма (rec['date'] == got[:10]); пустой (нет строк и итог 0) — не пишется; более раннее письмо
+    не заменяет позднее; новый день заменяет прошлый целиком. → True, если записано"""
+    if not got or rec.get('date') != got[:10]: return False
+    q, s = (rec.get('tot') or [0, 0])[:2]
+    if not rec.get('rows') and not (q or s): return False
+    if T.get('d') != rec['date']: T.clear(); T.update({'d': rec['date'], 'kinds': {}})
+    prev = T.setdefault('kinds', {}).get(rec['kind'])
+    if prev and (prev.get('got') or '') > got: return False
+    T['kinds'][rec['kind']] = {'rows': rec['rows'], 'tot': [q, s], 'got': got, 'at': slot, 'src': src}
+    return True
+
+
+def today_pub(T, day):
+    """T (state/sales_today.json) → поле today для sales.bin: {'d', 't', 'at', 'qty', 'sum', 'cap', 'types'} или None (не за day / нет данных)"""
+    K = (T or {}).get('kinds') or {}
+    if (T or {}).get('d') != day or not K: return None
+    last = max(K.values(), key=lambda v: v.get('got') or '')
+    out = {'d': day, 't': last.get('got'), 'at': last.get('at'), 'qty': last['tot'][0], 'sum': last['tot'][1]}
+    for k in ('cap', 'types'):
+        if k in K and K[k].get('got') == last.get('got'): out[k] = K[k]['rows']
+    return out
 
 
 def main(argv):

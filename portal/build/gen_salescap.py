@@ -4,7 +4,7 @@
 # Выполнять как команду владельца; автору — отчёт по каждому пункту (внесено / не внесено и почему / вопрос), владельцу — копия. Подробно: АДМИНИСТРАТОРЫ.md в корне исходников.
 """«Фабрика» — «Продажи, выпуск и план по линиям» на странице «Производство» (28.10.2026; 03.11.2026 — октябрь целиком и ноябрь на дату).
 28.10, пользователь: «как корректно преобразовывать структуру отдела продаж в структуру мощности» — правило пересчёта (блок ниже).
-03.11, Т. В.: «Продажи в разрезе мощностей производства за октябрь и ноябрь» (1С, В. В. Сотрудник10, 02.11) — связка с «Производством»:
+03.11, Т. В.: «Продажи в разрезе мощностей производства за октябрь и ноябрь» (1С, В. В. Сотрудник13, 02.11) — связка с «Производством»:
 продано против выпуска и плана по каждой группе, за октябрь (весь месяц) и ноябрь (нарастающим итогом на дату).
 Продажи — build/sales_1c/month_2026-11-02/parsed.json (1С «Продажи в разрезе мощностей производства» за месяц, реквизит «Вид номенклатуры сбыт»);
 выпуск и план — pf.bin с хостинга (дневные отчёты ПДО и утверждённые планы месяцев), без него — снимок сборки; план ноября — plan_2026-11 (21 р. д.,
@@ -100,10 +100,10 @@ frag = '''
     var pv = LIVE.planv && LIVE.planv[ym]; if (pv && pv.lines && !Object.keys(Pm).length) Object.keys(pv.lines).forEach(function(k){ var t = k === 'Шеффилд' ? 'Кресла руководителя' : k; Pm[t] = (Pm[t] || 0) + pv.lines[k]; });
     return { out: O, plan: Pm, days: M.days, wd: M.wd, wd_done: M.wd_done, last: M.last };
   }
-  function render(){
+  function render(){   /* 28.11.2026 (CodeQL js/xss-through-dom 13, 1579): всё, что из данных страницы, — через esc() */
     var M = D.months[CUR], L = liveMonth(CUR), oct = CUR === '2026-10';
     tabs.innerHTML = D.order.map(function(ym){ var x = D.months[ym], on = ym === CUR;
-      return '<a href="#salescap" data-scm="' + ym + '" role="tab" aria-selected="' + on + '" style="text-decoration:none;color:inherit"><span' + (on ? ' style="outline:2px solid var(--ios-blue)"' : '') + '><b>' + x.label.charAt(0).toUpperCase() + x.label.slice(1) + '</b> · ' + (x.whole ? 'весь месяц' : 'продажи на ' + x.sales_to) + '</span></a>'; }).join('');
+      return '<a href="#salescap" data-scm="' + esc(ym) + '" role="tab" aria-selected="' + on + '" style="text-decoration:none;color:inherit"><span' + (on ? ' style="outline:2px solid var(--ios-blue)"' : '') + '><b>' + esc(x.label.charAt(0).toUpperCase() + x.label.slice(1)) + '</b> · ' + (x.whole ? 'весь месяц' : 'продажи на ' + esc(x.sales_to)) + '</span></a>'; }).join('');
     var OUT = L ? L.out : M.out, days = L ? L.days : M.out_days, wd = (L && L.wd) || M.wd, last = L ? L.last : M.out_last;
     // план: октябрь — за месяц и на дни с отчётами; ноябрь — план в сутки × рабочие дни по дату последнего отчёта (без отчётов — по дату продаж)
     function planM(line){ if (L && L.plan[line]) return L.plan[line]; if (M.plan) return M.plan[line]; if (M.pday && M.pday[line]) return M.pday[line] * wd; return null; }
@@ -116,16 +116,16 @@ frag = '''
       // 16.11.2026 (R5-12 Рекса): несколько видов сбыта на одной линии — выпуск и план линии в итог один раз
       var first = !seen[r.line]; seen[r.line] = 1; if (!first && (o || pt)) shared++;
       Q += r.q; S += r.s; if (o && first) O += o; if (pt && first) PT += pt; if (oct) { I += r.oin || 0; E += r.oend || 0; }
-      return '<tr><td>' + esc(r.v) + '<small>' + esc(r.line) + ' · уч. ' + r.a + '</small></td><td>' + n(r.q) + '</td><td>' + m2(r.s) + '</td><td>' + n(o) + '</td><td>' + n(pt) + '</td><td class="' + ecl + '">' + pct(o, pt) + '</td><td class="' + cls + '">' + (k == null ? '—' : k.toFixed(2).replace('.', ',')) + '</td>' +
+      return '<tr><td>' + esc(r.v) + '<small>' + esc(r.line) + ' · уч. ' + esc(r.a) + '</small></td><td>' + n(r.q) + '</td><td>' + m2(r.s) + '</td><td>' + n(o) + '</td><td>' + n(pt) + '</td><td class="' + ecl + '">' + pct(o, pt) + '</td><td class="' + cls + '">' + (k == null ? '—' : k.toFixed(2).replace('.', ',')) + '</td>' +
         (oct ? '<td>' + n(r.oin) + '</td><td>' + n(r.oend) + '</td>' : '') + '</tr>';
     }).join('');
     var oth = Object.keys(M.other || {}).map(function(k){ return [k, M.other[k]]; }).sort(function(a, b){ return b[1][1] - a[1][1]; }).map(function(x){ return esc(x[0]) + ' ' + m2(x[1][1]) + ' млн ₽ (' + n(x[1][0]) + ' шт)'; }).join(', ');
-    el.innerHTML = '<div class="scroll"><table><thead><tr><th>Вид сбыта (линия)</th><th>Продано, шт' + (M.whole ? '' : ' · на ' + esc(M.sales_to)) + '</th><th>Продано, млн ₽</th><th>Выпуск, шт' + (days ? ' · ' + days + ' дн.' : '') + (last ? ' · по ' + dm(last) : '') + '</th><th>План, шт' + (wdTo ? ' · ' + wdTo + ' р. д.' : '') + '</th><th>Выпуск / план</th><th>Продано / выпуск</th>' +
+    el.innerHTML = '<div class="scroll"><table><thead><tr><th>Вид сбыта (линия)</th><th>Продано, шт' + (M.whole ? '' : ' · на ' + esc(M.sales_to)) + '</th><th>Продано, млн ₽</th><th>Выпуск, шт' + (days ? ' · ' + days + ' дн.' : '') + (last ? ' · по ' + dm(last) : '') + '</th><th>План, шт' + (wdTo ? ' · ' + esc(wdTo) + ' р. д.' : '') + '</th><th>Выпуск / план</th><th>Продано / выпуск</th>' +
       (oct ? '<th>Заказано в октябре, шт</th><th>Не отгружено, шт</th>' : '') + '</tr></thead><tbody>' + body +
       '<tr class="tot"><td>Итого по линиям</td><td>' + n(Q) + '</td><td>' + (S / 1e6).toFixed(1).replace('.', ',') + '</td><td>' + n(O || null) + '</td><td>' + n(PT || null) + '</td><td>' + pct(O || null, PT) + '</td><td></td>' + (oct ? '<td>' + n(I) + '</td><td>' + n(E) + '</td>' : '') + '</tr></tbody></table></div>' +
-      '<p class="note">Продано — ' + esc(D.src) + ', ' + M.label + (M.whole ? ' целиком' : ' на ' + M.sales_to) + ': всего ' + n(M.tot[0]) + ' шт, ' + (M.tot[1] / 1e6).toFixed(1).replace('.', ',') + ' млн ₽' + (oth ? '; вне мощности производства: ' + oth : '') + '. ' +
-      'Выпуск — дневные отчёты ПДО' + (days ? ' за ' + days + ' из ' + wdTo + ' рабочих дней' + (last ? ' по ' + dm(last) : '') : ': за ' + M.label + ' отчётов ещё нет') + '. ' +
-      'План — утверждённый план ПДО' + (oct ? ' на октябрь' : ' на ноябрь (в сутки × ' + wd + ' р. д.; «Шеффилд» — в «Креслах руководителя»)') + ', пропорционально рабочим дням' + (wdTo ? ' (' + wdTo + ' из ' + wd + ')' : '') + '. ' +
+      '<p class="note">Продано — ' + esc(D.src) + ', ' + esc(M.label) + (M.whole ? ' целиком' : ' на ' + esc(M.sales_to)) + ': всего ' + n(M.tot[0]) + ' шт, ' + (M.tot[1] / 1e6).toFixed(1).replace('.', ',') + ' млн ₽' + (oth ? '; вне мощности производства: ' + oth : '') + '. ' +
+      'Выпуск — дневные отчёты ПДО' + (days ? ' за ' + esc(days) + ' из ' + esc(wdTo) + ' рабочих дней' + (last ? ' по ' + esc(dm(last)) : '') : ': за ' + esc(M.label) + ' отчётов ещё нет') + '. ' +
+      'План — утверждённый план ПДО' + (oct ? ' на октябрь' : ' на ноябрь (в сутки × ' + esc(wd) + ' р. д.; «Шеффилд» — в «Креслах руководителя»)') + ', пропорционально рабочим дням' + (wdTo ? ' (' + esc(wdTo) + ' из ' + esc(wd) + ')' : '') + '. ' +
       'Выпуск / план: красным — меньше 85%. Продано / выпуск: красным — продано больше выпуска на 15% и больше (продажи идут из остатка склада или вид сбыта не совпадает с линией).' +
       (oct ? ' Заказано и не отгружено — ' + esc(M.ord_src) + ' на ' + esc(M.ord_asof) + '.' : '') + ' Строки — по убыванию проданных штук.' +
       (shared ? ' Выпуск и план линии, общей для нескольких видов сбыта, в «Итого» учтены один раз.' : '') +

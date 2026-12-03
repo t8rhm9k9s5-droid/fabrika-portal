@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const _mskDay = new Date(Date.now() + 3 * 3600e3).getUTCDate();   // 01.12.2026: первые дни месяца — данных за новый месяц ещё нет (продажи за 1-е приходят 2-го в 11:00), пустой график «по дням» — не ошибка
 /* «Фабрика» — проверка «Пульса разделов» на живых данных хостинга (14.11.2026, Т. В.: «проверить все данные раздела портала,
    чтобы они все подгружались … баги, которых не должно повторяться»).
    Загружает site/assets/pulse_data.js, metrics.js, pulse.js как в браузере, но T14Live.bin отдаёт расшифрованные файлы хостинга
@@ -76,7 +77,7 @@ function render(sec) { const host = { innerHTML: '' }; try { P.render(sec, host)
     res[s] = { cards: C, dash: C.filter(c => c.v.trim() === '—').map(c => c.t) };
     (EXPECT[s] || []).forEach(t => { const c = C.find(x => titleIs(t, x.t)); if (!c) bad.push(s + ': нет карточки «' + t + '»'); else if (c.v.trim() === '—') bad.push(s + ': «' + c.t + '» = — (' + c.s + ')'); });
     const H = charts(r.html); res[s].charts = H;
-    (EXPECT_CH[s] || []).forEach(t => { const c = H.find(x => titleIs(t, x.h)); if (!c) bad.push(s + ': нет диаграммы «' + t + '»'); else if (c.empty) bad.push(s + ': диаграмма «' + c.h + '» пустая'); });
+    (EXPECT_CH[s] || []).forEach(t => { const c = H.find(x => titleIs(t, x.h)); if (!c) bad.push(s + ': нет диаграммы «' + t + '»'); else if (c.empty && !(_mskDay <= 3 && /по дням/i.test(c.h))) bad.push(s + ': диаграмма «' + c.h + '» пустая'); });
   }
   if (asJson) { console.log(JSON.stringify({ res, bad, asked: Object.keys(asked) }, null, 1)); }
   else {

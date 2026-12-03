@@ -142,6 +142,9 @@ def money(value):
     return '' if value in ('-', '—', '–') else escape(value)
 
 
+LEGEND = '<details class="cmod clegend" id="catalog-legend"><summary><b>Обозначения в исполнениях</b> <span class="dim">что подтвердили сотрудники</span></summary><div class="clegb"><ul><li><b>Цвет каркаса BL/WH, BL/GR</b> — цвет выбирают при заказе, это не двухцветный каркас.<span class="dim">Сотрудник29 Ю. А., 20.11.2026</span></li><li><b>Обивка:</b> Teddy, Wellton, Prisma, Mega, Candy — ткань; Nappa, BOOM — искусственная кожа. Чем VL отличается от Velur — ответа пока нет.<span class="dim">Сотрудник29 Ю. А., 20.11.2026</span></li><li><b>Опора против опрокидывания вперёд.</b> Бонд PLZ, Виктория PLZ, Элис PLZ, Тренд PLZ, Синти, Синти СТ — в комплекте две треугольные пластиковые опоры (арт. 112019202, «Заглушка.ру») вместо двух из четырёх универсальных (предписание ПТО № 265 от 19.02.2021). София, София СТ — комплект опор продаётся отдельно (предписание № 124 от 15.06.2018).<span class="dim">Сотрудник44 А. А., 20.11.2026</span></li><li><b>Кратность</b> — данные отдела продаж. У секций Палермо и Синема в выгрузке 1С стоит 10, в прайсе — 1: уточняется у отдела продаж.<span class="dim">Сотрудник44 А. А., 18.11.2026</span></li><li><b>Габариты.</b> Вкладка «Описание» в 1С устарела — размеры брать из вкладки «Свойства». Размер в названии номинальный: у Синемы L=1135 мм фактическая ширина 1140 мм — в пределах допуска по ГОСТ.<span class="dim">Сотрудник44 А. А., 18.11 и 27.11.2026</span></li></ul></div></details>'
+
+
 def render(rows, pages, stem):
     groups = {}
     for row in rows:
@@ -149,8 +152,9 @@ def render(rows, pages, stem):
     src = 'library/prices/' + quote(stem)
     date_label = date.fromisoformat(stem.removeprefix('prais_')).strftime('%d.%m.%Y')
     blocks = [CSS, '<section class="pcat" id="catalog"><h2>Каталог по прайс-листу ' + date_label + '</h2>',
-              '<p class="plead">Цены в рублях с НДС. Базис I — Рязань и Москва. '
+              '<p class="plead">Цены в рублях с НДС. Базис I — Рязань и Москва. ' +   # 28.11.2026 (CodeQL 1557): склейка строк явная
               'Цены для других базисов указаны в прайсе.</p>',
+              LEGEND,   # 29.11.2026 (noov2911, перенос с портала): «Обозначения в исполнениях» — что подтвердили сотрудники (Сотрудник29 Ю. А., Сотрудник44 А. А.)
               '<div class="ios" style="padding:0;max-width:none"><div class="igroup">']
     linked = 0
     for section_number, (section, families) in enumerate(groups.items(), 1):
@@ -229,6 +233,11 @@ CSS = '''<style>
 .pcat .ctab td:last-child{white-space:nowrap}
 .pcat .cnew{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--p-soft,rgba(128,128,128,.18));font-size:11px;color:var(--p-fg2,inherit)}
 @media (max-width:520px){.pcat .ctab td:nth-child(2){min-width:150px}}
+.pcat .clegend{margin:0 0 10px}
+.pcat .clegb{font-size:14px;line-height:1.5;padding:0 0 6px}
+.pcat .clegb ul{margin:2px 0 6px;padding-left:18px}
+.pcat .clegb li{margin:6px 0}
+.pcat .clegb .dim{display:block;margin-top:2px}
 </style>'''
 
 

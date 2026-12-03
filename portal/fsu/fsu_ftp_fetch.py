@@ -23,13 +23,20 @@ want = [x for x in IDX['items'] if not x.get('d') and x.get('id') and x['p'].sta
 # только то, чего нет в копии сайта (каталог) и инфографика папок, ещё не разобранных по карточкам (info_map.json)
 COPY = '/home/claude/build/fsu/upload/als-1c'
 IMAP = json.load(open(os.path.join(HERE, 'info_map.json'), encoding='utf-8')) if len(sys.argv) < 3 else json.load(open(sys.argv[2], encoding='utf-8'))
-want = [x for x in want if (x['p'].startswith('/catalog/') and not os.path.exists(COPY + x['p'])) or
-        (x['p'].startswith('/infographic/') and '/'.join(x['p'].split('/')[:-1]) not in IMAP)]
+# 30.11.2026, Т. В. (опрос «качать только нужное»): неразобранную инфографику целиком больше не качаем — инфографику карточек
+#   качает fsu_info_all.py по info_map (папка FTP → товар); здесь — только фото каталога, которых нет в копии сайта
+want = [x for x in want if x['p'].startswith('/catalog/') and not os.path.exists(COPY + x['p'])]
+
+
+# 30.11.2026, Т. В. (опрос «удалить лишнее + качать только нужное»): неразобранная инфографика, которую уже смотрели и удалили
+#   (fsu_cache_prune.py), заново не качается — опись seen.json {путь FTP: метка изменения}; изменился файл на FTP — скачается снова.
+SEEN = json.load(open(os.path.join(HERE, 'seen.json'), encoding='utf-8')) if os.path.exists(os.path.join(HERE, 'seen.json')) else {}
 
 
 def one(x):
     dst = os.path.join(OUT, x['p'].lstrip('/'))
     if os.path.exists(dst) and os.path.getsize(dst): return 'есть'
+    if x['p'].startswith('/infographic/') and SEEN.get(x['p']) == x.get('m'): return 'смотрели'
     for i in range(4):
         r = subprocess.run(['curl', '-s', '-f', '-m', '120', 'https://techfabrikant.ru/st/f/%s.bin' % x['id']], capture_output=True)
         if r.returncode == 0:

@@ -8,7 +8,8 @@
   'use strict';
   if (window.T14Motion) return;
   var root = document.documentElement;
-  var calm = root.getAttribute('data-fx') === 'lite' || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // 27.11.2026, Т. В.: «зашёл в раздел — сразу вижу цифры; набегающие цифры и подрастающие столбики не нужны» — анимация выключена всегда
+  var calm = true;
   var T0 = Date.now(), WINDOW = 2500;
   if (!calm) { root.classList.add('t14-intro'); setTimeout(function () { root.classList.remove('t14-intro'); }, WINDOW); }
   // ---------- числа ----------

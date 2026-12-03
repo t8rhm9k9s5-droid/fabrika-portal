@@ -114,7 +114,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     var el = document.getElementById('fhSub'), wxs = '';
     function day() { var d = new Date(), w = WD[d.getDay()]; return w.charAt(0).toUpperCase() + w.slice(1) + ', ' + d.getDate() + ' ' + MG[d.getMonth()]; }
     function put() { el.textContent = day() + (wxs ? ' · ' + wxs : ''); }
-    // погода — Сотрудник11 Сотрудник27 через assets/sky0.js (02.11, Т. В.: «погоду оставить», Сотрудник11 убираем только из поиска и ИИ)
+    // погода — Сотрудник14 Сотрудник30 через assets/sky0.js (02.11, Т. В.: «погоду оставить», Сотрудник14 убираем только из поиска и ИИ)
     window.addEventListener('t14sky', function (e) { var w = e.detail && e.detail.wx; if (!w || w.temp == null) return;
       var t = Math.round(w.temp); wxs = (t > 0 ? '+' : t < 0 ? '−' : '') + Math.abs(t) + '°' + (w.text ? ', ' + String(w.text).toLowerCase() : ''); put(); });
     put(); setInterval(put, 60e3);
@@ -137,7 +137,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     if (!D) { card('pkOmts', '—', 'загружаю отчёт ОМТС', 'wait'); return null; }
     if (D.fail) { card('pkOmts', '—', 'просрочка заявок — нет связи с отчётом ОМТС', 'none'); return null; }
     if (D.none) { card('pkOmts', '—', 'отчёт 1С о просрочке ещё не разобран', 'none'); return null; }
-    card('pkOmts', n(D.v), 'позиций в просрочке · ЖПС ' + n(D.z) + ', ФТС ' + n(D.f) + (D.t ? ' · на ' + dd(D.t) : ''), D.v > 0 ? 'bad' : 'ok');
+    card('pkOmts', n(D.v), 'позиций в просрочке · Жилпромсервис ' + n(D.z) + ', Фабрика торговых систем ' + n(D.f) + (D.t ? ' · на ' + dd(D.t) : ''), D.v > 0 ? 'bad' : 'ok');
     mark('pkOmts', D); return { tot: D.v, z: D.z, f: D.f, t: D.t };
   }
   // ---------- 3. выпуск: план/факт по группам (T14M prod — «Шеффилд» в «Кресла руководителя», решение Т. В. 02.11) ----------
@@ -262,7 +262,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     if (PL0 && PL0.live) { var pn = Math.round(PL0.onDate); fbSet('fbSales', pn + '<small>%</small>', 'к плану на ' + dd(PL0.asof) + ' · ' + String(Math.round(PL0.pct * 10) / 10).replace('.', ',') + ' % месяца', pn >= 90 ? 'ok' : pn >= 75 ? 'warn' : 'bad'); }
     else if (KP && KP.need) fbSet('fbSales', KP.pct_need + '<small>%</small>', 'к плану на ' + dd(KP.asof) + ' · ' + String(KP.pct_month).replace('.', ',') + ' % месяца', KP.pct_need >= 90 ? 'ok' : KP.pct_need >= 75 ? 'warn' : 'bad');
     else fbSet('fbSales', '—', 'план менеджеров ещё не пришёл', 'none');
-    if (O) fbSet('fbOmts', n(O.tot), O.tot ? 'позиций в просрочке · ЖПС ' + n(O.z) + ', ФТС ' + n(O.f) : 'просрочек нет' + (O.t ? ' · на ' + dd(O.t) : ''), !O.tot ? 'ok' : O.tot <= 10 ? 'warn' : 'bad');
+    if (O) fbSet('fbOmts', n(O.tot), O.tot ? 'позиций в просрочке · Жилпромсервис ' + n(O.z) + ', Фабрика торговых систем ' + n(O.f) : 'просрочек нет' + (O.t ? ' · на ' + dd(O.t) : ''), !O.tot ? 'ok' : O.tot <= 10 ? 'warn' : 'bad');
     else fbSet('fbOmts', '—', 'отчёт ОМТС ещё не пришёл', 'none');
   }
   function render() {
@@ -283,7 +283,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
       var lowN = R.lines.filter(function (x) { return x.v < 90; }).length; if (lowN) badge['razdel.html#prod'] = lowN;
     }
     if (Q && Q.old30) { rows.push(row('sales.html#recl', 'docs', 'var(--ic-docs)', 'Рекламации: не закрыты дольше 30 дней', 'из ' + n(Q.all) + ' незакрытых · дольше 90 дн. — ' + n(Q.old90) + ' · 1С на ' + dd(Q.asof), n(Q.old30), 'warn')); }
-    if (O && O.tot > 0) { rows.push(row('razdel.html#omts', 'omts', 'var(--ic-omts)', 'ОМТС: просроченные позиции в заявках', 'ЖПС — ' + n(O.z) + ', ФТС — ' + n(O.f) + (O.t ? ' · отчёт 1С от ' + dd(O.t) : ''), n(O.tot), 'warn')); badge['razdel.html#omts'] = O.tot; }
+    if (O && O.tot > 0) { rows.push(row('razdel.html#omts', 'omts', 'var(--ic-omts)', 'ОМТС: просроченные позиции в заявках', 'Жилпромсервис — ' + n(O.z) + ', Фабрика торговых систем — ' + n(O.f) + (O.t ? ' · отчёт 1С от ' + dd(O.t) : ''), n(O.tot), 'warn')); badge['razdel.html#omts'] = O.tot; }
     if (K.neg && K.neg.length) {
       rows.push(row('stock.html#s-mis', 'stock', 'var(--ic-stock)', 'Склад: отрицательные остатки', K.neg.slice().sort(function (a, b) { return Math.abs(b[2]) - Math.abs(a[2]); }).slice(0, 2).map(function (x) { return x[0] + ' ' + n(x[2]); }).join(', ') + (K.neg.length > 2 ? '…' : '') + (K.date ? ' · на ' + dd(K.date) : ''), String(K.neg.length), 'warn'));
       badge['razdel.html#supply'] = K.neg.length;

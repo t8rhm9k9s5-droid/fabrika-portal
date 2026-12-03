@@ -33,6 +33,7 @@ shutil.copytree(f'{B}/fonts_www', f'{OUT}/fonts', dirs_exist_ok=True)   # the lo
 # archive: phone copies, fetched when opened and kept for offline use
 h = _cg1_read_file(f'{SITE}/archive.html', encoding='utf-8')
 ARCH = json.loads(re.search(r'<script id="arch-data" type="application/json">(.*?)</script>', h, re.S).group(1))
+os.makedirs(f'{OUT}/archive', exist_ok=True)   # 26.11.2026: после восстановления папки archive в основе может не быть
 for d in ARCH['docs']: shutil.copy(f'{B}/arch_small/{d["file"]}', f'{OUT}/archive/{d["file"]}')
 DOC_FILES = ['archive/' + d['file'] for d in ARCH['docs']]
 # camera photos: relative path with an extension, so the site works from any folder of the server
@@ -41,7 +42,7 @@ ids = set(re.findall(r'"photo":\s*"([0-9a-f]{32})"', _cg1_read_file(f'{SITE}/dat
 ids |= set(re.findall(r'"photo":\s*"([0-9a-f]{32})"', _cg1_read_file(f'{SITE}/index.html', encoding='utf-8')))
 # 29.10.2026, пользователь: «убери дубли файлов на портале» — фото камер больше не копируются в _blob/<id>.jpg (8 файлов, 2,4 МБ повторяли
 # archive/kadr_*.jpg): страницы получают карту id → archive/<файл> (window.T14_BLOB) и берут фото из архива
-BLOB = {i: 'archive/' + by_asset[i]['file'] for i in ids if i in by_asset}
+BLOB = {i: 'archive/' + by_asset[i]['file'] for i in sorted(ids) if i in by_asset}   # 29.11.2026 (noov2911b): порядок постоянный — иначе index.html каждый раз другой
 for i in ids:
     if i not in by_asset: print('photo without a file:', i)                 # an edit from a phone may name a photo the archive does not have
 if os.path.isdir(f'{OUT}/_blob'): shutil.rmtree(f'{OUT}/_blob')
@@ -149,10 +150,21 @@ for root, _, files in os.walk(OUT):
     for f in files:
         rel = os.path.relpath(os.path.join(root, f), OUT).replace(os.sep, '/')
         if rel in DOC_FILES or rel in ('sw.js', 'README.txt'): continue
-        if rel.startswith(('fsu/', 'library/')): continue   # 20.11.2026, Т. В. «на 1–2 Мбит/с должно летать»: копия сайта (≈430 МБ) и библиотека (≈275 МБ) — не в обязательную загрузку на телефон, сохраняются при открытии
+        if rel.startswith(('fsu/', 'library/', 'assets/libredwg/')): continue   # 29.11.2026: модуль чтения DWG (12 МБ) — только при открытии чертежа в калькуляторе площадей   # 20.11.2026, Т. В. «на 1–2 Мбит/с должно летать»: копия сайта (≈430 МБ) и библиотека (≈275 МБ) — не в обязательную загрузку на телефон, сохраняются при открытии
         pre.append(rel)
 # сначала то, что нужно для входа и главной: страницы корня и общие файлы, потом остальное
 pre.sort(key=lambda r: (0 if '/' not in r and r.endswith('.html') else 1 if r.startswith(('assets/', 'lib/', 'fonts/', 'icons/')) else 2, r))
+# 29.11.2026 (агент skorost, Т. В.: «на 1–2 Мбит/с без ожидания при входе»): порядок сохранения на телефоне — по нужности и размеру.
+#   Раньше страницы шли по алфавиту: за 8 с установки на 1,5 Мбит/с телефон успевал admin…ftp и упирался в index.html (2,7 МБ, 3D),
+#   а общие скрипты главной (site.js, acct.js…) шли после всех страниц. Теперь: 1) главная, «Разделы» и всё, что они подключают;
+#   2) остальные страницы и общие файлы до 300 КБ — от маленьких к большим; 3) крупное и редкое (3D, план, чертежи, библиотеки PDF/Excel) — в конце.
+#   Резервные копии (.before-…) и макеты не сохраняются (их и на хостинге нет — build_enc их не публикует).
+pre = [r for r in pre if not re.search(r'\.before[-_]|\.(bak|orig)$', r) and not os.path.basename(r).startswith('_mock')]
+_first = {'home.html', 'razdel.html', 'fonts/fonts.css', 'assets/pwa.js', 'assets/app.js', 'manifest.webmanifest'}
+for _pg in ('home.html', 'razdel.html'):
+    _first |= {u for u in re.findall(r'(?:src|href)="((?:assets|lib|fonts)/[^"?#]+)', _rd(f'{OUT}/{_pg}', encoding='utf-8')) if os.path.isfile(f'{OUT}/{u}')}
+_sz = {r: os.path.getsize(f'{OUT}/{r}') for r in pre}
+pre.sort(key=lambda r: (0 if r in _first else 1 if _sz[r] <= 300000 and ('/' not in r or r.startswith(('assets/', 'lib/', 'fonts/', 'icons/', 'data/'))) else 2 if '/' not in r and r.endswith('.html') else 3, _sz[r], r))
 pre_size = sum(os.path.getsize(f'{OUT}/{p}') for p in pre); doc_size = sum(os.path.getsize(f'{OUT}/{p}') for p in DOC_FILES)
 ver = hashlib.sha1(''.join(hashlib.sha1(_cg1_read_file(f'{OUT}/{p}', 'rb')).hexdigest() + p for p in pre).encode()).hexdigest()[:10]   # the whole content of every file
 # 28.10.2026, пользователь: «по мелким обновлениям не присылай всем уведомления в боты и пуши на портал — просто обновляй данные. Если меняем дизайн,

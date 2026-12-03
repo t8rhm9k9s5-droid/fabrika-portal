@@ -59,7 +59,7 @@ window.addEventListener('load', () => setTimeout(() => {
 
 def fixture():
     source = _portal('build/plan_frag.html').read_text()
-    source = re.sub(r'<script\s+src="[^"]+"></script>', '', source)
+    source = re.sub(r'<script\s+src="[^"]+"\s*>\s*</script[^>]*>', '', source, flags=re.I)   # 29.11.2026 (агент bezopasnost): CodeQL 1556 — и «</script >», и верхний регистр
     # Exercise the same public API that the page builder installs in the generated plan.
     builder = _portal('build/build_site.py').read_text()
     export = re.search(r'"(window\.T14Plan=.+?;)" \+ _tf', builder)[1]

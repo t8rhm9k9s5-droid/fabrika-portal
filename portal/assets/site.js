@@ -171,7 +171,7 @@
   // чьи цифры показывает карточка раздела на главной (T14M.card). Прежний список (до 13.11) — build/site.before-razdel1311.js
   var PORTAL = [['home.html', 'Главная', 's_home', 'var(--ic-home)', 'Пульс компании и что требует решения'],
     ['poruch.html', 'Поручения', 's_check', 'var(--ic-err)', 'Невыполненное: отметки бота, совещания, руководство, офисы'],
-    ['razdel.html#sales', 'Продажи', 's_sales', 'var(--ic-sales)', 'Деньги: план-факт, ФТС, ПКС, ЖПС, ПК Регин, клиенты, отгрузки', 'sales.html'],
+    ['razdel.html#sales', 'Продажи', 's_sales', 'var(--ic-sales)', 'Деньги: план-факт, ФТС, ПКС, Жилпромсервис, ПК Регин, клиенты, отгрузки', 'sales.html'],
     ['razdel.html#online', 'Онлайн-продажи', 's_web', 'var(--ic-items)', 'Маркетплейсы, интернет-партнёры, цены и отзывы'],   // 13.11.2026, Т. В.: «онлайн-продажи — отдельный блок»
     ['razdel.html#prod', 'Производство', 's_prod', 'var(--ic-prod)', 'Выпуск, участки, мощность', 'staff.html'],
     ['razdel.html#quality', 'Качество', 's_file', 'var(--ic-err)', 'Рекламации, брак, сертификаты'],
@@ -200,6 +200,13 @@
   // APK лежит в корне сайта (build_enc.py → fabrika.apk); на iPhone/iPad строка не показывается — там приложение ставится с экрана «Домой»
   var BOTS = [['https://t.me/example1', 'plane', 'var(--ic-items)', 'Бот в Telegram'], ['https://max.ru/example1', 'chat', 'var(--ic-chat)', 'Бот в MAX']];
   var APK = document.documentElement.getAttribute('data-plat') === 'ios' ? '' : 'fabrika.apk';
+  // 28.11.2026, задача №353: раздел «Чаты» (группы MAX, личные сообщения ботам, вопросы без ответа) — пункт меню только администраторам;
+  //   данные проверяет и отдаёт скрипт бота (op chats / op ev) только администраторам, почта itm@ туда не входит
+  // 28.11.2026: пункт скрыт до ответа Т. В. (решение 14.11 — «Чаты» не делать; опрос 28.11). Включить — убрать «false &&».
+  if (false && isAdmin()) PORTAL.splice(2, 0, ['chaty.html', 'Чаты', 's_chat', 'var(--ic-chat)', 'Группы MAX, личные сообщения ботам, вопросы без ответа']);
+  // 28.11.2026, решение Т. В.: документ «Стратегия» — «на портале, только вы и А. В.»: пункт меню только администраторам (после «Продаж»);
+  //   это лишь меню — текст документа отдаёт скрипт бота (op sec, part strat) после проверки личного входа администратора
+  if (isAdmin()) PORTAL.splice(3, 0, ['strategy.html', 'Стратегия', 's_sliders', 'var(--ic-sales)', 'Стратегия цен 2027 — проект: коридоры, базисы, ключевые клиенты, РРЦ']);
   window.T14_PORTAL = PORTAL;
   // the bell of the phone app looks for this anchor (it is put there before the page is ready)
   if (!document.getElementById('pagesBtn') && document.body) { var hb = document.createElement('div'); hb.hidden = true; hb.innerHTML = '<span id="pagesBtn"></span>'; document.body.appendChild(hb); }
@@ -343,7 +350,7 @@
   window.addEventListener('t14acct', skinApply);
   function setPref(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
   // 28.10.2026 (утверждённые макеты): тема «Светлая / Тёмная / Авто» (по умолчанию «Авто» — как в системе), производительность
-  // «Авто / Сотрудник17 / Экономно» (по умолчанию «Авто»). Скрипт до отрисовки (build_site.py → _THEME) ставит то же самое, что здесь.
+  // «Авто / Сотрудник18 / Экономно» (по умолчанию «Авто»). Скрипт до отрисовки (build_site.py → _THEME) ставит то же самое, что здесь.
   function theme() { var t = getPref('t14.theme', 'auto'); return t === 'light' || t === 'dark' ? t : 'auto'; }
   function applyLook() {
     var de = document.documentElement, t = theme();
@@ -362,7 +369,7 @@
   // Уровни на <html data-perf>: max — стекло с размытием, тени, движение; mid — размытие слабее, движение короче; eco — без размытия
   // (непрозрачный фон), без теней и анимаций (data-fx="lite"). Выученный уровень устройства — localStorage «t14.dev» (на 30 дней, свой для браузера).
   var FX = (function () {
-    var de = document.documentElement, ua = navigator.userAgent || '', LV = ['eco', 'mid', 'max'], NM = { auto: 'Авто', max: 'Сотрудник17', eco: 'Экономно', mid: 'Среднее' };
+    var de = document.documentElement, ua = navigator.userAgent || '', LV = ['eco', 'mid', 'max'], NM = { auto: 'Авто', max: 'Сотрудник18', eco: 'Экономно', mid: 'Среднее' };
     function rdJ(k) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; } }
     var mem = rdJ('t14.dev'); if (!mem || mem.ua !== ua) mem = { ua: ua };
     function save() { mem.ua = ua; mem.t = Date.now(); try { localStorage.setItem('t14.dev', JSON.stringify(mem)); } catch (e) { } }
@@ -381,7 +388,7 @@
       if (rm) return ['mid', 'в системе включено «Уменьшение движения»'];
       if ((screen.width || 0) * (screen.height || 0) * dpr * dpr > 8.3e6 && dm && dm <= 4) return ['mid', 'большой экран при небольшой памяти'];
       // 28.10.2026 23:00, пользователь: «лаги при скроллинге — и это только iPhone и iPad». Safari не сообщает память и ядра — iOS всегда
-      // выходил на «max» (размытие стекла на всю боковую панель iPad). По умолчанию iOS — «mid»; замер кадров опустит ниже, «Сотрудник17» — вручную
+      // выходил на «max» (размытие стекла на всю боковую панель iPad). По умолчанию iOS — «mid»; замер кадров опустит ниже, «Сотрудник18» — вручную
       if (de.getAttribute('data-plat') === 'ios' && !dm) return ['mid', 'iPhone/iPad: размытие стекла только на малых поверхностях'];
       return ['max', ''];
     }
@@ -436,7 +443,7 @@
       subs.forEach(function (f) { try { f(); } catch (e) { } });
       return L;
     }
-    // выбор человека; качество модели и плана (perf.js, «t14.quality») — следом: «Экономно» → низкое, «Сотрудник17» → высокое, «Авто» — по замеру
+    // выбор человека; качество модели и плана (perf.js, «t14.quality») — следом: «Экономно» → низкое, «Сотрудник18» → высокое, «Авто» — по замеру
     function set(c) {
       if (c !== 'auto' && c !== 'max' && c !== 'eco') return;
       setPref('t14.power', c);
@@ -622,12 +629,17 @@
       mv.onfinish = mv.oncancel = function () { if (mv !== my) return; L.classList.remove('moving'); bar.classList.remove('lensing'); };
     }
     // с прошлой страницы: на какой вкладке стояла линза перед переходом (только что — не дольше 4 с)
-    var from0 = null;
-    try {
-      var s = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY);
-      if (s && Date.now() - s.t < 4000 && s.n === items().length && items()[s.i]) from0 = box(items()[s.i]);
-    } catch (e) { from0 = null; }
-    go(active(), from0);
+    // 29.11.2026 (агент skorost, «без лагов на слабом телефоне»): первое положение линзы — в ближайшем кадре, а не сразу при сборке меню.
+    //   offsetLeft/offsetWidth посреди загрузки заставляли браузер раскладывать всю страницу лишний раз (главная: ~0,5 с при процессоре ×4),
+    //   потом ещё раз для кадра. Теперь раскладка одна. До кадра линза прозрачна (её и так не видно — страница ещё не нарисована).
+    var s0 = null;
+    try { s0 = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (e) { s0 = null; }
+    L.style.opacity = '0';
+    requestAnimationFrame(function () {
+      var from0 = null;
+      try { if (s0 && Date.now() - s0.t < 4000 && s0.n === items().length && items()[s0.i]) from0 = box(items()[s0.i]); } catch (e) { from0 = null; }
+      if (!at) go(active(), from0);
+    });
     bar.addEventListener('click', function (e) {
       var a = e.target.closest && e.target.closest('a[href]'); if (!a || !bar.contains(a)) return;
       var it = items(), i = it.indexOf(at);
@@ -639,7 +651,9 @@
     function later() { if (!raf) raf = requestAnimationFrame(sync); }
     if (window.MutationObserver) new MutationObserver(later).observe(bar, { subtree: true, attributes: true, attributeFilter: ['aria-expanded', 'aria-current', 'class'] });
     if (window.ResizeObserver) new ResizeObserver(function () { if (at) go(at, null); }).observe(bar); else window.addEventListener('resize', function () { if (at) go(at, null); });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (at) go(at, null); });
+    // 29.11.2026 (агент skorost): document.fonts.ready — после загрузки страницы (обращение к нему пересчитывало стили посреди загрузки)
+    var fr = function () { setTimeout(function () { if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (at) go(at, null); }); }, 0); };
+    if (document.readyState === 'complete') fr(); else addEventListener('load', fr);
     // нажатие: капсула чуть «вдыхает», как в iOS 26
     bar.addEventListener('pointerdown', function (e) { if (e.target !== bar && !still()) bar.classList.add('press'); });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) { bar.addEventListener(t, function () { bar.classList.remove('press'); }); });
@@ -738,8 +752,8 @@
         var b = el('div', 'igroup pai'), r = irow('button', ICON.ai, 'var(--ic-map)', 'Спросить помощника', 'Enter'); r.type = 'button';
         r.querySelector('.ititle').textContent = 'Спросить помощника: «' + inp.value.trim().slice(0, 60) + '»';
         var out = el('div', 'pai-a'); out.hidden = true; b.appendChild(r);
-        // 28.10.2026: кого спросить — ChatGPT, Gemini или Сотрудник11 (пользователь: «Берем Gemini и Сотрудник11 в дополнение к ChatGPT в раздел поиска»)
-        // 02.11.2026, замечания Т. В.: «Удали Сотрудник11 из поиска и ИИ-интеграций портала» (Сотрудник11 Имя4 и Сотрудник11 Сотрудник27 не трогаем)
+        // 28.10.2026: кого спросить — ChatGPT, Gemini или Сотрудник14 (пользователь: «Берем Gemini и Сотрудник14 в дополнение к ChatGPT в раздел поиска»)
+        // 02.11.2026, замечания Т. В.: «Удали Сотрудник14 из поиска и ИИ-интеграций портала» (Сотрудник14 Имя5 и Сотрудник14 Сотрудник30 не трогаем)
         // 15.11.2026 ~20:00, Т. В.: «Gemini выключай, если он не работает» — не работает: модели Gemini 2.5 закрыты для ключа (404), 3.x — 429 без
         //   оплаченной квоты (проверка 12.11, SnabGpt). Кнопка убрана; сохранённый выбор gemini сбрасывается на «Авто» (проверка ниже).
         var AIS = [['', 'Авто'], ['gpt', 'ChatGPT']], prov = '';
@@ -778,7 +792,7 @@
           // 30.10.2026, скрин пользователя: «Помощник не ответил — Gemini (503): This model is currently experiencing high demand…».
           //   Выбранный помощник перегружен (429/500/502/503/504/529, «high demand», «overloaded») — один раз спрашиваем «Авто» (сервер берёт следующего
           //   подключённого) и пишем, кто ответил; если не ответил никто — понятный текст по-русски, Enter — повторить.
-          var NAMES = { gpt: 'ChatGPT', gemini: 'Gemini', yandex: 'Сотрудник11' }, busy = function (m) { return /\((?:429|5\d\d)\)|high demand|overload|unavailable|rate limit|quota|перегруж|не подключ/i.test(String(m || '')); };
+          var NAMES = { gpt: 'ChatGPT', gemini: 'Gemini', yandex: 'Сотрудник14' }, busy = function (m) { return /\((?:429|5\d\d)\)|high demand|overload|unavailable|rate limit|quota|перегруж|не подключ/i.test(String(m || '')); };
           var ask = function (pv) { return A.api('ask', { tok: A.tok(), q: 'Сотрудник4 в поиске портала: ' + qq + '\nОтветь по данным ниже; если это поиск — скажи, в каком разделе это найти.', ctx: ctx.slice(0, 12000), page: 'Поиск', hist: [], prov: pv }); };
           var via = '', my = (go.n = (go.n || 0) + 1);
           // 15.11.2026 ~20:00, Т. В. (видео 19:43): «ChatGPT вообще никакого поиска не делает» — «Помощник думает…» висел без конца: у запроса не было
@@ -827,7 +841,7 @@
         var adm = irow('a', ICON.gear, 'var(--ic-grey)', 'Управление', cur === 'admin.html' ? 'сейчас' : 'люди, доступ, боты'); adm.href = 'admin.html'; if (cur === 'admin.html') adm.setAttribute('aria-current', 'page'); ga.appendChild(adm);
       }
       s.appendChild(h4('Оформление'));
-      // 28.10.2026: «Тема: Светлая / Тёмная / Авто», «Производительность: Авто / Сотрудник17 / Экономно»; по умолчанию — «Авто» и «Авто»
+      // 28.10.2026: «Тема: Светлая / Тёмная / Авто», «Производительность: Авто / Сотрудник18 / Экономно»; по умолчанию — «Авто» и «Авто»
       function seg(label, get, opts, put) {
         s.appendChild(el('p', 'psub', label));
         var w = el('div', 'pseg'); w.setAttribute('role', 'group'); w.setAttribute('aria-label', label); s.appendChild(w);
@@ -838,9 +852,9 @@
       seg('Тема', theme, [['light', 'Светлая'], ['dark', 'Тёмная'], ['auto', 'Авто']], function (v) { setPref('t14.theme', v); applyLook(); });
       // 14.11.2026, Т. В.: оформление по видео «Dashboard V22» — на просмотр; у остальных по умолчанию «Классика»
       // 22.11.2026, Т. В.: переключатель «Вид: Сотрудник6 / Классика» убран — у всех новый вид
-      var syncP = seg('Производительность', FX.choice, [['auto', 'Авто'], ['max', 'Сотрудник17'], ['eco', 'Экономно']], function (v) { FX.set(v); });
+      var syncP = seg('Производительность', FX.choice, [['auto', 'Авто'], ['max', 'Сотрудник18'], ['eco', 'Экономно']], function (v) { FX.set(v); });
       var pft = el('p', 'ifoot'); pft.setAttribute('role', 'status'); s.appendChild(pft);
-      var pfs = function () { pft.textContent = FX.describe() + '«Экономно» — без размытия стекла, теней и анимаций, модель и план — в низком качестве; «Сотрудник17» — всё и высокое качество. «Авто» подбирает под устройство по памяти, процессору, видеокарте, связи и плавности прокрутки и запоминает. Выбор хранится в этом браузере.'; syncP(); };
+      var pfs = function () { pft.textContent = FX.describe() + '«Экономно» — без размытия стекла, теней и анимаций, модель и план — в низком качестве; «Сотрудник18» — всё и высокое качество. «Авто» подбирает под устройство по памяти, процессору, видеокарте, связи и плавности прокрутки и запоминает. Выбор хранится в этом браузере.'; syncP(); };
       pfs(); FX.on(pfs);
       s.appendChild(h4('Сервис'));
       var g3 = el('div', 'igroup'); s.appendChild(g3);
@@ -1262,7 +1276,7 @@
       }, 250);
     });
   })();
-  // REDACTED_B64_9 12.11.2026, Т. В.: «на главной внизу слева повтори основное из структуры, и в каждом отделе должны
+  // REDACTED_B64_8 12.11.2026, Т. В.: «на главной внизу слева повтори основное из структуры, и в каждом отделе должны
   //   быть части общей структуры, и где прописан функционал — тоже дублируем». Только тем, кто видит «Структуру» (владелец и А. В.): данные отдаёт бот (op sec).
   //   Главная — блок «Структура» под «Требует внимания»; разделы — «Структура отдела» внизу страницы (люди, телефоны, почта; у продаж — функционал из пакета).
   // 16.11.2026, Т. В.: «структура должна лежать в структуре и больше нигде не нужна» — только раздел «Структура», «Люди» и Главная;
@@ -1342,6 +1356,45 @@
   function sxStart() { try { var k = 0; (function go() { if (!window.T14Acct && ++k < 30) return setTimeout(go, 100); sxPart(here()); })(); } catch (e) { } }   // 13.11: без задержки 1,2 с — есть сохранённое — сразу, нет — сразу запрос
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sxStart); else sxStart();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountNav); else mountNav();
+  // 30.11.2026, Т. В. (скрин 07:31, главная: «опять пропало нижнее меню — сделай, чтобы оно было всегда»): сторож меню на телефоне.
+  //   Меню есть всегда, кроме: открыта клавиатура, открыт просмотр фото/документа, широкий экран (там боковое меню).
+  //   Нет меню, оно скрыто или ушло за край окна — вернуть на место (fixed, 18 px от низа) и записать причину в журнал интерфейса (ux.js → st/ux.php).
+  (function tbGuard() {
+    var logged = 0, raf = 0;
+    function typing() { var ae = document.activeElement; return !!ae && (ae.tagName === 'TEXTAREA' || ae.isContentEditable ||
+      (ae.tagName === 'INPUT' && !/^(button|checkbox|radio|range|submit|reset|file|color|image|hidden)$/i.test(ae.type || ''))); }
+    function chk() {
+      raf = 0;
+      if (innerWidth >= 701 || here() === 'plan.html' || !document.body) return;
+      if (document.querySelector('.viewer:not([hidden]),.vw:not([hidden]),.photo:not([hidden]),.lightbox:not([hidden])')) return;
+      var t = document.getElementById('tabbar');
+      if (!t) { try { mountNav(); } catch (e) { } t = document.getElementById('tabbar'); if (!t) return; }
+      var de = document.documentElement, ty = typing();
+      if (!ty) { de.classList.remove('vv-short'); de.classList.remove('kb-open'); de.classList.remove('t14-wait'); }
+      if (ty) return;
+      var cs = getComputedStyle(t), r = t.getBoundingClientRect(), why = '';
+      if (cs.display === 'none') why = 'display'; else if (cs.visibility === 'hidden') why = 'visibility'; else if (+cs.opacity < 0.1) why = 'opacity';
+      else if (cs.position !== 'fixed') why = 'position:' + cs.position; else if (r.height < 20) why = 'height';
+      else if ((r.bottom > innerHeight + 4 && !de.classList.contains('vv-stale')) || r.top < 0) why = 'offscreen:' + Math.round(r.top) + '/' + innerHeight;
+      if (!why) return;
+      ['display', 'visibility', 'opacity'].forEach(function (k) { t.style.removeProperty(k); });
+      t.style.setProperty('position', 'fixed', 'important');
+      if (!de.classList.contains('vv-stale')) { t.style.setProperty('top', 'auto', 'important'); t.style.setProperty('bottom', 'var(--dock-b)', 'important'); }
+      t.style.setProperty('visibility', 'visible', 'important'); t.style.setProperty('opacity', '1', 'important');
+      if (cs.display === 'none') t.style.setProperty('display', 'grid', 'important');
+      if (t.parentNode !== document.body) document.body.appendChild(t);
+      if (logged < 5) { logged++; try { if (window.T14UX && window.T14UX.push) window.T14UX.push({ k: 'tb', why: why, ih: innerHeight, sh: screen.height, y: Math.round(scrollY), cls: String(de.className).slice(0, 80), sa: !!navigator.standalone }); } catch (e) { } }
+    }
+    function kick() { if (!raf) raf = requestAnimationFrame(chk); }
+    addEventListener('scroll', kick, { passive: true }); addEventListener('resize', kick); addEventListener('pageshow', kick);
+    addEventListener('orientationchange', function () { setTimeout(kick, 300); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { kick(); setTimeout(kick, 600); } });
+    document.addEventListener('focusout', function () { setTimeout(kick, 300); setTimeout(kick, 1500); });
+    if (window.visualViewport) visualViewport.addEventListener('resize', kick);
+    var n = 0, iv = setInterval(function () { kick(); if (++n > 10) clearInterval(iv); }, 1000);
+    setInterval(kick, 4000);
+  })();
+
 })();
 // 15.11.2026 ~22:45, Т. В.: «данные на портале в фоне не обновляются… зачем мне загружать данные по машинам, когда я зашёл» — тихая подкачка
 //   «Транспорта» с любой страницы портала: у кого есть доступ (флаг t14.gl своего входа), раз в 30 мин, через 4 с после открытия; ответ — в t14.glc
@@ -1365,6 +1418,37 @@
 //   с 2.5.77 прокручивается вся страница, и iPhone при клавиатуре сдвигает видимую область, а лист меню (position:fixed) остаётся по старому окну
 //   и уходит верхом за экран. Пока открыта клавиатура — лист ставится в видимую часть экрана над клавиатурой (visualViewport), строка поиска
 //   прилипает к верху листа (portal.css .tabpanel .psearch sticky).
+// 30.11.2026, Т. В.: «меню в калькуляторе на телефоне у Сотрудник19 опять перемещается от низа до середины экрана». В калькуляторе всё вводится
+//   с клавиатуры: после неё приложение с иконки ещё несколько секунд (иногда до следующего касания) держит окно (innerHeight) коротким, а экран
+//   показывает целиком — меню от низа окна висит посередине. Пока окно короче экрана и клавиатуры уже нет — меню и кнопку поиска ставим от верха,
+//   по полной высоте экрана (screen — в приложении с иконки она и есть видимая высота). Только приложение с иконки: в Safari окно короче экрана из-за панели.
+(function dockStale() {
+  if (!window.matchMedia || !matchMedia('(pointer: coarse)').matches || !navigator.standalone) return;
+  var raf = 0, on = false;
+  function typing() { var ae = document.activeElement; return !!ae && (ae.tagName === 'TEXTAREA' || ae.isContentEditable ||
+    (ae.tagName === 'INPUT' && !/^(button|checkbox|radio|range|submit|reset|file|color|image|hidden)$/i.test(ae.type || ''))); }
+  function els() { return [document.getElementById('tabbar'), document.querySelector('.psrch')].filter(Boolean); }
+  function clear() { if (!on) return; on = false; document.documentElement.classList.remove('vv-stale');
+    els().forEach(function (e) { e.style.removeProperty('top'); e.style.removeProperty('bottom'); }); }
+  function fix() {
+    raf = 0;
+    if (innerWidth >= 701 || typing() || (window.visualViewport && (visualViewport.scale || 1) > 1.01)) { clear(); return; }
+    var land = innerWidth > innerHeight, full = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+    if (!full || full - innerHeight < 60 || full - innerHeight > full * 0.6) { clear(); return; }
+    var db = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-b')) || 18;
+    els().forEach(function (e) { var h = e.getBoundingClientRect().height || 56;
+      e.style.setProperty('top', Math.round(full - db - h) + 'px', 'important'); e.style.setProperty('bottom', 'auto', 'important'); });
+    on = true; document.documentElement.classList.add('vv-stale');
+  }
+  function kick() { if (!raf) raf = requestAnimationFrame(fix); }
+  addEventListener('resize', kick); addEventListener('scroll', kick, { passive: true }); addEventListener('pageshow', kick);
+  if (window.visualViewport) visualViewport.addEventListener('resize', kick);
+  document.addEventListener('focusin', kick);
+  document.addEventListener('focusout', function () { [60, 300, 800, 2000, 5000].forEach(function (ms) { setTimeout(kick, ms); }); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { kick(); setTimeout(kick, 600); } });
+  kick();
+})();
+
 (function kbSheet() {
   var vv = window.visualViewport; if (!vv) return;
   var raf = 0;
@@ -1392,6 +1476,24 @@
   // 23.11.2026: после закрытия клавиатуры iPhone держит окно коротким — лёгкий «пинок» прокруткой заставляет его пересчитать высоту сразу
   document.addEventListener('focusout', function () { setTimeout(function () { if (window.innerHeight < screen.height * 0.85 && !document.querySelector('input:focus,textarea:focus')) { var y = window.scrollY; window.scrollTo(window.scrollX, y + 1); window.scrollTo(window.scrollX, y); } }, 350); });
   addEventListener('pageshow', kick);   // возврат из фона — сбросить временную геометрию (Рекс, №23)
+  // 26.11.2026: окно короче обычной высоты больше чем на 150 px (клавиатура открыта или iPhone ещё держит окно коротким после неё) — html.vv-short,
+  //   нижнее меню скрыто (portal.css), вместо того чтобы висеть посередине. Обычная высота — наибольшая за время в этой ориентации.
+  var maxIH = 0, orient = '';
+  function shortChk() {
+    var o = (screen.orientation && screen.orientation.type) || (innerWidth > innerHeight ? 'l' : 'p');
+    if (o !== orient) { orient = o; maxIH = 0; }
+    var ih = window.innerHeight; if (ih > maxIH) maxIH = ih;
+    // 26.11.2026 (Т. В., скрин 12:50: «меню то нет, то появилось»): прятать только при открытой клавиатуре — фокус в поле ввода.
+    //   Раньше хватало «окно короче обычного»: в Safari при сворачивании панели и после возврата из фона меню пропадало до следующего resize.
+    var ae = document.activeElement, typing = !!ae && (ae.tagName === 'TEXTAREA' || ae.isContentEditable ||
+      (ae.tagName === 'INPUT' && !/^(button|checkbox|radio|range|submit|reset|file|color|image|hidden)$/i.test(ae.type || '')));
+    document.documentElement.classList.toggle('vv-short', typing && (maxIH - ih > 150 || (vv.height && ih - vv.height > 120 && (vv.scale || 1) < 1.01)));
+  }
+  addEventListener('resize', shortChk); vv.addEventListener('resize', shortChk); addEventListener('pageshow', shortChk);
+  document.addEventListener('focusin', function () { setTimeout(shortChk, 80); setTimeout(shortChk, 450); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) shortChk(); });
+  document.addEventListener('focusout', function () { setTimeout(shortChk, 150); setTimeout(shortChk, 700); setTimeout(shortChk, 2000); setTimeout(shortChk, 5000); });
+  shortChk();
 })();
 
 // 16.11.2026, Т. В.: «приложение должно имитировать приложение для iPhone — точка входа всегда одна и та же, как будто вышел и зашёл

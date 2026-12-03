@@ -75,7 +75,8 @@ function dOutward(P, i){   // unit outward normal of edge i
 }
 // wall-top profile: heights at both ends of every edge (flat: H; gable/arch: eave on all corners, the gable/arch above it is added separately)
 function buildDet(b){
-  const D = b.det, P = b.poly, n = P.length, g0 = gy(b.base), R = D.roof || {t:'flat'};
+  // b.stack — 2-й ярус на крыше нижнего (бытовки, 29.11.2026): при «Рельеф ×3» масштабируется только земля под нижним ярусом
+  const D = b.det, P = b.poly, n = P.length, g0 = gy(b.base - (b.stack || 0)) + (b.stack || 0), R = D.roof || {t:'flat'};
   const pitched = (R.t === 'gable' || R.t === 'arch') && n === 4;
   const H = b.h, eave = pitched ? Math.min(R.eave || H - 1.5, H) : H;
   const top = pitched ? H : H, par = (!pitched && R.par) ? R.par : 0, roofZ = H - par;
@@ -144,7 +145,7 @@ function buildDet(b){
     THREE.ShapeUtils.triangulateShape(I.map(p=>new THREE.Vector2(p[0], p[1])), []).forEach(t=>dTri(RA, ...t.map(i=>[V(I[i][0], I[i][1], g0 + roofZ + .01), I[i][0], I[i][1]])));
     roofMesh = dMesh(RA, roofMat);
     // roof edge flashing when there is no parapet
-    if (!par){ const C = dAcc(), O = dInset(P, -.12); let u = 0;
+    if (!par && !D.flush){ const C = dAcc(), O = dInset(P, -.12); let u = 0;   // flush: под 2-м ярусом (бытовки) — без отлива, грани ярусов совпадают
       for (let i = 0; i < n; i++){ const a = O[i], c = O[(i + 1) % n]; dWallQuad(C, a, c, H - .25, H + .06, H + .06, H + .06, u, g0); u += dLen(a, c); }
       grpMeshes.push(dMesh(C, new THREE.MeshLambertMaterial({color:D.copeC || 0x7d868c, side:THREE.DoubleSide}))); }
   }
@@ -252,7 +253,7 @@ function detBands(b, root, g0, tops){
 // bands and colour stripes on buildings drawn by the older builders (the warehouse and its boiler house: gable/mono roofs)
 function detOverlay(b){
   const root = bMeshes[b.k]; if (!root || !b.det) return;
-  const P = b.poly, g0 = gy(b.base);
+  const P = b.poly, g0 = gy(b.base - (b.stack || 0)) + (b.stack || 0);
   let tops = P.map(()=>b.h);
   if (b.roof && b.roof.type === 'gable' && P.length === 4) tops = [b.roof.a, b.roof.a, b.roof.b, b.roof.b];
   else if (b.roof && b.roof.lowSide) tops = P.map((p, i)=>b.roof.lowSide.includes(i) ? b.roof.low : b.roof.high);

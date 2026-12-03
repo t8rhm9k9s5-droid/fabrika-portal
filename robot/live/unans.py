@@ -9,10 +9,15 @@
 (/bezotveta, голосом «вопросы без ответа»). Только для Т. В. Сотрудник1: это его рабочий ящик.
 
 Запуск — из live.py (cron хостинга раз в 10 минут), пересчёт раз в 55 минут; дни — сегодня и два прошлых рабочих дня.
- 1) Почта user5@example.org (Mail.ru, только чтение: EXAMINE, BODY.PEEK) — письма людей лично или в копии с вопросом или просьбой.
+ 1) Почта user5@example.org — письма людей лично или в копии с вопросом или просьбой.
+    28.11.2026, решение Т. В. (свод K22): читаются КОПИИ писем itm@ в ящике user1@example.org (вся почта itm@ дублируется в 1c@;
+    Gmail «Вся почта», только чтение, BODY.PEEK) — mail_1c(). Сам ящик itm@ не открывается (правило 16.11): режим read="1c".
+    В копиях нет писем, которые Т. В. отправляет сам, — поэтому «отвечено», если в 1c@ есть его письмо (копия, пересылка) со ссылкой
+    на вопрос или с той же темой этому человеку, ИЛИ автор вопроса позже написал в той же переписке ответом на письмо, которого в копиях
+    нет (это ответ Т. В. с itm@). Прежнее чтение Mail.ru (EXAMINE) — только при явном read="imap".
     Ответ — письмо с itm@ или user4@example.org (папка «Отправленные» или копия во «Входящих») со ссылкой на это письмо
     (In-Reply-To / References) или с той же темой этому человеку позже. Роботы, рассылки и отчёты не считаются.
- 2) MAX, группа «Коммерческий отдел» (история ~/.fabrika_max/history_all.json, max_hist.py): обращение к Сотрудник91 Отчество42 —
+ 2) MAX, группа «Коммерческий отдел» (история ~/.fabrika_max/history_all.json, max_hist.py): обращение к Сотрудник91 Отчество41 —
     упоминание, ответ на его сообщение, имя («Сотрудник2», «Т. В.»), — с вопросом. Ответ — его сообщение ответом (reply) на это или с упоминанием автора.
     Другие группы — с 28.10 по журналу пересылок владельцу (~/.fabrika_max/grp_owner.jsonl, max/hook.php).
  3) Боты (Telegram и MAX, личные чаты) отвечают сами; открытые заявки и карточки писем дописывает скрипт бота.
@@ -77,7 +82,7 @@ def clean_text(txt, surname=''):
 
 
 def to_other(txt):
-    """обращение к другому человеку по имени («Юля, просим…») — письмо не Сотрудник91 Отчество42"""
+    """обращение к другому человеку по имени («Юля, просим…») — письмо не Сотрудник91 Отчество41"""
     m = GREET.match(txt or '')
     return bool(m) and m.group(1).lower() not in NOT_NAMES
 
@@ -117,6 +122,7 @@ def ids(v): return set(re.findall(r'<[^<>\s]+>', str(v or '')))
 
 def mail(L, CFG, days, log, budget=100):
     me = (CFG.get('itm_mail') or 'user5@example.org').lower()
+    if IT.only_1c(): return mail_1c(L, CFG, days, log, budget)   # 28.11.2026 (K22): копии писем itm@ в 1c@
     if IT.off(): return {'mail': IT.off_text()}, []               # 29.10.2026: read="gas" — почта itm@ не читается, остаются группы MAX
     pw = IT.password(L)
     if not pw: return {'err': 'нет пароля для внешнего приложения itm@'}, []
@@ -165,7 +171,7 @@ def mail(L, CFG, days, log, budget=100):
                 sur = (fname.split() or [''])[0] if fname and not re.search(r'[@.]', fname.split()[0] if fname.split() else '') else ''
                 txt = clean_text(txt, sur)
                 if not ASK.search(subj + '\n' + txt[:4000]): continue
-                if not direct and to_other(txt): continue          # в копии, а обращаются к другому («Юля, …») — не вопрос Сотрудник91 Отчество42
+                if not direct and to_other(txt): continue          # в копии, а обращаются к другому («Юля, …») — не вопрос Сотрудник91 Отчество41
                 seen.add(mid)
                 cand.append({'src': 'mail', 'mid': mid, 't': t.strftime('%Y-%m-%dT%H:%M'), 'day': t.date().isoformat(), 'f': frm, 'n': fname[:80],
                              's': subj[:160], 'x': qtext(subj, txt), 'd': direct, 'fo': name[:40], 'ns': nsubj(subj)})
@@ -190,8 +196,94 @@ def mail(L, CFG, days, log, budget=100):
     return st, out
 
 
+def mail_1c(L, CFG, days, log, budget=100):
+    """28.11.2026 (K22): вопросы Т. В. по копиям писем itm@ в ящике 1c@ (Gmail «Вся почта», только чтение) → (сводка, [вопрос без ответа])"""
+    import itm_arch as IA
+    me = (CFG.get('itm_mail') or 'user5@example.org').lower()
+    login = (CFG.get('mail_1c') or 'user1@example.org').lower()
+    pw = IA.pw_1c(L)
+    if not pw: return {'err': 'нет пароля 1c@'}, []
+    d0 = _d(min(days)); d1 = _d(max(days)) + datetime.timedelta(days=1)
+    since = d0.strftime('%d-%b-%Y')
+    t0 = time.time(); cand = []; replied = set(); mine = []; seen = set(); later = []; st = {'box': '1c', 'folders': 0, 'msgs': 0}
+    M = imaplib.IMAP4_SSL('imap.gmail.com', 993, ssl_context=ssl.create_default_context())
+    try:
+        M.login(login, pw)
+        fl = IT.folders(M)
+        pick = [x for x in fl if '\\all' in x[2]] or [x for x in fl if x[0].upper() == 'INBOX'] or [('INBOX', 'INBOX', '')]
+        raw, name, _ = pick[0]
+        typ, _ = M.select('"%s"' % raw, readonly=True)
+        if typ != 'OK': st['mail'] = 'не открылась папка «Вся почта» 1c@'; return st, []
+        st['folders'] = 1
+        uids = set()
+        for q in (('TO', '"%s"' % me), ('CC', '"%s"' % me), ('FROM', '"%s"' % me), ('FROM', '"%s"' % ME2[1])):   # простые поиски: без OR
+            try: typ, data = M.uid('SEARCH', None, 'SINCE', since, *q)
+            except imaplib.IMAP4.error: continue
+            if typ == 'OK': uids |= set(int(x) for x in (data[0] or b'').split())
+        for u in sorted(uids)[-800:]:
+            if time.time() - t0 > budget: st['cut'] = True; break
+            h, size = hdr_fetch(M, u); st['msgs'] += 1
+            fname, frm = IT.addr(h['From'])
+            mid = str(h['Message-ID'] or '').strip()
+            if mid and mid in seen: continue
+            if mid: seen.add(mid)
+            to = [a.lower() for _, a in email.utils.getaddresses([str(x) for x in h.get_all('To', [])])]
+            cc = [a.lower() for _, a in email.utils.getaddresses([str(x) for x in h.get_all('Cc', [])])]
+            try: t = email.utils.parsedate_to_datetime(h['Date']).astimezone(MSK)
+            except Exception: continue
+            irt, refs = ids(h['In-Reply-To']), ids(h['In-Reply-To']) | ids(h['References'])
+            if frm in ME2 or frm == me:                             # письмо Т. В. (копия или пересылка в 1c@) — чьё-то письмо отвечено
+                replied |= refs
+                mine.append((nsubj(h['Subject']), set(to + cc), t)); continue
+            later.append((t, frm, irt, refs))
+            if t.date().isoformat() not in days: continue
+            direct, copy = me in to, me in cc
+            if not (direct or copy) or IT.is_robot(h, frm) or IT.report_hdr(frm, h['Subject']): continue
+            full = None
+            if size < 8 * 1024 * 1024:
+                typ, d = M.uid('FETCH', str(u), '(BODY.PEEK[])')
+                full = next((x[1] for x in d or [] if isinstance(x, tuple)), None)
+            msg = email.message_from_bytes(full, policy=email.policy.default) if full else h
+            subj = IT.clean(h['Subject']).strip()
+            txt = IT.fresh_part(IT.body_text(msg)) if full else ''
+            sur = (fname.split() or [''])[0] if fname and not re.search(r'[@.]', fname.split()[0] if fname.split() else '') else ''
+            txt = clean_text(txt, sur)
+            if not ASK.search(subj + '\n' + txt[:4000]): continue
+            if not direct and to_other(txt): continue
+            cand.append({'src': 'mail', 'mid': mid, 't': t.strftime('%Y-%m-%dT%H:%M'), 'day': t.date().isoformat(), 'f': frm, 'n': fname[:80],
+                         's': subj[:160], 'x': qtext(subj, txt), 'd': direct, 'fo': 'копия в 1c@', 'ns': nsubj(subj)})
+        st['mail'] = 'ok'
+    except imaplib.IMAP4.error as e:
+        st['mail'] = '1c@: ' + str(e)[:160]
+    finally:
+        try: M.logout()
+        except Exception:
+            # намеренно: ошибка завершения IMAP-сеанса не должна отменять уже обработанные письма.
+            pass
+    out, seenx, guess = [], set(), 0
+    for c in cand:
+        kx = (c['f'], c['ns'], c['x'][:80])
+        if kx in seenx: continue
+        seenx.add(kx)
+        tc = datetime.datetime.strptime(c['t'], '%Y-%m-%dT%H:%M').replace(tzinfo=MSK)
+        ans = (c['mid'] and c['mid'] in replied) or any(s == c['ns'] and c['f'] in rc and tm > tc for s, rc, tm in mine if s)
+        if not ans and c['mid']:                                    # автор ответил в той же переписке на письмо, которого в копиях нет, — ответ Т. В. с itm@
+            ans = any(tm > tc and f == c['f'] and c['mid'] in rf and irt and not (irt & seen) for tm, f, irt, rf in later)
+            guess += bool(ans)
+        if not ans: out.append(c)
+    st['asked'] = len(cand); st['open'] = len(out); st['guess'] = guess
+    return st, out
+
+
+def max_fresh(L, days=3):
+    """28.11.2026: история MAX на хостинге обновляется (боты ещё на хостинге) — иначе (флаг bots_off, боты в Google) группы MAX не разбираются"""
+    p = os.path.join(os.path.dirname(L), '.fabrika_max', 'history_all.json')
+    try: return time.time() - os.path.getmtime(p) < days * 86400
+    except OSError: return False
+
+
 def max_group(L, days):
-    """группа «Коммерческий отдел»: обращения к Сотрудник91 Отчество42 с вопросом, на которые он не ответил в группе"""
+    """группа «Коммерческий отдел»: обращения к Сотрудник91 Отчество41 с вопросом, на которые он не ответил в группе"""
     M = os.path.join(os.path.dirname(L), '.fabrika_max')
     try:
         cfg = json.loads(_rd(os.path.join(M, 'config.json'), encoding='utf-8'))
@@ -282,7 +374,8 @@ def run(L, CFG, log, jload, jsave, publish, iso, force=False):
     try: ms, mq = mail(L, CFG, days, log)
     except Exception as e: ms, mq = {'err': 'ошибка разбора почты: %s %s' % (e.__class__.__name__, str(e)[:120])}, []
     if ms.get('mail') == IT.BUSY: return {'state': IT.BUSY, 't': st.get('t')}     # 30.10.2026 аудит P17: ящик занят — не публиковать без почты, повтор через 10 минут
-    try: xs, xq = max_group(L, days)
+    mx_on = max_fresh(L)                                     # 28.11.2026: при ботах в Google история MAX на хостинге стоит с 05.11 — не разбирать её
+    try: xs, xq = max_group(L, days) if mx_on else ({'err': 'группы MAX ведёт бот в Google — история на хостинге не обновляется'}, [])
     except Exception as e: xs, xq = {'err': 'ошибка разбора MAX: %s %s' % (e.__class__.__name__, str(e)[:120])}, []
     items = []
     for q in mq:
@@ -294,17 +387,19 @@ def run(L, CFG, log, jload, jsave, publish, iso, force=False):
     for q in xq:
         v = None
         fam = [w for w in re.split(r'\s+', q['n']) if w]
-        for w in fam:                                        # «Сотрудник18 Сотрудник51» / «Сотрудник51 Сотрудник18» → по фамилии из оргструктуры
+        for w in fam:                                        # «Сотрудник20 Сотрудник52» / «Сотрудник52 Сотрудник20» → по фамилии из оргструктуры
             if w.lower() in names: v = names[w.lower()]; break
         items.append({'src': 'max', 'day': q['day'], 't': q['t'], 'fio': v[0] if v else q['n'], 'role': (v[1] if v and len(v) > 1 else ''),
                       'dep': (v[2] if v and len(v) > 2 else ''), 'new': not v, 'g': q['g'], 'why': q['why'], 'x': q['x']})
     items.sort(key=lambda i: i['t'])
     out = {'v': 1, 't': iso(now), 'days': days, 'items': items,
-           'mail': {k: ms.get(k) for k in ('mail', 'err', 'asked', 'open', 'folders', 'msgs', 'cut')},
+           'mail': {k: ms.get(k) for k in ('mail', 'err', 'asked', 'open', 'folders', 'msgs', 'cut', 'box', 'guess')},
            'max': {k: xs.get(k) for k in ('err', 'asked', 'open')},
-           'not': 'личные переписки в Telegram и MAX ботам недоступны'}
+           'not': 'личные переписки в Telegram и MAX ботам недоступны' + ('; почта — копии писем itm@ в 1c@: ответ Т. В. виден, если автор ответил на него '
+                                                                        'или копия ответа есть в 1c@' if ms.get('box') == '1c' else '')}
     publish('ua.bin', out)
-    try: grp_pub(L, days, publish)                     # 28.10.2026, задача №20: сообщения группы «Коммерческий отдел» за эти дни — st/grp.bin
+    try:
+        if mx_on: grp_pub(L, days, publish)             # 28.10.2026, задача №20: сообщения группы «Коммерческий отдел» за эти дни — st/grp.bin
     except Exception as e: log('  ! grp.bin:', e.__class__.__name__, e)
     st = {'ts': time.time(), 't': iso(now), 'mail': out['mail'], 'max': out['max'], 'n': len(items)}
     jsave('unans.json', st)

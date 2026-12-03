@@ -10,7 +10,7 @@ const VERSION = '__VERSION__';
 const CORE = 't14-core-' + VERSION, DOCS = 't14-docs', PUB = 't14-public';
 const BASE = new URL('./', self.location).href;
 const PUBLIC = new Set(['sw.js', 'manifest.webmanifest', 'm.bin', '404.html', 'login.html', 'fabrika.apk', 'applink.js']);   // applink.js: «Приложение для Android» в меню (24.10.2026)
-const isPublic = p => PUBLIC.has(p) || p.startsWith('b/') || p.startsWith('icons/') || p.startsWith('k/') || p.startsWith('wx/') || p.startsWith('st/') || p.startsWith('menutest/');   // 15.11.2026: тест меню — отдельное приложение, не через портал   // st/q.php: анонимная статистика устройств для «Качество: Авто» (26.10.2026)   // wx/f.php: погода Сотрудник11 с сервера (26.10.2026)   // k/<id>.bin: the site key for each personal login (wrapped by the person's key)
+const isPublic = p => PUBLIC.has(p) || p.startsWith('b/') || p.startsWith('icons/') || p.startsWith('k/') || p.startsWith('wx/') || p.startsWith('st/') || p.startsWith('menutest/') || p.startsWith('gtest/');   // 29.11.2026: тестовая копия /gtest/ — своё приложение, основной SW её не трогает (Safari открывал «Такой страницы нет»)   // 15.11.2026: тест меню — отдельное приложение, не через портал   // st/q.php: анонимная статистика устройств для «Качество: Авто» (26.10.2026)   // wx/f.php: погода Сотрудник14 с сервера (26.10.2026)   // k/<id>.bin: the site key for each personal login (wrapped by the person's key)
 
 // ---------- key and map in IndexedDB ----------
 // 21.11.2026 (аудит): одно соединение с базой на весь Service Worker — раньше каждое фото «Сайта» после сна SW открывало базу заново
@@ -74,20 +74,32 @@ async function need(st, p) {
   const pre = Object.keys(st.map.parts).filter(x => p.startsWith(x)).sort((a, b) => b.length - a.length)[0]; if (!pre) return;
   const nm = st.map.parts[pre], id = nm + '@' + st.map.v;
   if (!PARTS[id]) PARTS[id] = (async () => {
-    let fl = null; try { const c = await kvGet('mp:' + nm); if (c && c.v === st.map.v) fl = c.files; } catch (e) { }
-    if (!fl) { const r = await fetch(BASE + nm, { cache: 'no-cache' }); if (!r.ok) throw new Error(nm + ' ' + r.status); fl = JSON.parse(new TextDecoder().decode(await decrypt(st.key, await r.arrayBuffer()))).files || {}; try { await kvSet('mp:' + nm, { v: st.map.v, files: fl }); } catch (e) { } }
-    return fl;
+    let fl = null, zl = null; try { const c = await kvGet('mp:' + nm); if (c && c.v === st.map.v) { fl = c.files; zl = c.z || null; } } catch (e) { }
+    if (!fl) { const r = await fetch(BASE + nm, { cache: 'no-cache' }); if (!r.ok) throw new Error(nm + ' ' + r.status); const j = JSON.parse(new TextDecoder().decode(await decrypt(st.key, await r.arrayBuffer()))); fl = j.files || {}; zl = j.z || null; try { await kvSet('mp:' + nm, { v: st.map.v, files: fl, z: zl }); } catch (e) { } }
+    return { fl, zl };
   })().catch(e => { delete PARTS[id]; throw e; });
-  const fl = await PARTS[id];
+  const { fl, zl } = await PARTS[id];
   for (const k in fl) if (!st.map.files[k]) st.map.files[k] = fl[k];
+  if (zl) { if (!st.map.z) st.map.z = {}; for (const k in zl) if (!st.map.z[k]) st.map.z[k] = zl[k]; }   // 29.11.2026 (агент skorost): сжатые копии файлов части
 }
+// 29.11.2026 (агент skorost, «на 1–2 Мбит/с должно летать»): страницы, скрипты и данные лежат на хостинге ещё и сжатыми (map.z: путь → блок
+//   со сжатым gzip содержимым, тот же ключ). Зашифрованный блок хостинг сжать не может, поэтому раньше sales.html (1,3 МБ) качался целиком —
+//   ~7 с на 1,5 Мбит/с; сжатый — 0,23 МБ. Нет DecompressionStream (старый Safari) или сжатый блок не открылся — прежний блок f[0].
+//   Имя блока версии (X-T14-Blob) — по-прежнему f[0]: кэш, сверка документов и перенос из прошлой версии не меняются.
+const ZOK = typeof DecompressionStream === 'function';
+async function gunzip(buf) { return new Response(new Response(buf).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
 async function plain(st, p) {                     // decrypted response for a site path
   await need(st, p);
   const f = st.map.files[p], k = fkey(st, f);
   if (!k) throw new Error(p + ' — раздел другой группы');
-  const r = await fetch(BASE + 'b/' + f[0]);
-  if (!r.ok) throw new Error(p + ' ' + r.status);
-  const body = await decrypt(k, await r.arrayBuffer());
+  let body = null;
+  const zb = ZOK && st.map.z && st.map.z[p];      // 29.11.2026 (агент skorost): сначала сжатый блок
+  if (zb) { try { const rz = await fetch(BASE + 'b/' + zb); if (rz.ok) { body = await gunzip(await decrypt(k, await rz.arrayBuffer())); if (body.byteLength !== f[2]) body = null; } } catch (e) { body = null; } }
+  if (!body) {
+    const r = await fetch(BASE + 'b/' + f[0]);
+    if (!r.ok) throw new Error(p + ' ' + r.status);
+    body = await decrypt(k, await r.arrayBuffer());
+  }
   const h = { 'Content-Type': f[1], 'Content-Length': String(body.byteLength), 'X-T14-Blob': f[0] };   // the blob name = the version of the file
   if (CSP_TYPES.test(f[1] || '')) { h[CSP_HDR] = CSP; h['X-Frame-Options'] = 'SAMEORIGIN'; h['X-Content-Type-Options'] = 'nosniff'; }   // 21.11.2026: CSP — сразу, без второго копирования страницы
   return new Response(body, { status: 200, headers: h });
@@ -169,7 +181,11 @@ self.addEventListener('activate', e => {
     await self.clients.claim();
   })());
 });
+// 28.11.2026 (CodeQL js/missing-origin-check 1629): сообщения — только от страниц своего сайта (у Service Worker'а и так только свои клиенты,
+//   проверка — вторая стена). js/remote-property-injection 1627: id набора групп — только вида «sales», «prod+sales» (access.set_id).
+const validSetId = s => typeof s === 'string' && s.length <= 120 && /^[a-z0-9_]+(\+[a-z0-9_]+)*$/.test(s) && s !== '__proto__' && s !== 'constructor' && s !== 'prototype';
 self.addEventListener('message', e => {
+  if (e.origin && e.origin !== self.location.origin) return;
   const d = e.data || {}, src = e.source;
   if (d.type === 'unlock') e.waitUntil((async () => {
     try {
@@ -183,7 +199,7 @@ self.addEventListener('message', e => {
       // ключи наборов групп — тоже в сообщении (Safari не даёт Service Worker'у ключи, записанные страницей)
       if (d.sets && typeof d.sets === 'object') {
         const sets = {};
-        for (const s in d.sets) if (/^[0-9a-f]{64}$/.test(d.sets[s])) sets[s] = await crypto.subtle.importKey('raw', new Uint8Array(d.sets[s].match(/../g).map(h => parseInt(h, 16))), 'AES-GCM', false, ['decrypt']);
+        for (const s of Object.keys(d.sets)) if (validSetId(s) && /^[0-9a-f]{64}$/.test(d.sets[s])) sets[s] = await crypto.subtle.importKey('raw', new Uint8Array(d.sets[s].match(/../g).map(h => parseInt(h, 16))), 'AES-GCM', false, ['decrypt']);
         await kvSet('sets', sets);
       }
       const map = await loadMap(key), prev = await kvGet('map');
@@ -209,8 +225,9 @@ self.addEventListener('fetch', e => {
   const u = new URL(req.url);
   if (u.origin !== self.location.origin) return;
   const p = relPath(u);
-  if (p === null || isPublic(p)) return;
-  LAST_REQ = Date.now();
+  if (p === null) return;
+  LAST_REQ = Date.now();   // 29.11.2026 (агент skorost): и запросы свежих данных (st/, wx/) — фоновая докачка сайта уступает им сеть (раньше видела только страницы)
+  if (isPublic(p)) return;
   e.respondWith(serve(p, req));
   if (req.mode === 'navigate') fillLater(e);
 });
@@ -218,12 +235,15 @@ self.addEventListener('fetch', e => {
 // (.htaccess) к ним не применяются — CSP ставится здесь, на каждый ответ HTML/SVG/XML: из сети, из кэша и из кэша прошлой версии.
 // Текст — ТОТ ЖЕ, что в app_build/host/htaccess (проверяет fix/security_1104/tests/test_csp.py). ЭТАП 1 — только отчёты (Report-Only);
 // ЭТАП 2 (после 5–7 дней без нарушений от своих страниц в st/csp.php) — CSP_HDR = 'Content-Security-Policy' здесь и в .htaccess.
-const CSP_HDR = 'Content-Security-Policy-Report-Only';
+// 28.11.2026 (bezopasnost2, задача №96): ЭТАП 2 — блокировка. Проверка: все страницы выложенной версии (портал, сайт /fsu/, вход, 404)
+//   с данными робота st/*.bin в Chromium с этим заголовком — 0 нарушений (tests/csp_live_check.js). В .htaccess — та же замена.
+const CSP_HDR = 'Content-Security-Policy';
 const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://suggest-maps.yandex.ru https://*.maps.yandex.net https://yandex.ru https://yastatic.net; style-src 'self' 'unsafe-inline' blob: https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yastatic.net; img-src 'self' data: blob: https://*.maps.yandex.net https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yandex.ru https://yastatic.net; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://api.met.no https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://suggest-maps.yandex.ru https://*.maps.yandex.net https://yandex.ru; frame-src 'self' blob: https://api-maps.yandex.ru; child-src 'self' blob: https://api-maps.yandex.ru; worker-src 'self' blob:; media-src 'self' data: blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests; report-uri /st/csp.php";
 const CSP_TYPES = /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/xml|application\/xml)\b/i;
 async function withCsp(r) {
   if (!r || r.type === 'opaque' || !CSP_TYPES.test(r.headers.get('Content-Type') || '') || r.headers.get(CSP_HDR) === CSP) return r;
-  const h = new Headers(r.headers); h.set(CSP_HDR, CSP); h.set('X-Frame-Options', 'SAMEORIGIN'); h.set('X-Content-Type-Options', 'nosniff');
+  // 28.11.2026: копия из кэша прошлой версии несёт старый заголовок отчётов — убрать, иначе каждое нарушение придёт отчётом дважды
+  const h = new Headers(r.headers); h.delete('Content-Security-Policy-Report-Only'); h.set(CSP_HDR, CSP); h.set('X-Frame-Options', 'SAMEORIGIN'); h.set('X-Content-Type-Options', 'nosniff');
   return new Response(await r.arrayBuffer(), { status: r.status, statusText: r.statusText, headers: h });   // 14.11.2026: arrayBuffer(), не blob() и не body — ответ из Blob на iPhone при смене версии давал «WebKitBlobResource, ошибка 1»
 }
 const HTML = t => new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><p style="font:16px system-ui;padding:24px">' + t + '</p>',
@@ -304,6 +324,17 @@ async function serve0(p, req) {
   const c = await caches.open(name);
   const hit = await c.match(BASE + p);
   if (hit && (name === CORE || hit.headers.get('X-T14-Blob') === st.map.files[p][0])) return hit;   // a document changed on the site: download it again
+  // 28.11.2026 (скорость, Т. В.: «быстро на слабом интернете и на iPhone»): вышла новая версия портала, а установка (не дольше 8 с) не успела
+  //   перенести эту страницу в новый кэш — та же страница (тот же блок, X-T14-Blob) берётся из кэша прошлой версии сразу, без скачивания.
+  //   Раньше в этом случае страница (до 1,3 МБ) заново качалась с хостинга и расшифровывалась — на 1–2 Мбит/с это секунды на каждый раздел.
+  if (!hit && name === CORE) {
+    try {
+      for (const k of (await oldCores()).reverse()) {
+        const o = await (await caches.open(k)).match(BASE + p);
+        if (o && o.headers.get('X-T14-Blob') === st.map.files[p][0]) { try { await c.put(BASE + p, o.clone()); } catch (e) { /* места нет — не страшно */ } return o; }
+      }
+    } catch (e) { /* нет — с хостинга, как раньше */ }
+  }
   try {
     const r = await plain(st, p);
     try { await c.put(BASE + p, r.clone()); } catch (e) { /* 15.11.2026: места в браузере нет — страница всё равно открывается */ }

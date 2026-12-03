@@ -22,7 +22,7 @@
   function bin(name) { return (window.T14Live && T14Live.bin) ? T14Live.bin(name).catch(function () { return null; }) : Promise.resolve(null); }
   function norm(s) { return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim(); }
   var MN = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
-  // 30.10.2026, пользователь: «в портале не обновилась сумма продаж» — сумма месяца по дням: отчёт 1С «Продажи» за месяц (В. В. Сотрудник10) + рассылки
+  // 30.10.2026, пользователь: «в портале не обновилась сумма продаж» — сумма месяца по дням: отчёт 1С «Продажи» за месяц (В. В. Сотрудник13) + рассылки
   // за день (хостинг: sales.bin → sday). Пришёл отчёт «за месяц» — сумма дней (на время последнего письма); свежее сборки — берём с хостинга.
   function revLive(R, SD) {
     if (!R || !R.v || !R.v.length || !SD || !SD.days) return R;
@@ -57,7 +57,7 @@
     if (R.asof && R.to && String(R.asof).slice(0, 10) > String(R.to).slice(0, 10)) return ' по ' + dd(R.to) + ' (рассылка ' + dd(R.asof) + ' ' + String(R.asof).slice(11, 16) + ')';
     return R.asof ? ' на ' + dd(R.asof) + ' ' + String(R.asof).slice(11, 16) : (R.to ? ' по ' + dd(R.to) : ''); }
 
-  // REDACTED_B64_8 движок
+  // REDACTED_B64_7 движок
   var CFG = null, ST = { ctx: null, root: null, busy: false, tiles: [], cur: null, scrollTo: null };
   function kpiHTML(k) {
     var tag = k.href ? 'a' : 'div';
@@ -267,7 +267,7 @@
   }
   window.T14Hub = { reveal: function (el) { var t = tileOf(el); if (t) { if (el.id) location.hash = '#' + el.id; else location.hash = '#s-' + t.id; } }, remount: mount };
 
-  // REDACTED_B64_8 общие расчёты (как на главной)
+  // REDACTED_B64_7 общие расчёты (как на главной)
   var PFL = ['Изо', 'Стандарты', 'Сильвия', 'КаБаРе', 'Кресла руководителя', 'Операторские кресла', 'Бун', 'Самба', 'Анри', 'Мягкая мебель', 'ГКЗ', 'Накладки Самба', 'ГКИ Одди', 'ГКИ', 'Шеффилд'];
   // 02.11.2026, Т. В.: выпуск — по группам изделий, у каждой свой % плана; общего процента по разнородным изделиям нет. «Шеффилд» — в группе
   // «Кресла руководителя» (мощность, план, факт; решение Т. В. 02.11). Как на главной (build/home_frag.html, PFG).
@@ -325,7 +325,7 @@
     return { m: last[0], v: pc(last[2], mp), f: last[2], p: mp, ytd: pc(F, P), norm: G.norm };
   }
 
-  // REDACTED_B64_8 вчера · прошлая неделя · месяц (01.11.2026)
+  // REDACTED_B64_7 вчера · прошлая неделя · месяц (01.11.2026)
   // Пользователь: «Во всех отчетах нужны данные за вчера, за прошлую неделю и за прошлый месяц». Опрос 01.11: разделы «Производство», «Продажи»,
   // «Склад» и «ОМТС»; неделя — календарная пн–вс; месяц — прошлый календарный целиком и текущий с 1-го; «вчера» — последний рабочий день
   // (в понедельник — пятница, после праздника — день до него). Выходные и праздники — как в build_output.HOLIDAYS (производственный календарь).
@@ -457,7 +457,7 @@
   });
   try { ST.hpMore = localStorage.getItem('t14.hpmore') === '1'; } catch (e) { }
 
-  // REDACTED_B64_8 разделы
+  // REDACTED_B64_7 разделы
   var page = (location.pathname.split('/').pop() || '').toLowerCase();
   var C = {};
 
@@ -640,6 +640,7 @@
       { id: 'mp', t: 'Ozon · месяц и день', ic: 'box', href: '#mp' }, { id: 'rv', t: 'Отзывы маркетплейсов', ic: 'chat', href: '#mp' }],
     // 30.10.2026: «Имя2 продаж — октябрь 2026» (данные М. И. Сотрудник8, sales_frag.html → opmBlock) — свой подраздел; нет данных — плитки нет (opt)
     tiles: [{ id: 'ops', t: 'Имя2 продаж', ic: 'store', intro: true, hdr: [/^офисы продаж(?! —)/] },
+      { id: 'year', t: 'Выручка по месяцам · год к году', ic: 'trend', hdr: [/^выручка по месяцам/] },   // 02.12.2026, Т. В.: карточка «Прошлый месяц» → месяцы года и сравнение с прошлым годом
       { id: 's1c', t: 'Продажи 1С · типы и мощности', ic: 's_sales', opt: true, hdr: [/^продажи за день/, /^продажи 1/] },
       { id: 'opm', t: 'Имя2 продаж · октябрь', ic: 's_sales', opt: true, hdr: [/^офисы продаж — /] },
       { id: 'days', t: 'Сдача отчётов по дням', ic: 'toc', hdr: [/^сдача отчетов/] },
@@ -667,6 +668,8 @@
         K.push({ id: 'rev', v: (R.v[k] < 1e8 ? (R.v[k] / 1e6).toFixed(2).replace('.', ',') : mln(R.v[k])) + '<small>млн ₽</small>',   /* 03.11: два знака, как в «Продажах 1С» */ s: MN[R.m[k] - 1] + revWhen(R) + ' · 1С, с НДС' + plt(R.m[k]) + (R.prev ? ' · итог ' + MN[R.prev.m - 1].replace(/ь$/, 'я').replace(/й$/, 'я').replace(/т$/, 'та') + ' ' + mln(R.prev.v) + ' млн' + plt(R.prev.m) : ''), tone: '',
           bar: '<span class="pk-bar" aria-hidden="true">' + R.v.map(function (v, i) { return '<i class="' + (i === k ? 'cur' : '') + '" style="height:' + Math.max(12, Math.round(v / mx * 100)) + '%"></i>'; }).join('') + '</span>' });
       } else K.push({ id: 'rev', v: '—', s: 'отчёт 1С «Продажи» не загружен', tone: 'none' });
+      var TD = S.today, TDn = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   // 28.11.2026, Т. В.: «Продано сегодня к 15:00» (1С «Продажи на сегодняшний день», sales.bin today) — только за сегодня, в итог месяца не входит
+      if (TD && TD.d === TDn && TD.qty != null && TD.sum != null && K.length && K[K.length - 1].id === 'rev') K[K.length - 1].s = 'сегодня к ' + (TD.at || String(TD.t || '').slice(11, 16)) + ': ' + n(TD.qty) + '\u00a0шт · ' + n(TD.sum) + '\u00a0₽ · ' + K[K.length - 1].s;
       var lag = ops.filter(function (o) { var s = o.stat || {}; return s.of != null && s.of - (s.sent || 0) >= 2; }).sort(function (a, b) { return (a.stat.sent / a.stat.of) - (b.stat.sent / b.stat.of); });
       var okN = ops.filter(function (o) { var s = o.stat || {}; return s.of != null && s.of - (s.sent || 0) < 2; }).length;
       var opsN = ops.filter(function (o) { return o.stat && o.stat.of != null; }).length, opsT = opsN ? ' · отчёты офисов: сдают ' + okN + ' из ' + opsN + (lag.length ? ' (отстают ' + lag.slice(0, 2).map(function (o) { return String(o.n || '').replace(/^ОП\s+/, ''); }).join(', ') + ')' : '') : '';
@@ -690,7 +693,7 @@
       // 13.11.2026, Т. В.: «онлайн-продажи — приоритетная карточка, в продажах чуть ли не первой»: мониторинг наших моделей в интернете (build/online/online.json)
       // 14.11.2026 (реестр Рекса F4-01): данные онлайн-продаж — объект window.T14_ONLINE (sales_frag), не JSON-текст элемента
       var ON = window.T14_ONLINE && typeof window.T14_ONLINE === 'object' && !Array.isArray(window.T14_ONLINE) ? window.T14_ONLINE : null;
-      // 14.11.2026: весь Рунет (Google + Сотрудник11) по номенклатуре 1С — главнее старой выборки по 11 моделям
+      // 14.11.2026: весь Рунет (Google + Сотрудник14) по номенклатуре 1С — главнее старой выборки по 11 моделям
       var RNk = ON && ON.runet;
       if (RNk && RNk.offers) { var olow2 = (ON.prices || []).filter(function (q) { return q.p && q.r && q.p < q.r * (1 - (ON.thr || 0)); }).length;
         K.push({ id: 'onl', v: n(RNk.models_found) + '<small>из ' + n(RNk.models_n) + ' моделей</small>', s: 'в Рунете: ' + n(RNk.offers) + ' предложений на ' + n(RNk.sites_n) + ' сайтах · ' + (RNk.check ? 'магазинов на сверке с 1С — ' + n(RNk.check.shops) : 'не клиенты — ' + n((RNk.sites_by_type || {})['магазин'] || 0)) + (olow2 ? ' · ниже РРЦ — ' + n(olow2) : '') + ' · ' + String(RNk.t || '').slice(8, 10) + '.' + String(RNk.t || '').slice(5, 7), tone: 'warn' });
@@ -803,7 +806,7 @@
       { id: 'old', t: 'Самая старая', ic: 'trend', href: '#s-zps' }, { id: 'med', t: 'Медиана и среднее', ic: 'reset', href: '#s-hist' },
       { id: 'term', t: 'Сроки поставки', ic: 'docs', href: '#s-terms' }],     // 30.10.2026: «Покупные товары» — в «Склад» (готовая мебель не нашего производства)
     tiles: [{ id: 'hist', t: 'Заявки в просрочке', ic: 's_omts', intro: true, hdr: [/^заявки в просрочке/] },
-      { id: 'zps', t: 'Заявки ЖПС', ic: 'toc', hdr: [/жпс/] }, { id: 'fts', t: 'Заявки ФТС', ic: 'toc', hdr: [/фтс/] },
+      { id: 'zps', t: 'Заявки Жилпромсервиса', ic: 'toc', hdr: [/жпс|^жилпромсервис — /] }, { id: 'fts', t: 'Заявки ФТС', ic: 'toc', hdr: [/фтс/] },
       { id: 'terms', t: 'Сроки поставки материалов', ic: 'docs', hdr: [/^сроки поставки/] },
       { id: 'norm', t: 'Нормативные остатки', ic: 'stock', hdr: [/^нормативные/] }],
     data: function () { return bin('omts.bin').then(function (d) { return { D: d }; }); },
@@ -811,40 +814,40 @@
       var D = x.D, K = [], att = [], tl = [];
       function kind(k) { return ((D && D.kinds) || []).filter(function (r) { return r.k === k; })[0] || null; }
       var z = kind('zps'), f = kind('fts');
-      var TT = window.OMTS_TERMS, TK = TT && TT.groups ? { id: 'term', v: n(TT.n_groups) + '<small>групп</small>', s: 'самый долгий: ' + TT.groups[0].g.toLowerCase() + ' — ' + TT.groups[0].rows[0].t.toLowerCase(), tag: 'проект', tone: 'warn' } : null;   // 03.11.2026: сроки поставки — проект ОМТС (Сотрудник12), не утверждён Сотрудник7
+      var TT = window.OMTS_TERMS, TK = TT && TT.groups ? { id: 'term', v: n(TT.n_groups) + '<small>групп</small>', s: 'самый долгий: ' + TT.groups[0].g.toLowerCase() + ' — ' + TT.groups[0].rows[0].t.toLowerCase(), tag: 'проект', tone: 'warn' } : null;   // 03.11.2026: сроки поставки — проект ОМТС (Сотрудник15), не утверждён Сотрудник7
       if (!D) return { kpis: ['yday', 'late', 'open', 'old', 'med', 'term'].map(function (k) { return k === 'term' && TK ? TK : { id: k, v: '—', s: k === 'late' ? 'нет связи с отчётами ОМТС — данные приходят с хостинга' : '', tone: 'none' }; }), attn: [], attnMsg: 'Отчёты ОМТС ещё не загрузились — данные приходят с хостинга раз в 10 минут.' };
       var tz = z && z.total, tf = f && f.total, tot = (tz || 0) + (tf || 0);
       var HZ = z && z.hist, HF = f && f.hist, op = (HZ ? HZ.open || 0 : 0) + (HF ? HF.open || 0 : 0);
       var dl = '', dnw = 0, dcl = 0; [HZ, HF].forEach(function (H) { var a = H && H.dn; if (a && a.length && a[a.length - 1][0] > dl) dl = a[a.length - 1][0]; });
       [HZ, HF].forEach(function (H) { ((H && H.dn) || []).forEach(function (r) { if (r[0] === dl) { dnw += r[3] || 0; dcl += r[4] || 0; } }); });
       K.push({ id: 'yday', v: dl ? n(dnw) + ' / ' + n(dcl) : '—', s: dl ? 'за ' + dd(dl) + ': попало в просрочку / закрыто · все поступившие и исполненные — после реестра заявок 1С' : 'нужен реестр всех заявок 1С с датами — ещё не пришёл', tone: dl ? (dnw > dcl ? 'warn' : 'ok') : 'none' });
-      K.push({ id: 'late', v: n(tot), s: 'в заявках · ЖПС ' + n(tz) + ', ФТС ' + n(tf) + (z && z.t ? ' · 1С от ' + dd(z.t) : ''), tone: tot ? 'bad' : 'ok' });
+      K.push({ id: 'late', v: n(tot), s: 'в заявках · Жилпромсервис ' + n(tz) + ', ФТС ' + n(tf) + (z && z.t ? ' · 1С от ' + dd(z.t) : ''), tone: tot ? 'bad' : 'ok' });
       if (HZ || HF) K.push({ id: 'open', v: n(op), s: 'заявок в просрочке сейчас · всего с ' + dd((HZ || HF).since) + ' — ' + n((HZ ? HZ.total || 0 : 0) + (HF ? HF.total || 0 : 0)), tone: op ? 'warn' : 'ok' });
       else K.push({ id: 'open', v: '—', s: 'история отчётов не собрана', tone: 'none' });
       var old = Math.max(z && z.p && z.p.oldest || 0, f && f.p && f.p.oldest || 0);
       K.push({ id: 'old', v: old ? n(old) + '<small>дн.</small>' : '—', s: 'с утверждения заявки', tone: old > 30 ? 'bad' : old ? 'warn' : 'none' });
       var med = [HZ && HZ.med_in, HF && HF.med_in].filter(function (v) { return v != null; }), avg = [HZ && HZ.avg_in, HF && HF.avg_in].filter(function (v) { return v != null; });
       K.push({ id: 'med', v: med.length ? n(Math.max.apply(null, med)) + (avg.length ? ' / ' + String(Math.max.apply(null, avg)).replace('.', ',') : '') + '<small>дн.</small>' : '—', s: 'медиана' + (avg.length ? ' / среднее' : '') + ': дней в просрочке до закрытия' + (avg.length ? '' : ' · среднее — после обновления хостинга'), tone: '' });
-      K.push(TK || { id: 'term', v: '—', s: 'документ готовит О. В. Сотрудник12', tag: 'готовится', tone: 'none' });
-      [['ЖПС', z], ['ФТС', f]].forEach(function (q) {
+      K.push(TK || { id: 'term', v: '—', s: 'документ готовит О. В. Сотрудник15', tag: 'готовится', tone: 'none' });
+      [['Жилпромсервис', z], ['ФТС', f]].forEach(function (q) {
         var r = q[1]; if (!r || !r.p) return;
         var L = (r.p.reqs || []), o30 = L.filter(function (x2) { return (x2.age || 0) > 30; }).length;
-        if (o30) att.push({ href: '#s-' + (q[0] === 'ЖПС' ? 'zps' : 'fts'), ic: 's_omts', t: q[0] + ': заявки в просрочке дольше 30 дней', s: 'из ' + n(r.p.n_req) + ' заявок · самая старая ' + n(r.p.oldest) + ' дн.', v: n(o30), tone: 'bad' });
-        tl.push({ id: q[0] === 'ЖПС' ? 'zps' : 'fts', s: n(r.total) + ' позиций в ' + n(r.p.n_req) + ' заявках' });
+        if (o30) att.push({ href: '#s-' + (q[0] === 'Жилпромсервис' ? 'zps' : 'fts'), ic: 's_omts', t: q[0] + ': заявки в просрочке дольше 30 дней', s: 'из ' + n(r.p.n_req) + ' заявок · самая старая ' + n(r.p.oldest) + ' дн.', v: n(o30), tone: 'bad' });
+        tl.push({ id: q[0] === 'Жилпромсервис' ? 'zps' : 'fts', s: n(r.total) + ' позиций в ' + n(r.p.n_req) + ' заявках' });
       });
       var BR = {}; [HZ, HF].forEach(function (H) { (H && H.by_resp || []).forEach(function (r) { BR[r[0]] = (BR[r[0]] || 0) + (r[2] || 0); }); });
       Object.keys(BR).filter(function (k) { return BR[k] > 0; }).sort(function (a, b) { return BR[b] - BR[a]; }).slice(0, 3).forEach(function (k) {
         att.push({ href: '#s-hist', ic: 'person', t: k + ': открытые заявки в просрочке', s: 'по истории ежедневных отчётов 1С', v: n(BR[k]), tone: 'warn' });
       });
       if (HZ || HF) tl.push({ id: 'hist', s: 'открыто ' + n(op) + ' · по неделям и ответственным' });
-      tl.push({ id: 'terms', s: TT && TT.groups ? 'проект ОМТС от ' + dd(TT.date) + ' · ' + TT.n_groups + ' групп, ' + TT.n_rows + ' строк · не утверждён' : 'готовится — О. В. Сотрудник12' }); tl.push({ id: 'norm', s: 'источник уточняется' });
+      tl.push({ id: 'terms', s: TT && TT.groups ? 'проект ОМТС от ' + dd(TT.date) + ' · ' + TT.n_groups + ' групп, ' + TT.n_rows + ' строк · не утверждён' : 'готовится — О. В. Сотрудник15' }); tl.push({ id: 'norm', s: 'источник уточняется' });
       return { kpis: K, attn: att, tiles: tl };
     },
     // 01.11.2026: вчера · прошлая неделя · месяц — заявки в просрочке по отчётам 1С (omts.bin → hist.dn: на конец дня, новые, закрытые)
     per: function (x, P) {
       var KS = ((x.D && x.D.kinds) || []).filter(function (r) { return (r.k === 'zps' || r.k === 'fts') && r.hist && (r.hist.dn || r.hist.days); });
       if (!KS.length) return { rows: [], msg: 'Отчёты ОМТС ещё не загрузились — данные приходят с хостинга раз в 10 минут.' };
-      var NM = { zps: 'ЖПС', fts: 'ФТС' }, hasDn = KS.every(function (r) { return r.hist.dn; });
+      var NM = { zps: 'Жилпромсервис', fts: 'ФТС' }, hasDn = KS.every(function (r) { return r.hist.dn; });
       function ser(r) { return r.hist.dn || (r.hist.days || []).map(function (z) { return [z[0], z[1], z[2], null, null]; }); }
       function endv(p, list, i) {                                  // на последний отчёт периода
         var v = 0, last = '', any = false;
@@ -868,8 +871,8 @@
       }
       var more = []; KS.forEach(function (r) { more = more.concat(rowsFor([r], ' · ' + (NM[r.k] || r.k))); });
       var last = KS.map(function (r) { var z = ser(r); return z.length ? z[z.length - 1][0] : ''; }).sort().pop();
-      return { rows: rowsFor(KS, ''), more: more, moreT: 'ЖПС и ФТС отдельно',
-        note: 'По ежедневным отчётам 1С «Заявки в просрочке» (ЖПС и ФТС), за день — последний отчёт дня' + (last ? '; последний — ' + dd(last) : '') + '. ' +
+      return { rows: rowsFor(KS, ''), more: more, moreT: 'Жилпромсервис и ФТС отдельно',
+        note: 'По ежедневным отчётам 1С «Заявки в просрочке» (Жилпромсервис и ФТС), за день — последний отчёт дня' + (last ? '; последний — ' + dd(last) : '') + '. ' +
           (hasDn ? 'Сотрудник6 — заявка впервые в отчёте; ушла — в следующем отчёте её уже нет.' : 'Сотрудник6 и закрытые по дням появятся после обновления хостинга (02.11).') };
     }
   };
@@ -880,7 +883,7 @@
     root: function () { return document.getElementById('home'); },
     anchor: function () { var h = document.querySelector('h1'); return h && (h.parentElement.querySelector(':scope > #res') || h.parentElement.querySelector(':scope > .igroup.hero')); },
     intro: function () { var h = document.querySelector('h1'); return h ? [h.parentElement.querySelector(':scope > .igroup.hero')] : []; },
-    // 03.11.2026, Т. В.: «Динамика складов показана абсолютно неверно на схеме. Возьми отчет от Сотрудник13, используй его как базу. То есть движение
+    // 03.11.2026, Т. В.: «Динамика складов показана абсолютно неверно на схеме. Возьми отчет от Сотрудник16, используй его как базу. То есть движение
     //   по складу в разрезе филиалов то же самое. Склады брака тоже можно указать уже внутри отчета.» → карточки и таблица по периодам — по отчёту
     //   1С «Товары на складах» (move-data сборки; свежее — st/smv.bin / smvs.bin робота хостинга); «Свободный остаток в Рязани» — как раньше (ПКС)
     kpis: [{ id: 'all', t: 'Все склады · конечный остаток', ic: 's_stock', href: '#s-whs' }, { id: 'mov', t: 'Приход за месяц', ic: 'trend', href: '#s-whs' },
@@ -892,7 +895,7 @@
       { id: 'mis', t: 'Расхождения в 1С', ic: 'docs', hdr: [/^расхождения/] },
       { id: 'rep', t: 'Отчёты', ic: 'file', hdr: [/^отчеты/] },
       { id: 'src', t: 'Откуда данные', ic: 'cloud', hdr: [/^откуда данные/] },
-      { id: 'pok', t: 'Покупная мебель', ic: 'box', href: '#s-pok' },     // 30.10.2026: «Покупные товары» 1С — готовая мебель не нашего производства
+      { id: 'pok', t: 'Покупная мебель', ic: 'box', href: '#pk', hdr: [/^покупные товары/] },   // 28.11.2026, №131: блок и вид #pk на странице «Склад»     // 30.10.2026: «Покупные товары» 1С — готовая мебель не нашего производства
       { id: 'ops', t: 'Остатки офисов продаж', ic: 'store', href: 'stores.html', s: 'модели и ткани по ОП' }],
     data: function () {
       var S = jd('stock-data'), MV = jd('move-data') || [];
@@ -971,7 +974,7 @@
       var sel = 0, pref = ['c', 'm', 'w', 'y'];                 // по умолчанию — текущий месяц, затем прошлый: отчёт месячный
       for (var pi = 0; pi < pref.length; pi++) { var si = -1; P.forEach(function (p, i) { if (p.k === pref[pi]) si = i; }); if (si >= 0 && rows[0].c[si] && rows[0].c[si].v != null) { sel = si; break; } }
       return { sel: sel, rows: rows.concat(more.slice(0, 3)), more: more.slice(3), moreT: 'остальные филиалы и брак (' + more.slice(3).length + ')',
-        note: 'Отчёт 1С «Товары на складах» — тот же, что у М. М. Сотрудник13 («Запасы ГП»): за месяц — конечный остаток и изменение от начального, с приходом и расходом; ' +
+        note: 'Отчёт 1С «Товары на складах» — тот же, что у М. М. Сотрудник16 («Запасы ГП»): за месяц — конечный остаток и изменение от начального, с приходом и расходом; ' +
           'за день и неделю — по ежедневной рассылке этого отчёта' + (days.length > MV.length ? '' : ' (появится, когда рассылка начнёт приходить)') + '. Последний отчёт — по ' + dd(last.to) + '.' };
     }
   };
@@ -983,12 +986,12 @@
     anchor: function () { var m = document.getElementById('main'); return m && m.querySelector(':scope > h2, :scope > section#catalog'); },
     // 02.11.2026, Т. В.: «только каталог» — без продаж, склада и «главного типа»; продукция по типам из прайс-листа 28.10
     kpis: [{ id: 'types', t: 'Типов продукции', ic: 's_grid', href: '#s-catalog' }, { id: 'items', t: 'Моделей в прайсе', ic: 's_items', href: '#s-catalog' },
-      { id: 'isp', t: 'Исполнений', ic: 'layers', href: '#s-catalog' }, { id: 'docs', t: 'Прайсы и сертификаты', ic: 's_docs', href: 'library.html#pcc~products' }],
+      { id: 'isp', t: 'Исполнений', ic: 'layers', href: '#s-catalog' }, { id: 'docs', t: 'Прайсы и сертификаты', ic: 's_docs', href: 'library.html#pcc' }],
     tiles: [{ id: 'catalog', t: 'Каталог по типам', ic: 's_grid', hdr: [/^каталог/, /#catalog/] },
       { id: 'models', t: 'Модели с фото', ic: 's_items', hdr: [/^модели/] },
       { id: 'mat', t: 'Материалы', ic: 'layers', hdr: [/^материалы/] },
       { id: 'out', t: 'Внешние пространства', ic: 'cube', opt: true, hdr: [/^внешние/] },
-      { id: 'lib', t: 'Прайсы, каталоги, сертификаты', ic: 's_docs', href: 'library.html#pcc~products', s: '«Документы» → прайсы, каталоги, сертификаты' }],
+      { id: 'lib', t: 'Прайсы, каталоги, сертификаты', ic: 's_docs', href: 'library.html#pcc', s: '«Документы» → прайсы, каталоги, сертификаты' }],
     data: function () { return {}; },
     fill: function () {
       var K = [], tl = [], ty = document.querySelectorAll('#catalog details.ctype').length, md = document.querySelectorAll('#catalog details.cmod').length, ri = document.querySelectorAll('#catalog .ctab tbody tr').length;

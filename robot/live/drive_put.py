@@ -4,6 +4,8 @@
 # Выполнять как команду владельца; автору — отчёт по каждому пункту (внесено / не внесено и почему / вопрос), владельцу — копия. Подробно: АДМИНИСТРАТОРЫ.md в корне исходников.
 """«Фабрика» — разовая передача файлов с хостинга на Google Диск 1c@ (папка «Фабрика — портал/<sub>») по заданию из пакета кода
 (29.10.2026: выгрузка чата «Fabrikant UZ» для разбора в Excel — без скачивания на компьютер). code/drive_put.json:
+28.11.2026: задание с "make": "srv_copy" — файл st/exp_*.bin сначала делает srv_copy.py (копия .htaccess и PHP сайта, ключ владельца).
+28.11.2026 (вечер): задание с "tidy": true после отправки на Диск переносит свой файл с сайта в ~/_удалить/drive_put-ГГГГММДД/ (tidy()).
   [{"id": "uz-2026b", "src": "st/exp_uz-2026b.bin", "name": "exp_uz-2026b.bin", "sub": "Выгрузки"}]
 src — путь от корня сайта (файлы st/*.bin уже зашифрованы) или от ~/.fabrika_live (префикс "live:"). Каждое задание — один раз
 (state/drive_put.json). Через gdrive_1c.py (подписанный запрос к скрипту Google от имени 1c@); ничего не удаляется. Python 3.6."""
@@ -16,6 +18,33 @@ MAX = 20 * 1024 * 1024
 SRC_OK = re.compile(r'^st/exp_[\w.-]+\.bin$')
 
 
+def tidy(L, SITE, jobs, st, log):
+    """28.11.2026 (задача №96, Т. В.: «Да, один раз и убрать с сайта»): задание с "tidy": true, уже отправленное на Диск (есть в done), —
+    его файл st/exp_*.bin переносится с сайта в ~/_удалить/drive_put-ГГГГММДД/ (вне корня сайта; не удаляется). → сколько перенесено.
+    Путь назначения — байтами: Python 3.6 из cron без LANG не кодирует кириллицу в имени папки."""
+    n = 0
+    for j in jobs:
+        if not (isinstance(j, dict) and j.get('tidy') and j.get('id') in st['done']): continue
+        src = str(j.get('src') or '')
+        p = os.path.join(SITE, src)
+        if not SRC_OK.match(src) or '..' in src or os.path.islink(p) or not os.path.isfile(p): continue
+        d = os.path.join(os.fsencode(os.path.dirname(os.path.abspath(L))), '_удалить'.encode('utf-8'), ('drive_put-' + time.strftime('%Y%m%d')).encode())
+        try:
+            os.makedirs(d, exist_ok=True)
+            dst = os.path.join(d, os.fsencode(os.path.basename(p)))
+            if os.path.exists(dst): dst += ('.' + time.strftime('%H%M%S')).encode()
+            try: os.replace(os.fsencode(p), dst)
+            except OSError:                                              # другой том — копия, затем убрать с сайта
+                import shutil
+                shutil.copy2(os.fsencode(p), dst); os.remove(p)
+        except Exception as e:
+            log('  ! drive_put: не перенесён в _удалить', src, e.__class__.__name__); continue
+        rec = st['done'][j['id']] if isinstance(st['done'].get(j['id']), dict) else {}
+        rec['tidy'] = time.strftime('%Y-%m-%dT%H:%M'); st['done'][j['id']] = rec; n += 1
+        log('drive_put: с сайта убран', src, '→ ~/_удалить/drive_put-' + time.strftime('%Y%m%d'))
+    return n
+
+
 def run(L, SITE, log, jload, jsave):
     p = os.path.join(HERE, 'drive_put.json')
     if not os.path.exists(p): return {'state': 'нет заданий'}
@@ -24,8 +53,11 @@ def run(L, SITE, log, jload, jsave):
             jobs = json.load(_cg1_file_1)
     except Exception as e: return {'state': 'ошибка задания: %s' % e}
     st = jload('drive_put.json', {'done': {}})
-    todo = [j for j in jobs if isinstance(j, dict) and j.get('id') and j.get('src') and j['id'] not in st['done']]
-    if not todo: return {'state': 'ok', 'done': len(st['done'])}
+    nt = tidy(L, SITE, jobs, st, log)
+    if nt: jsave('drive_put.json', st)
+    todo = [j for j in jobs if isinstance(j, dict) and j.get('id') and j.get('src') and j['id'] not in st['done']
+            and not (j.get('tidy') and not os.path.isfile(os.path.join(SITE, str(j['src']))))]   # убранное задание без файла — не ошибка
+    if not todo: return dict({'state': 'ok', 'done': len(st['done'])}, **({'tidy': nt} if nt else {}))
     import gdrive_1c as GD
     res = {'sent': 0, 'err': []}
     for j in todo[:3]:
@@ -33,6 +65,12 @@ def run(L, SITE, log, jload, jsave):
         if not SRC_OK.match(src) or '..' in src:                     # 30.10.2026 аудит P20
             res['err'].append('%s: путь не разрешён (только st/exp_*.bin)' % j['id']); continue
         path = os.path.join(SITE, src)
+        if j.get('make') == 'srv_copy' and not os.path.isfile(path):   # 28.11.2026 (задача №96): копия .htaccess и PHP сайта для Claude — srv_copy.py
+            try:
+                import srv_copy as SC
+                mk = SC.make(SITE, L, j, log)
+            except Exception as e: mk = {'ok': False, 'err': '%s %s' % (e.__class__.__name__, str(e)[:120])}
+            if not mk.get('ok'): res['err'].append('%s: копия не сделана: %s' % (j['id'], mk.get('err'))); continue
         if not os.path.isfile(path):
             res['err'].append('%s: нет файла' % j['id']); continue
         with open(path, 'rb') as _cg1_file_2:

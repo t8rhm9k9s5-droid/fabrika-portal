@@ -50,6 +50,13 @@ def split(d):
              part='Средняя часть цеха корпусной мебели (лит. И1–И4): участок операторских кресел. Деление цеха на участки условное.')
     C.update(k='b29c', name='Участок ТПА', poly=_poly(west), area=round(west.area), plan='b29',
              part='Западная часть цеха корпусной мебели (лит. И1–И4): участок ТПА. Деление цеха на участки условное.')
+    # 28.11.2026 (karta2): описание участка ТПА (10 ТПА, вентиляторы, полипропилен) — только у C «Участок ТПА»;
+    # у A и B (транзитный склад и участок операторских кресел) остаётся остальная часть заметки (высота по отметке)
+    import re as _re
+    for x in (A, b):
+        n = x.get('note') or ''
+        m = _re.match(r'^Участок ТПА: 10 термопластавтоматов[^.]*\.(?: [^.]*\.){0,3}? Работают по 16–24 ч в сутки\.\s*', n)
+        if m: x['note'] = n[m.end():].strip() or None
     for x, g in ((A, east), (b, mid), (C, west)):
         ll = _ll(d, (g.centroid.x, g.centroid.y))
         if ll: x['lat'], x['lon'] = ll
@@ -108,3 +115,181 @@ def split(d):
         for k in ('b29a', 'b29c'): R['blds'][k] = R['blds']['b29']
     print('split_b29: A %d м², B %d м², C %d м²; камеры %s; пристройка сдвинута на %s' % (A['area'], b['area'], C['area'],
           {k: v for k, v in moved.items()}, (by.get('b23') or {}).get('moved')))
+
+
+# ───────────── 29.11.2026 (map2911): сверка привязок объектов карты к зданиям ─────────────
+# Источники: генплан с котельными и список теплопунктов К1–К15 (гл. инженер А. В. Сотрудник33, письмо 20.11.2026);
+# перечень недвижимости (литеры, кад. №); инвентаризация выбросов 2025 г. (цеха и участки по ИЗАВ); схема камер и проверка
+# кадров 28.10 / Сотрудник50 27.11; правило разделения b43/b29: «всё, что стоит по месту, — к той части, где стоит».
+# Функции идемпотентны: их можно вызывать на каждой сборке (gen_app.py, gen_staff.py — через split()) и на живых копиях.
+MAP2911_NAMES = {
+    'kot2': 'Котельная К2 у цеха гальванического покрытия',          # генплан Сотрудник33: «котельн.», точка К2; отапливает лит. В
+    'kot3': 'Котельная К3 у цеха порошковой покраски',               # генплан Сотрудник33: К3 «ишма 100х3»; отапливает лит. П
+    'b12': 'Пристройка «КН» к административному зданию — котельная К5, К11',   # генплан: блок «КН», в нём К5 и К11
+    'b34': 'Нежилое здание «Н» — сборка кресел (лит. З1)',           # инвентаризация 2025: «Цех директорских кресел», участок сборки кресел
+    'b32': 'Нежилое здание «Н» — операторские кресла (лит. И)',      # инвентаризация 2025: «Цех корпусной мебели», участок операторских кресел
+}
+MAP2911_SPLIT = {'b43': ('b43', 'b43g'), 'b29': ('b29a', 'b29', 'b29c')}
+MAP2911_AREAS = {9: ['b30'], 4: ['bProd', 'b34', 'b28', 'bKN', 'b32']}   # участок 9 — вторичный поролон в гараже (ИЗАВ 0129, 6090); уч. 4 — кресла лит. З и И
+
+
+def _m_inside(pt, poly):
+    x, y = pt[0], pt[1]; c = False; n = len(poly)
+    for i in range(n):
+        (x1, y1), (x2, y2) = poly[i][:2], poly[(i + 1) % n][:2]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1: c = not c
+    return c
+
+
+def _m_dist(pt, poly):
+    if _m_inside(pt, poly): return 0.0
+    best = 1e18
+    for i in range(len(poly)):
+        (x1, y1), (x2, y2) = poly[i][:2], poly[(i + 1) % len(poly)][:2]; dx, dy = x2 - x1, y2 - y1
+        t = max(0, min(1, ((pt[0] - x1) * dx + (pt[1] - y1) * dy) / (dx * dx + dy * dy or 1)))
+        best = min(best, math.hypot(pt[0] - x1 - t * dx, pt[1] - y1 - t * dy))
+    return best
+
+
+def _m_wall_txt(txt, name):
+    import re as _re
+    m = _re.match(r'^(на стене здания «)(.*)(», ≈[\d,.]+ м от (?:земли|пола).*)$', txt or '')
+    return (m.group(1) + name + m.group(3)) if m and m.group(2) != name else txt
+
+
+def _m_zones(blds_names, cams):
+    """зоны здания = названия камер, привязанных к нему; свои формулировки (напр. «Проходная КПП № 1 — Имя1 вход») сохраняются"""
+    own = {}
+    for c in cams:
+        h = c.get('host')
+        if h and c.get('title') and c['title'] not in own.setdefault(h, []): own[h].append(c['title'])
+    out = {}
+    for k, old in blds_names.items():
+        t = own.get(k, []); keep = [z for z in (old or []) if any(z == x or z.startswith(x + ' ') for x in t)]
+        out[k] = keep + [x for x in t if not any(z == x or z.startswith(x + ' ') for z in keep)]
+    return out
+
+
+def _m_ndv(N, polys, near_map=None):
+    """источники выбросов: «ближайшее здание» у источников разделённых зданий — по месту (ближайшая часть); список buse — заново"""
+    if not N or not N.get('sources'): return {}
+    changed = {}
+    for s in N['sources']:
+        p = s.get('near')
+        if near_map is not None:
+            if s.get('id') in near_map and near_map[s['id']] != p: changed[s['id']] = near_map[s['id']]; s['near'] = near_map[s['id']]
+            continue
+        if p in MAP2911_SPLIT and s.get('a'):
+            ch = [k for k in MAP2911_SPLIT[p] if k in polys]
+            if len(ch) > 1:
+                k = min(ch, key=lambda k: _m_dist(s['a'], polys[k]))
+                if k != p: s['near'] = k; s['dnear'] = round(_m_dist(s['a'], polys[k]), 1); changed[s['id']] = k
+    if N.get('buse') is not None and changed:
+        B = N['buse']; byid = {s['id']: s for s in N['sources']}
+        for sid, k in changed.items():
+            for kk, u in B.items():
+                if kk != k and sid in u.get('src', []): u['src'].remove(sid)
+            B.setdefault(k, {'shops': [], 'units': [], 'src': []})
+            if sid not in B[k]['src']: B[k]['src'].append(sid)
+        for kk in list(B):
+            ss = [byid[i] for i in B[kk]['src'] if i in byid]
+            if not ss: del B[kk]; continue
+            B[kk]['shops'] = list(dict.fromkeys(s['shop'] for s in ss if s.get('shop')))
+            B[kk]['units'] = list(dict.fromkeys(s['unit'] for s in ss if s.get('unit')))
+    return changed
+
+
+def fix_bindings(d):
+    """3D-данные (site_app / window.T14_SITE). Возвращает список сделанного."""
+    log = []
+    B = d.get('buildings') or []; by = {b['k']: b for b in B}; polys = {b['k']: b['poly'] for b in B}
+    for k, nm in MAP2911_NAMES.items():
+        if k in by and by[k].get('name') != nm: log.append('имя %s: %s → %s' % (k, by[k].get('name'), nm)); by[k]['name'] = nm
+    # части объекта недвижимости — по текущим названиям всех контуров с тем же кад. №
+    grp = {}
+    for b in B:
+        r = b.get('reg')
+        if isinstance(r, dict) and r.get('cad'): grp.setdefault(r['cad'], []).append(b['name'])
+    for b in B:
+        r = b.get('reg')
+        if isinstance(r, dict) and r.get('cad') and 'parts' in r and r['parts'] != grp[r['cad']]:
+            r['parts'] = list(grp[r['cad']]); log.append('части %s: %s' % (b['k'], '; '.join(r['parts'])))
+    for c in d.get('cams') or []:
+        m = c.get('mount') if isinstance(c.get('mount'), dict) else {}
+        if not c.get('host') and m.get('t') == 'wall' and m.get('k') in by:
+            c['host'] = m['k']; log.append('камера %s «%s»: здание %s (висит на его стене)' % (c.get('num'), c.get('title'), m['k']))
+        if m.get('k') in by and m.get('txt'):
+            t = _m_wall_txt(m['txt'], by[m['k']]['name'])
+            if t != m['txt']: m['txt'] = t; log.append('камера %s: подпись крепления → «%s»' % (c.get('num'), by[m['k']]['name']))
+    z = _m_zones({b['k']: b.get('zones') for b in B}, d.get('cams') or [])
+    for b in B:
+        if 'zones' in b and b['zones'] != z[b['k']]: log.append('зоны %s: %s → %s' % (b['k'], b['zones'], z[b['k']])); b['zones'] = z[b['k']]
+    ch = _m_ndv(d.get('ndv'), polys)
+    if ch: log.append('ИЗАВ ближайшее здание: %s' % ch)
+    for x in d.get('net') or []:
+        h = x.get('host')
+        if h in MAP2911_SPLIT and x.get('x') is not None:
+            cand = [k for k in MAP2911_SPLIT[h] if k in polys]
+            if len(cand) > 1:
+                k = min(cand, key=lambda k: _m_dist((x['x'], x['y']), polys[k]))
+                if k != h: x['host'] = k; log.append('сеть «%s»: %s → %s' % (x.get('name'), h, k))
+    A = (d.get('areas') or {}).get('areas') if isinstance(d.get('areas'), dict) else None
+    if A: log += fix_areas(A, set(by))
+    for g in d.get('gasdev') or []:
+        if g.get('heat') and g.get('host') in by and g.get('note'):
+            import re as _re
+            n2 = _re.sub(r'(у ближайшей стены здания «)(.*)(»\. Источник)', lambda m: m.group(1) + by[g['host']]['name'] + m.group(3), g['note'])
+            if n2 != g['note']: g['note'] = n2; log.append('К%s: подпись здания в заметке' % g['heat'])
+    return log
+
+
+def fix_areas(A, have=None):
+    log = []
+    taken = {k: a['n'] for a in A for k in a.get('blds') or []}
+    for a in A:
+        for k in MAP2911_AREAS.get(a['n'], []):
+            if (have is None or k in have) and k not in (a.get('blds') or []) and k not in taken:
+                a.setdefault('blds', []).append(k); taken[k] = a['n']; log.append('участок %d: + %s' % (a['n'], k))
+    return log
+
+
+def fix_bindings_2d(D, d3=None):
+    """2D-данные (const DATA в plan.html). d3 — 3D-данные той же сборки (берём из них крепления камер и ИЗАВ)."""
+    log = []
+    Bd = D.get('b') or {}
+    for k, nm in MAP2911_NAMES.items():
+        if k in Bd and Bd[k].get('name') != nm: log.append('имя %s: %s → %s' % (k, Bd[k].get('name'), nm)); Bd[k]['name'] = nm
+    m3 = {}
+    if d3:
+        for c in d3.get('cams') or []: m3[(c.get('num'), c.get('title'))] = c
+    for c in D.get('cams') or []:
+        c3 = m3.get((c.get('num'), c.get('title')))
+        if c3 is not None and c3.get('host') != c.get('host'): log.append('камера %s «%s»: здание %s → %s' % (c['num'], c['title'], c.get('host'), c3.get('host'))); c['host'] = c3.get('host')
+        mk = c.get('mk')
+        if mk in MAP2911_SPLIT and c.get('host') in MAP2911_SPLIT[mk] and c['host'] != mk and c['host'] in Bd:
+            c['mk'] = c['host']; log.append('камера %s «%s»: крепление %s → %s' % (c['num'], c['title'], mk, c['host']))
+        if not c.get('host') and c.get('mt') == 'wall' and c.get('mk') in Bd:
+            c['host'] = c['mk']; log.append('камера %s «%s»: здание %s (висит на его стене)' % (c['num'], c['title'], c['mk']))
+        pre = c.get('mk') in MAP2911_SPLIT and not any(k in Bd for k in MAP2911_SPLIT[c['mk']] if k != c['mk'])   # до разделения b43/b29 — подпись не трогаем
+        if c.get('mk') in Bd and c.get('mtxt') and not pre:
+            t = _m_wall_txt(c['mtxt'], Bd[c['mk']]['name'])
+            if t != c['mtxt']: c['mtxt'] = t; log.append('камера %s: подпись крепления → «%s»' % (c['num'], Bd[c['mk']]['name']))
+    z = _m_zones({k: b.get('zones') for k, b in Bd.items()}, D.get('cams') or [])
+    for k, b in Bd.items():
+        if 'zones' in b and b['zones'] != z[k]: log.append('зоны %s: %s → %s' % (k, b['zones'], z[k])); b['zones'] = z[k]
+    if d3 and D.get('ndv') and d3.get('ndv'):
+        nm = {s['id']: s.get('near') for s in d3['ndv'].get('sources') or []}
+        for s in D['ndv'].get('sources') or []:
+            s3 = next((x for x in d3['ndv']['sources'] if x['id'] == s['id']), None)
+            if s3 and s3.get('dnear') is not None: s['dnear'] = s3['dnear']
+        ch = _m_ndv(D['ndv'], {}, near_map=nm)
+        if ch: log.append('ИЗАВ ближайшее здание: %s' % ch)
+    return log
+
+
+_split_b29_only = split
+
+
+def split(d):
+    _split_b29_only(d)
+    for x in fix_bindings(d): pass

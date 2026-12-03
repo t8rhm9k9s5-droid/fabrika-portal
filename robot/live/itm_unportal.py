@@ -82,6 +82,7 @@ def run(L, CFG, log, jload, jsave):
     cmd = _cmd(); cid = str(cmd.get('id') or ''); mode = str(cmd.get('mode') or '')
     st = jload('itm_unportal.json', {})
     if not cid or mode not in ('plan', 'go') or cid in (st.get('done_ids') or []): return None
+    if IT.off(): return None                              # 29.11.2026: почта через Gmail (read="gas") — itm@ не открываем (решение Т. В. 16.11: itm@ не трогать)
     me = (CFG.get('itm_mail') or 'user5@example.org').lower()
     pw = IT.password(L)
     res = {'v': 1, 'id': cid, 'mode': mode, 't': IT._now().strftime('%Y-%m-%dT%H:%M'), 'err': []}

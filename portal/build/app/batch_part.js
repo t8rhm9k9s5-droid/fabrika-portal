@@ -26,6 +26,7 @@
     const m = o.material, g = o.geometry, pos = g.attributes.position; if (!pos || pos.itemSize !== 3) return null;
     if (m.alphaMap || m.wireframe || m.blending !== THREE.NormalBlending || m.isShaderMaterial || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return null;
     if (m.map && (!g.attributes.uv || !(m.isMeshLambertMaterial || m.isMeshBasicMaterial || m.isMeshStandardMaterial))) return null;
+    if (m.normalMap && !g.attributes.uv) return null;   // 28.11.2026: рельеф поверхностей (relief_part) — карта нормалей без развёртки не склеивается
     if (g.morphAttributes && Object.keys(g.morphAttributes).length) return null;
     if (o.isMesh){ if (!(m.isMeshLambertMaterial || m.isMeshBasicMaterial || m.isMeshStandardMaterial)) return null; if (!g.attributes.normal && !m.isMeshBasicMaterial) return null; return 'mesh'; }   // 16.11.2026: и физические (pbr_part)   // one material: geometry groups do not matter
     if (o.isLineSegments || o.isLineLoop || o.isLine){ if (!(m.isLineBasicMaterial || m.isLineDashedMaterial)) return null; if (m.isLineDashedMaterial && !g.attributes.lineDistance) return null; return o.isLineSegments ? 'seg' : o.isLineLoop ? 'loop' : 'strip'; }
@@ -34,9 +35,9 @@
   function shown(o, top){ for (let q = o; q && q !== top; q = q.parent) if (!q.visible) return false; return true; }
   function matKey(o, kind){
     const m = o.material, op = Math.round((m.transparent ? m.opacity : 1) * 100);
-    return [kind === 'mesh' ? (m.isMeshBasicMaterial ? 'B' : m.isMeshStandardMaterial ? 'P' + Math.round(m.roughness * 20) + '/' + Math.round(m.metalness * 20) + '/' + Math.round((m.envMapIntensity || 1) * 10) : 'L') : 'S', m.side, m.transparent ? 1 : 0, op, m.depthWrite ? 1 : 0, m.depthTest ? 1 : 0,
+    return [o.castShadow ? 'C' : 'c', kind === 'mesh' ? (m.isMeshBasicMaterial ? 'B' : m.isMeshStandardMaterial ? 'P' + Math.round(m.roughness * 20) + '/' + Math.round(m.metalness * 20) + '/' + Math.round((m.envMapIntensity || 1) * 10) : 'L') : 'S', m.side, m.transparent ? 1 : 0, op, m.depthWrite ? 1 : 0, m.depthTest ? 1 : 0,
             m.polygonOffset ? m.polygonOffsetFactor + '/' + m.polygonOffsetUnits : '-', m.flatShading ? 1 : 0, m.fog ? 1 : 0, o.renderOrder || 0,
-            m.map ? m.map.uuid : '-', m.isLineDashedMaterial ? 'D' + m.dashSize + '/' + m.gapSize + '/' + m.scale : '-'].join(',');
+            m.map ? m.map.uuid : '-', m.normalMap ? m.normalMap.uuid : '-', m.isLineDashedMaterial ? 'D' + m.dashSize + '/' + m.gapSize + '/' + m.scale : '-'].join(',');
   }
   const G = new Map();   // top group -> {sig, batches:[], hotUntil, items}
   const mInv = new THREE.Matrix4(), mRel = new THREE.Matrix4(), nMat = new THREE.Matrix3(), v = new THREE.Vector3(), c = new THREE.Color(), ce = new THREE.Color();
@@ -48,7 +49,7 @@
       const m = o.material, vis = shown(o, top) && o.visible;
       const e = o.matrixWorld.elements;
       sig = (sig * 31 + o.id * 7 + o.geometry.id * 13 + m.id * 17 + (vis ? 1 : 2) + e[12] * 3.1 + e[13] * 5.3 + e[14] * 7.7 + e[0] * 11 + e[2] * 13 + e[5] * 19 + (m.opacity || 0) * 101 + (m.transparent ? 3 : 0)
-             + m.color.getHex() * 1e-3 + (m.emissive ? m.emissive.getHex() * 1e-4 : 0) + m.side * 5) % 1e12;
+             + m.color.getHex() * 1e-3 + (m.emissive ? m.emissive.getHex() * 1e-4 : 0) + m.side * 5 + (o.castShadow ? 23 : 0)) % 1e12;   // 28.11.2026: и тень (speed_part снимает её с того, что в земле)
       n++; list.push({o, k, vis});
     });
     return {list, sig: sig + ':' + n};
@@ -77,7 +78,7 @@
     for (const [, gr] of groups){
       if (gr.list.length < 2) { gr.list.forEach(it => { const i = items.indexOf(it); if (i >= 0) items.splice(i, 1); }); continue; }   // one object: nothing to gain
       const mesh = gr.kind === 'mesh', NV = gr.nv;
-      const m00 = gr.list[0].o.material, UV = m00.map ? new Float32Array(NV * 2) : null, LD = m00.isLineDashedMaterial ? new Float32Array(NV) : null;
+      const m00 = gr.list[0].o.material, UV = (m00.map || m00.normalMap) ? new Float32Array(NV * 2) : null, LD = m00.isLineDashedMaterial ? new Float32Array(NV) : null;
       const HI = !!window.__t14pbr, CK = HI ? 65535 : 255, P = new Float32Array(NV * 3), C = HI ? new Uint16Array(NV * 3) : new Uint8Array(NV * 3), N = mesh ? new Int8Array(NV * 3) : null, EM = mesh ? new Uint8Array(NV * 3) : null;
       const I = NV > 65535 ? new Uint32Array(gr.ni) : new Uint16Array(gr.ni);
       let vo = 0, io = 0;
@@ -118,7 +119,7 @@
       if (m0.map) common.map = m0.map;
       if (!mesh) bm = m0.isLineDashedMaterial ? new THREE.LineDashedMaterial(Object.assign(common, {dashSize: m0.dashSize, gapSize: m0.gapSize, scale: m0.scale})) : new THREE.LineBasicMaterial(common);
       else if (m0.isMeshBasicMaterial) bm = new THREE.MeshBasicMaterial(common);
-      else if (m0.isMeshStandardMaterial){ bm = new THREE.MeshStandardMaterial(Object.assign(common, {roughness: m0.roughness, metalness: m0.metalness, envMapIntensity: m0.envMapIntensity, flatShading: !!m0.flatShading})); bm.onBeforeCompile = emisHook; bm.customProgramCacheKey = () => 't14emisP'; }
+      else if (m0.isMeshStandardMaterial){ bm = new THREE.MeshStandardMaterial(Object.assign(common, {roughness: m0.roughness, metalness: m0.metalness, envMapIntensity: m0.envMapIntensity, flatShading: !!m0.flatShading}, m0.normalMap ? {normalMap: m0.normalMap, normalScale: m0.normalScale.clone()} : {})); const rf = m0.normalMap && window.__t14reliefHook; bm.onBeforeCompile = rf ? sh => { emisHook(sh); rf(sh); } : emisHook; bm.customProgramCacheKey = () => rf ? 't14emisPrf' : 't14emisP'; }   // 28.11.2026: рельеф гаснет издали (relief_part)
       else { bm = new THREE.MeshLambertMaterial(Object.assign(common, {flatShading: !!m0.flatShading})); bm.onBeforeCompile = emisHook; bm.customProgramCacheKey = () => 't14emis'; }
       const b = mesh ? new THREE.Mesh(bg, bm) : new THREE.LineSegments(bg, bm);
       b.userData.__batch = 1; b.raycast = noRay; b.renderOrder = gr.list[0].o.renderOrder || 0; b.matrixAutoUpdate = false;

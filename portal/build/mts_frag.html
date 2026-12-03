@@ -8,7 +8,7 @@
 <style>
 /* «Звонки МТС» — 19.11.2026, Т. В.: «письма с МТС с отчётами по связи — учесть на портале по сим-картам; по переговорам и корпоративным
    номерам — особый контроль; анализ звонков соединить с базой клиентов; что не привязано — вопрос менеджеру».
-   Звонки — st/calls.bin (робот mts.py: детализации МТС с 1c@); справочник номеров — сборка (build/calls_mts/phones.json: 1С ЖПС + СИМ-карты). */
+   Звонки — st/calls.bin (робот mts.py: детализации МТС с 1c@); справочник номеров — сборка (build/calls_mts/phones.json: 1С Жилпромсервиса + СИМ-карты). */
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
 body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
@@ -61,7 +61,10 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   function line(me){var s=P.st[me];return s?s[0]:fmt(me)}
   function draw(){
     if(!Z||!Z.calls){V.innerHTML='<p class="lead">Детализации ещё не разобраны роботом. Страница обновится сама.</p>';return}
-    var C=Z.calls.filter(function(c){return !SEL||c.me===SEL}), L=Z.lines||{}, h='';
+    var VO=Z.calls.filter(function(c){return !/4G|3G|LTE|gprs|hsdpa|sms|интернет/i.test(c.svc||'')}), L={};   // 26.11.2026: звонки — только голос (без интернета и SMS)
+    VO.forEach(function(c){var x=L[c.me]||(L[c.me]={n:0,dur:0,u:{}});x.n++;x.dur+=c.dur||0;if(c.o)x.u[c.o]=1});
+    Object.keys(L).forEach(function(me){L[me].uniq=Object.keys(L[me].u).length});
+    var C=VO.filter(function(c){return !SEL||c.me===SEL}), h='';
     var tot=C.length, cl=0, none=0, nset={};
     C.forEach(function(c){var w=who(c.o);if(w.k==='cl')cl++;if(w.k==='none'){none++;nset[c.o]=1}});
     h+='<div class="kgrid"><div class="igroup"><div class="kt">Звонков за '+Z.days+' дн.</div><div class="kv">'+n(tot)+'</div><div class="ks">номеров с детализацией: '+Object.keys(L).length+'</div></div>'+

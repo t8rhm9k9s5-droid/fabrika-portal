@@ -3,7 +3,9 @@
 const fs = require('fs'), path = require('path'), os = require('os');
 const { chromium } = require('playwright');
 const R = path.resolve(__dirname, '..', 'portal');
-let html = fs.readFileSync(path.join(R, 'build/plan_frag.html'), 'utf8').replace(/<script\s+src="[^"]+"><\/script>/g, '').replace(/<link\b[^>]+>/g, '');
+// 29.11.2026 (агент bezopasnost): CodeQL 1582/1585 — внешние скрипты и стили снимаются до неподвижной точки, без учёта регистра и с «</script >»
+const strip = s => { let p; do { p = s; s = s.replace(/<script\b[^>]*\bsrc="[^"]+"[^>]*>\s*<\/script[^>]*>/gi, '').replace(/<link\b[^>]*>/gi, ''); } while (s !== p); return s; };
+let html = strip(fs.readFileSync(path.join(R, 'build/plan_frag.html'), 'utf8'));
 const stub = "<script>window.T14Site={panel:()=>'',wire:()=>{},keys:()=>{}};window.T14Edits={ready:async()=>{},ids:()=>[],get:()=>null,on:()=>{},centroid:p=>p[0]};</script>";
 html = html.replace(/<head[^>]*>/i, m => m + stub);
 // тот же T14Plan, что ставит сборка (build_site.py) — layers.js ждёт T14Plan.svg

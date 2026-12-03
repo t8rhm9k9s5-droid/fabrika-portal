@@ -24,7 +24,7 @@ def _rd(p, mode='r', **kw):   # 14.11.2026: CodeQL py/file-not-closed — фай
 SITE_FILES = re.compile(r'^(b/[0-9a-f]{24}\.bin|k/[0-9a-f]{8,64}\.bin|icons/[\w.-]+|index\.html|login\.html|404\.html|sw\.js|m\.bin|mf\.bin|ml\.bin|manifest\.webmanifest|'   # 21.11.2026: mf.bin / ml.bin — карты разделов «Сайт» и «Документы» (деление карты)
                         r'robots\.txt|fabrika\.apk|applink\.js|bot_done\.json|bd\.bin|bn\.bin|\.htaccess|'
                         r'menutest/(?:full/)?(?:index\.html|manifest\.webmanifest)|'   # 15.11.2026: тест нижнего меню (Т. В.), без данных портала
-                        # 16.11.2026: тестовая копия портала с доступом по группам (опрос Т. В. «Да, выкладывай копию»; проверка Сотрудник89 И. В. 17.11)
+                        # 16.11.2026: тестовая копия портала с доступом по группам (опрос Т. В. «Да, выкладывай копию»; проверка Сотрудник50 И. В. 17.11)
                         r'gtest/(?:b/[0-9a-f]{24}\.bin|k/[0-9a-f]{8,64}\.bin|icons/[\w.-]+|index\.html|login\.html|404\.html|sw\.js|m\.bin|'
                         r'manifest\.webmanifest|robots\.txt|applink\.js))$')
 HOST_FILES = re.compile(r'^host/((st|max|wx)/[\w.-]+\.(php|htaccess)|(st|max|wx)/\.htaccess)$')
@@ -80,10 +80,10 @@ def unpack(zb, key):
     return (int.from_bytes(ct, 'big') ^ int.from_bytes(ks[:len(ct)], 'big')).to_bytes(len(ct), 'big')
 
 
-# REDACTED_B64_8 30.10.2026 аудит P4–P6 (DESIGN 8): подписи v2, защита от отката, копии и откат
+# REDACTED_B64_7 30.10.2026 аудит P4–P6 (DESIGN 8): подписи v2, защита от отката, копии и откат
 # .sig v2 = 'v2:' + hex HMAC-SHA256(k_deploy, "T14PKG2\n" + <имя пакета> + "\n" + sha256hex(байты пакета)) — подпись покрывает имя (а в нём метка
 # времени ГГГГММДД-ЧЧММ): старый подписанный пакет под новым именем не пройдёт. Метка должна быть строго новее последней установленной.
-# Старая подпись v1 (hex по байтам) — только пока не установлен ни один пакет v2 (переход), и тоже с проверкой метки. Тот же код — для
+# Старая подпись v1 (hex по байтам) с 29.11.2026 не принимается (переход на v2 закончен 30.10). Тот же код — для
 # пакетов по почте (mail_pkg). Перед установкой — копии заменяемых файлов в ~/.fabrika_live/deploy_bak/<пакет>/, после — проверка импорта
 # кода в отдельном процессе; сбой (или обрыв установки) — откат из копии, пакет отмечается с ошибкой, владельцу — оповещение.
 TS_RE = re.compile(r'-(\d{8})-(\d{4})\.(?:zip|pkg)$')
@@ -119,10 +119,15 @@ def sig_v2(key, name, data):
     return 'v2:' + hmac.new(key, msg, hashlib.sha256).hexdigest()
 
 
+# 29.11.2026 (агент bezopasnost): остаток аудита 29.10 (В3, задача №96) — нижняя граница метки пакета на случай, если deploy.json потерян
+#   или сброшен (тогда last_ts пуст и старый подписанный пакет мог бы встать повторно). Пакеты старше этой метки не ставятся никогда.
+MIN_TS = '202611280000'
+
+
 def last_ts(st):
-    """метка последнего УСТАНОВЛЕННОГО пакета (по deploy.json: done без ошибки, с числом файлов)"""
+    """метка последнего УСТАНОВЛЕННОГО пакета (по deploy.json: done без ошибки, с числом файлов); не меньше MIN_TS"""
     ts = [pkg_ts(n) for n, v in (st.get('done') or {}).items() if isinstance(v, dict) and v.get('files') is not None and not v.get('err')]
-    return max([t for t in ts if t] + [str(st.get('last_ts') or '')])
+    return max([t for t in ts if t] + [str(st.get('last_ts') or ''), MIN_TS])
 
 
 def verify(key, name, data, sig, st):
@@ -136,9 +141,9 @@ def verify(key, name, data, sig, st):
     if s.startswith('v2:'):
         if hmac.compare_digest(sig_v2(key, name, data).encode('ascii'), s.encode('utf-8', 'replace')): return True, 'v2'
         return False, 'подпись v2 не сошлась'
-    if st.get('v2'): return False, 'подпись v1 больше не принимается (уже установлен пакет v2)'
-    if hmac.compare_digest(hmac.new(key, data, hashlib.sha256).hexdigest().encode('ascii'), s.encode('utf-8', 'replace')): return True, 'v1'
-    return False, 'подпись не сошлась'
+    # 29.11.2026 (агент bezopasnost, В3, задача №96): подпись v1 (без имени пакета) больше не принимается совсем — пакеты v2 ставятся с 30.10;
+    #   раньше v1 проходила, если в deploy.json не было отметки v2 (например, после потери файла состояния)
+    return False, 'подпись v1 больше не принимается (нужна v2)'
 
 
 def _bak_root(L): return os.path.join(L, 'deploy_bak')

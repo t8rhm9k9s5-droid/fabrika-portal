@@ -1,0 +1,160 @@
+<title>Фабрика — стратегия</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+/* «Стратегия» — 28.11.2026, решение Т. В.: документ «Стратегия цен 2027» — «на портале, только вы и А. В.».
+   Данных в странице нет: текст документа зашифрован ключом владельца (build/gen_sec.py, часть «strat» → k/<имя>.bin),
+   его отдаёт скрипт бота (op 'sec', part 'strat') только администраторам после проверки личного входа — как закрытые части «Структуры».
+   Не администратору страница ничего не запрашивает и показывает «нет доступа». Источник документа — build/strategy/strategiya_cen_2027.json
+   (агент strategiya, work/agents/strategiya/src/doc.json; ред. 2 от 28.11 — src/ed2.py, решения Т. В. 28.11, ссылки [Р1]). Вид — как «Чаты» и «Поручения», режим чтения: строка до 72 знаков. */
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.back{display:inline-flex;align-items:center;gap:4px;margin:0 0 2px -4px;padding:4px;border:0;background:none;color:var(--ios-blue);font:400 17px var(--f-body);cursor:pointer;text-decoration:none}
+.back::before{content:"";width:10px;height:10px;border-left:2.6px solid currentColor;border-bottom:2.6px solid currentColor;transform:rotate(45deg);margin:0 2px 0 4px;border-radius:1px}
+.back:focus-visible{outline:2px solid var(--ios-blue,#0a84ff);outline-offset:2px;border-radius:6px}
+.st-badge{display:inline-block;margin:6px 0 0;padding:3px 10px;border-radius:999px;font:600 12px/1.4 var(--f-body);letter-spacing:.02em;background:color-mix(in srgb,var(--t-warn,#c93400) 14%,transparent);color:var(--ios-label)}
+.lead{color:var(--ios-2);margin:8px 0 0;font-size:16px;max-width:72ch}
+.st-lead{color:var(--ios-label);margin-top:16px}
+.st-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:16px 0 4px}
+.st-meta div{background:var(--ios-group);border-radius:14px;padding:10px 14px;box-shadow:0 0 0 .5px var(--ios-sep);min-width:0}
+.st-meta small{display:block;color:var(--ios-2);font-size:13px}
+.st-meta b{display:block;font:600 15px/1.35 var(--f-body);color:var(--ios-label);overflow-wrap:anywhere}
+.st-toc{margin:18px 0 6px;background:var(--ios-group);border-radius:14px;box-shadow:0 0 0 .5px var(--ios-sep)}
+.st-toc>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 14px;font:600 15px var(--f-body);color:var(--ios-label);border-radius:14px}
+.st-toc>summary::-webkit-details-marker{display:none}
+.st-toc>summary::after{content:'';margin-left:auto;width:8px;height:8px;border-right:2px solid var(--ios-2);border-bottom:2px solid var(--ios-2);transform:rotate(45deg);transition:transform .2s ease-out}
+.st-toc[open]>summary::after{transform:rotate(-135deg)}
+.st-toc>summary:focus-visible{outline:2px solid var(--ios-blue,#0a84ff);outline-offset:2px}
+.st-toc ol{margin:0;padding:0 14px 12px 38px;columns:2 260px;column-gap:28px}
+.st-toc li{margin:3px 0;break-inside:avoid}
+.st-toc a{color:var(--ios-blue);text-decoration:none}
+.st-toc a:hover{text-decoration:underline}
+.st-doc{max-width:980px}
+.st-doc h2{font:650 21px/1.25 var(--f-display);letter-spacing:-.01em;color:var(--ios-label);margin:34px 0 8px;scroll-margin-top:84px;display:flex;gap:10px;align-items:baseline}
+.st-doc h2 .n{flex:none;font:600 14px var(--f-body);color:var(--ios-2);font-variant-numeric:tabular-nums;min-width:1.4em}
+.st-doc h3{font:600 17px/1.3 var(--f-body);color:var(--ios-label);margin:22px 0 6px}
+.st-doc p,.st-doc ul,.st-doc ol{max-width:72ch;margin:6px 0;color:var(--ios-label)}
+.st-doc ul,.st-doc ol{padding-left:24px}
+.st-doc li{margin:5px 0}
+.st-doc b{font-weight:650}
+.st-ref{display:inline-block;padding:0 6px;margin:0 1px;border-radius:6px;background:var(--ios-fill);color:var(--ios-2);font:500 12.5px/1.6 var(--f-body);white-space:nowrap;vertical-align:1px}
+.st-call{max-width:72ch;margin:10px 0;padding:11px 14px;border-radius:12px;border-left:4px solid var(--ios-2);background:var(--ios-group);box-shadow:0 0 0 .5px var(--ios-sep)}
+.st-call.warn{border-left-color:var(--t-warn,#c93400);background:color-mix(in srgb,var(--t-warn,#c93400) 9%,var(--ios-group))}
+.st-tw{margin:10px 0;overflow-x:auto;border-radius:14px;background:var(--ios-group);box-shadow:0 0 0 .5px var(--ios-sep);-webkit-overflow-scrolling:touch}
+.st-tw:focus-visible{outline:2px solid var(--ios-blue,#0a84ff);outline-offset:2px}
+.st-tw table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.4}
+.st-tw th{text-align:left;vertical-align:bottom;padding:10px 12px 8px;font:600 12.5px/1.3 var(--f-body);color:var(--ios-2);border-bottom:.5px solid var(--ios-sep);background:color-mix(in srgb,var(--ios-fill) 55%,transparent)}
+.st-tw td{text-align:left;vertical-align:top;padding:9px 12px;border-top:.5px solid var(--ios-sep);color:var(--ios-label);overflow-wrap:break-word}
+.st-tw tr:first-child td{border-top:0}
+.st-tw .c{text-align:center;font-variant-numeric:tabular-nums}
+.st-tw.wide td,.st-tw.wide th{min-width:8.5em}
+.st-tw.wide td:first-child,.st-tw.wide th:first-child{min-width:7em}
+.st-note{background:var(--ios-group);border-radius:14px;padding:12px 14px;box-shadow:0 0 0 .5px var(--ios-sep);color:var(--ios-2);font-size:15px;margin-top:16px;max-width:72ch}
+.st-note b{color:var(--ios-label)}
+.st-err{color:var(--t-red,#d70015)}
+.st-btn{display:inline-block;margin-top:10px;border:0;border-radius:12px;padding:10px 16px;background:var(--t-press,#0866c6);color:#fff;font:600 15px var(--f-body);cursor:pointer;text-decoration:none}
+.st-btn:hover{filter:brightness(.92)}
+.st-btn:active{filter:brightness(.85)}
+.st-btn:focus-visible{outline:2px solid var(--ios-blue,#0a84ff);outline-offset:2px}
+.st-btn[disabled]{opacity:.5;cursor:default;filter:none}
+.st-skel{height:18px;border-radius:8px;background:var(--ios-fill);margin-top:12px;max-width:72ch;animation:stp 1.2s ease-in-out infinite alternate}
+.st-skel.h{height:26px;width:40%;margin-top:28px}
+@keyframes stp{from{opacity:.55}to{opacity:1}}
+.pfoot{color:var(--ios-2);font-size:13px;margin:22px 2px 0;max-width:80ch}
+@media(max-width:520px){.st-ref{white-space:normal}.st-doc h2{font-size:19px;margin-top:28px}.st-tw table{font-size:13.5px}.st-tw td,.st-tw th{padding:8px 10px}}
+@media (prefers-reduced-motion: reduce){.st-toc>summary::after{transition:none}.st-skel{animation:none}}
+@media print{.back,.st-toc,.pfoot{display:none}.st-tw{overflow:visible;box-shadow:none}}
+</style>
+<main class="ios" id="strategy">
+  <a class="back" href="home.html">Главная</a>
+  <h1 id="stH">Стратегия</h1>
+  <div id="stTop"></div>
+  <div id="stView" aria-live="polite"></div>
+  <p class="pfoot" id="stFoot">Закрытый документ: видят только администраторы портала — Т. В. и А. В. Сотрудник1. Текст приходит от скрипта бота после проверки личного входа и в странице не хранится.</p>
+</main>
+<script>
+(function () {
+  var PART = 'strat', CK = 't14.secc.strat';
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function me() { try { return JSON.parse(localStorage.getItem('t14.me') || 'null'); } catch (e) { return null; } }
+  function isAdmin() { var p = me(); return !!(p && p.role === 'admin' && p.st !== 'pending'); }
+  function tok() { return window.T14Acct && T14Acct.tok ? T14Acct.tok() : ''; }
+  // кэш — только на время сеанса и только этого администратора (при выходе из входа сеанс закрывается — текста на устройстве не остаётся)
+  function cacheGet() { try { var p = me(), c = JSON.parse(sessionStorage.getItem(CK) || 'null'); return c && p && c.id === p.id ? c.data : null; } catch (e) { return null; } }
+  function cachePut(d) { try { var p = me(); if (p) sessionStorage.setItem(CK, JSON.stringify({ id: p.id, data: d })); } catch (e) { /* без кэша */ } }
+  function cacheDrop() { try { sessionStorage.removeItem(CK); localStorage.removeItem(CK); } catch (e) { /* */ } }
+
+  // **жирный** и ссылки на источники [П1 · лист] — после экранирования
+  function inl(s) {
+    return esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[((?:П|К|О|Р)\d[^\[\]]{0,80})\]/g, '<span class="st-ref" title="Источник">$1</span>');
+  }
+  function table(t) {
+    var cols = t.cols || [], ctr = {}, wide = cols.length >= 5;
+    (t.center || []).forEach(function (i) { ctr[i] = 1; });
+    var cg = (t.w && t.w.length === cols.length && !wide) ? '<colgroup>' + t.w.map(function (w) { return '<col style="width:' + Number(w) + '%">'; }).join('') + '</colgroup>' : '';
+    return '<div class="st-tw' + (wide ? ' wide' : '') + '" tabindex="0" role="region" aria-label="Таблица: ' + esc(cols.slice(0, 3).join(', ')) + '"><table>' + cg +
+      '<thead><tr>' + cols.map(function (c, i) { return '<th scope="col"' + (ctr[i] ? ' class="c"' : '') + '>' + inl(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      (t.rows || []).map(function (r) { return '<tr>' + r.map(function (c, i) { return '<td' + (ctr[i] ? ' class="c"' : '') + '>' + inl(c) + '</td>'; }).join('') + '</tr>'; }).join('') +
+      '</tbody></table></div>';
+  }
+  function doc(D) {
+    var B = D.blocks || [], n = 0, toc = [], h = '';
+    B.forEach(function (b) {
+      var k = b[0], v = b[1];
+      if (k === 'h') { n++; toc.push([n, v]); h += '<h2 id="st-' + n + '"><span class="n">' + n + '</span><span>' + inl(v) + '</span></h2>'; }
+      else if (k === 'h2') h += '<h3>' + inl(v) + '</h3>';
+      else if (k === 'p') h += '<p>' + inl(v) + '</p>';
+      else if (k === 'ol' || k === 'ul') h += '<' + k + '>' + (v || []).map(function (x) { return '<li>' + inl(x) + '</li>'; }).join('') + '</' + k + '>';
+      else if (k === 'table') h += table(v || {});
+      else if (k === 'warn' || k === 'note') h += '<div class="st-call' + (k === 'warn' ? ' warn' : '') + '" role="note">' + inl(v) + '</div>';
+    });
+    var meta = [[D.owner_label || 'Подготовил', D.owner], ['Для кого', D.users], ['Статус', D.status]].filter(function (x) { return x[1]; });
+    return { top: (D.badge ? '<span class="st-badge">' + esc(D.badge) + '</span>' : '') + (D.sub ? '<p class="lead">' + inl(D.sub) + '</p>' : '') +
+      (meta.length ? '<div class="st-meta">' + meta.map(function (x) { return '<div><small>' + esc(x[0]) + '</small><b>' + esc(x[1]) + '</b></div>'; }).join('') + '</div>' : ''),
+      body: (D.lead ? '<p class="lead st-lead">' + inl(D.lead) + '</p>' : '') +
+        (toc.length ? '<details class="st-toc" open><summary>Содержание · ' + toc.length + ' разделов</summary><ol>' + toc.map(function (x) { return '<li><a href="#st-' + x[0] + '">' + inl(x[1]) + '</a></li>'; }).join('') + '</ol></details>' : '') +
+        '<div class="st-doc">' + h + '</div>' };
+  }
+  function note(t, btn) { return '<div class="st-note">' + t + (btn ? '<br><button type="button" class="st-btn" id="stRetry">' + esc(btn) + '</button>' : '') + '</div>'; }
+
+  var DATA = null, R = null, BUSY = false;
+  function render() {
+    var v = $('stView'), top = $('stTop'), p = me();
+    if (!p || p.st === 'pending' || !tok()) { top.innerHTML = ''; v.innerHTML = note('<b>Нет доступа.</b> Закрытый документ — только для администраторов портала. Войдите личным входом: «Профиль» → «Личный вход».'); return; }
+    if (!isAdmin()) { cacheDrop(); top.innerHTML = ''; v.innerHTML = note('<b>Нет доступа.</b> Этот документ видят только администраторы портала — Т. В. и А. В. Сотрудник1.'); return; }
+    if (DATA) {
+      var d = doc(DATA.doc || DATA); $('stH').textContent = (DATA.doc || DATA).title || 'Стратегия'; document.title = 'Фабрика — ' + ((DATA.doc || DATA).title || 'стратегия').toLowerCase();
+      top.innerHTML = d.top; v.innerHTML = d.body;
+      $('stFoot').textContent = 'Закрытый документ: видят только администраторы портала — Т. В. и А. В. Сотрудник1. Текст приходит от скрипта бота после проверки личного входа' + (DATA.t ? ' · выложен ' + String(DATA.t).replace('T', ' ') : '') + '.';
+      return;
+    }
+    top.innerHTML = '';
+    if (!R || BUSY) { v.innerHTML = '<div class="st-note">Проверяю доступ…</div><div class="st-skel h"></div><div class="st-skel"></div><div class="st-skel"></div><div class="st-skel" style="width:70%"></div>'; return; }
+    if (R.err) { v.innerHTML = note('<span class="st-err">Не получилось открыть документ: ' + esc(R.err) + '</span>', 'Повторить'); return; }
+    if (R.pin === 'wait') { v.innerHTML = note(R.sent ? '<b>Подтвердите в Telegram.</b> Бот «Фабрика» прислал кнопку «Да, это я» — нажмите её, затем «Проверить».' : esc(R.why || 'Нужно подтверждение в Telegram.'), 'Проверить'); return; }
+    if (R.access === false) {
+      v.innerHTML = note(R.req === 'sent' ? 'Сотрудник4 доступа отправлен Сотрудник91 Отчество41 в Telegram. Когда он нажмёт «Пустить» — нажмите «Проверить».' :
+        R.req === 'again' ? 'Сотрудник4 уже у Сотрудник2 Отчество2. После его ответа нажмите «Проверить».' : '<b>Нет доступа.</b> ' + esc(R.why || 'Документ видят только администраторы портала.'), R.req ? 'Проверить' : ''); return;
+    }
+    if (R.none) { v.innerHTML = note(esc(R.why || 'Документ ещё не выложен на хостинг.'), 'Проверить'); return; }
+    v.innerHTML = note('Документ пока не открылся: скрипт бота ещё не знает этот раздел или не ответил.', 'Повторить');
+  }
+  function load(ask) {
+    if (!isAdmin() || !tok() || BUSY) return render();
+    BUSY = true; render();
+    T14Acct.api('sec', { tok: tok(), part: PART, ask: ask ? 1 : 0 }).then(function (r) {
+      BUSY = false; R = r || {};
+      if (r && r.data && r.part === PART) { DATA = r.data; cachePut(r.data); }
+      else if (r && r.access === false) { DATA = null; cacheDrop(); }
+      render();
+    }, function (e) { BUSY = false; R = { err: String(e && e.message || e || 'нет связи с сервером') }; render(); });
+  }
+  $('stView').addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('#stRetry'); if (b) { e.preventDefault(); R = null; load(true); } });
+  if (isAdmin()) DATA = cacheGet(); else cacheDrop();
+  render();
+  var tries = 0;
+  (function go() { if (window.T14Acct && T14Acct.api) return load(false); if (++tries < 40) setTimeout(go, 250); else { R = { err: 'портал не загрузился полностью — обновите страницу' }; render(); } })();
+})();
+</script>

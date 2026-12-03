@@ -49,7 +49,7 @@ const lay = {};
 /* ===================== SCENE (from the 3D page) ===================== */
 const canvas=document.getElementById('c');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:(window.T14Perf ? T14Perf.p().aa : true),alpha:false,powerPreference:'high-performance'});   // T14Perf: без сглаживания на «Низком»
-renderer.setPixelRatio(Math.min(matchMedia('(pointer: coarse)').matches?(/Android/i.test(navigator.userAgent)?1.75:(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))?3:1.5):2,window.devicePixelRatio||1));   // phones: less GPU memory; Android (APK lag, 23.10.2026): 1.25; iPhone/iPad: full sharpness (23.10.2026)
+renderer.setPixelRatio(Math.min(matchMedia('(pointer: coarse)').matches?(/Android/i.test(navigator.userAgent)?1.75:(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))?2:1.5):2,window.devicePixelRatio||1));   // phones: less GPU memory; Android (APK lag, 23.10.2026): 1.25; iPhone/iPad: 2× до perf.js (28.11.2026, было 3×; perf.js ставит 2,25–2,5×)
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(42,1,1,6000);
 /* ADMIN-RULE-2026-11-08 — правило владельца, бессрочно, для любого исполнителя (Claude, ChatGPT, боты, люди):
@@ -598,7 +598,8 @@ function dOutward(P, i){   // unit outward normal of edge i
 }
 // wall-top profile: heights at both ends of every edge (flat: H; gable/arch: eave on all corners, the gable/arch above it is added separately)
 function buildDet(b){
-  const D = b.det, P = b.poly, n = P.length, g0 = gy(b.base), R = D.roof || {t:'flat'};
+  // b.stack — 2-й ярус на крыше нижнего (бытовки, 29.11.2026): при «Рельеф ×3» масштабируется только земля под нижним ярусом
+  const D = b.det, P = b.poly, n = P.length, g0 = gy(b.base - (b.stack || 0)) + (b.stack || 0), R = D.roof || {t:'flat'};
   const pitched = (R.t === 'gable' || R.t === 'arch') && n === 4;
   const H = b.h, eave = pitched ? Math.min(R.eave || H - 1.5, H) : H;
   const top = pitched ? H : H, par = (!pitched && R.par) ? R.par : 0, roofZ = H - par;
@@ -667,7 +668,7 @@ function buildDet(b){
     THREE.ShapeUtils.triangulateShape(I.map(p=>new THREE.Vector2(p[0], p[1])), []).forEach(t=>dTri(RA, ...t.map(i=>[V(I[i][0], I[i][1], g0 + roofZ + .01), I[i][0], I[i][1]])));
     roofMesh = dMesh(RA, roofMat);
     // roof edge flashing when there is no parapet
-    if (!par){ const C = dAcc(), O = dInset(P, -.12); let u = 0;
+    if (!par && !D.flush){ const C = dAcc(), O = dInset(P, -.12); let u = 0;   // flush: под 2-м ярусом (бытовки) — без отлива, грани ярусов совпадают
       for (let i = 0; i < n; i++){ const a = O[i], c = O[(i + 1) % n]; dWallQuad(C, a, c, H - .25, H + .06, H + .06, H + .06, u, g0); u += dLen(a, c); }
       grpMeshes.push(dMesh(C, new THREE.MeshLambertMaterial({color:D.copeC || 0x7d868c, side:THREE.DoubleSide}))); }
   }
@@ -776,7 +777,7 @@ function detBands(b, root, g0, tops){
 // bands and colour stripes on buildings drawn by the older builders (the warehouse and its boiler house: gable/mono roofs)
 function detOverlay(b){
   const root = bMeshes[b.k]; if (!root || !b.det) return;
-  const P = b.poly, g0 = gy(b.base);
+  const P = b.poly, g0 = gy(b.base - (b.stack || 0)) + (b.stack || 0);
   let tops = P.map(()=>b.h);
   if (b.roof && b.roof.type === 'gable' && P.length === 4) tops = [b.roof.a, b.roof.a, b.roof.b, b.roof.b];
   else if (b.roof && b.roof.lowSide) tops = P.map((p, i)=>b.roof.lowSide.includes(i) ? b.roof.low : b.roof.high);
@@ -1030,7 +1031,7 @@ function buildWorkshop(){
   const cInfo={sys:'каркас',title:'Стойка торцевого фахверка С1/С2',rows:[['Сечение','труба 120×4'],['Место','торец по оси 1 — в 2,48 и 5,6 м от оси А; торец по оси 10 — в 5,6 м (КР, разрез 4-4, фундаменты Ф2)']],src:SRC.kr};
   wbox(g.ws_frame,-.06,.06,2.42,2.54,0,ztc(2.48),st,cInfo);
   [0,49.5].forEach(s=>wbox(g.ws_frame,s-.06,s+.06,5.54,5.66,0,ztc(5.6),st,cInfo));
-  const fI={sys:'каркас',title:'Ферма Ф1, пролёт 11,2 м',rows:[['Сотрудник15 пояс','труба 100×80×5, +5,020'],['Верхний пояс','труба 120×80×5, уклон к оси А'],['Высота на опорах','1,15 м (ось А), 2,35 м (ось Б)'],['Раскосы, стойки','трубы 60×3 – 100×60×3'],['Масса','553,9 кг']],text:'Десять ферм, по одной на каждую ось 1–10. Решётка показана упрощённо.',src:SRC.kr};
+  const fI={sys:'каркас',title:'Ферма Ф1, пролёт 11,2 м',rows:[['Сотрудник10 пояс','труба 100×80×5, +5,020'],['Верхний пояс','труба 120×80×5, уклон к оси А'],['Высота на опорах','1,15 м (ось А), 2,35 м (ось Б)'],['Раскосы, стойки','трубы 60×3 – 100×60×3'],['Масса','553,9 кг']],text:'Десять ферм, по одной на каждую ось 1–10. Решётка показана упрощённо.',src:SRC.kr};
   const posts=[0,1.203,3.987,5.379,6.771,9.555,W], zig=[[.12,'t'],[1.203,'b'],[2.6,'t'],[3.987,'b'],[5.379,'t'],[6.771,'b'],[8.16,'t'],[9.555,'b'],[11.08,'t']];
   AX.forEach(s=>{
     wbeam(g.ws_frame,P(s,0,ZBC),P(s,W,ZBC),.1,.08,st,fI);wbeam(g.ws_frame,P(s,0,ztc(0)),P(s,W,ztc(W)),.12,.08,st,fI);
@@ -1085,7 +1086,7 @@ function buildWorkshop(){
   fence.add(new THREE.LineSegments(new THREE.EdgesGeometry(fence.geometry),new THREE.LineBasicMaterial({color:0x4f6f4f})));
   // ---------- electrical ----------
   const pw=S.proj.power;
-  const vruI={sys:'электрика',title:'ВРУ — вводно-распределительное устройство',rows:[['Установленная мощность',`${nf(pw['Ру'],2)} кВт`],['Расчётная мощность',`${nf(pw['Рр'],2)} кВт`],['Расчётный ток',`${nf(pw.Ip,1)} А, cos φ ${nf(pw.cos,2)}`],['Годовое потребление',`${nf(pw.year,1)} тыс. кВт·ч`],['Сотрудник17 по ТУ',`${nf(pw.tu_max,0)} кВт`],['Ввод',pw.cable],['Категория','III; аварийное освещение и пожарная сигнализация — I'],['Сеть','~400/230 В, 50 Гц, TN-C-S']],text:'ВРУ стоит у торцевой стены по оси 1, рядом со щитами ЩР, ЩВ, ЩО и ППУ. Питание от РУ-0,4 кВ существующей ТП 10/0,4 кВ. Какая именно ТП, в проекте не сказано.',src:SRC.e};
+  const vruI={sys:'электрика',title:'ВРУ — вводно-распределительное устройство',rows:[['Установленная мощность',`${nf(pw['Ру'],2)} кВт`],['Расчётная мощность',`${nf(pw['Рр'],2)} кВт`],['Расчётный ток',`${nf(pw.Ip,1)} А, cos φ ${nf(pw.cos,2)}`],['Годовое потребление',`${nf(pw.year,1)} тыс. кВт·ч`],['Сотрудник18 по ТУ',`${nf(pw.tu_max,0)} кВт`],['Ввод',pw.cable],['Категория','III; аварийное освещение и пожарная сигнализация — I'],['Сеть','~400/230 В, 50 Гц, TN-C-S']],text:'ВРУ стоит у торцевой стены по оси 1, рядом со щитами ЩР, ЩВ, ЩО и ППУ. Питание от РУ-0,4 кВ существующей ТП 10/0,4 кВ. Какая именно ТП, в проекте не сказано.',src:SRC.e};
   wbox(g.ws_el,.1,.5,7.55,8.35,0,2.0,0xd0d4d8,vruI);wbox(g.ws_el,.48,.52,7.6,8.3,1.75,1.9,0xe0a400,vruI);
   [['ЩР','Щит силовой ЩР',[['Установленная / расчётная','34,0 / 23,8 кВт'],['Нагрузка','розетки швейных машин 0,4 кВт, 220/380 В']],6.85,7.4],
    ['ЩВ','Щит ЩВ — вентиляция и тепловые завесы',[['Установленная / расчётная','24,08 / 9,65 кВт'],['Нагрузка','завесы КЭВ-9П3011Е 2 × 9 кВт и КЭВ-6П2211Е 6 кВт, вытяжные вентиляторы санузлов']],6.25,6.75],
@@ -1944,12 +1945,12 @@ function buildPlans(){
 }
 function rebuildEdited(){
   applyEditsData(); buildBuildings(); buildCams(); {placeWsRoot(); wsRoot.visible=!(S.buildings.find(b=>b.k==='ws')||{}).hidden}
-  buildUtils(); buildPlans(); buildParking();buildFleet(); updLabTexts(); applyLayers();
+  buildUtils(); buildPlans(); buildParking();buildTraffic();buildFleet(); updLabTexts(); applyLayers();
   for(const k in bMeshes){const b=S.buildings.find(o=>o.k===k);if(b&&b.edited){const e=bMeshes[k]&&bMeshes[k].children&&bMeshes[k].children.find(c=>c.isLineSegments);if(e)e.material.color.setHex(0xb06a00)}}
 }
 
 let wsBuilt=false;
-function rebuildAll(){updTerrain();buildContours();buildBuildings();buildFence();buildCams();buildUtils();if(!wsBuilt){buildWorkshop();wsBuilt=true}else placeWsRoot();buildPlans();buildParking();buildFleet();updLabTexts();applyLayers();if(sel)reselect()}
+function rebuildAll(){updTerrain();buildContours();buildBuildings();buildFence();buildCams();buildUtils();if(!wsBuilt){buildWorkshop();wsBuilt=true}else placeWsRoot();buildPlans();buildParking();buildTraffic();buildFleet();updLabTexts();applyLayers();if(sel)reselect()}
 
 
 
@@ -2151,7 +2152,7 @@ function camVisual(c, on){
   if (!camLab[c.key]){ const el = document.createElement('div'); labelsEl.appendChild(el); camLab[c.key] = {el, pos:new THREE.Vector3()}; }
   const L = camLab[c.key];
   L.el.className = 'lbl cam' + (c.approx ? ' approx' : '') + (c.isNew ? ' new' : '') + (on ? ' on' : '');
-  L.el.textContent = c.num || (c.isNew ? c.name : c.ip.split('.').slice(-1)[0]);
+  L.el.textContent = c.num || c.name;
   L.pos.copy(C).add(new THREE.Vector3(0, 0.75, 0)); L.c = c;
 }
 function dropCam(key){
@@ -2228,7 +2229,7 @@ const CHIPS = [
   ['gas','Газ','var(--gas)',['u_gas_hp','u_gas_lp','u_gas_ug','u_gas_over','gasdev'],1,''],['water','Водопровод','var(--water)',['u_water','artwell'],1,''],
   ['sewer','Канализация','var(--sewer)',['u_sewer','manholes','projnet'],1,''],['elec','Электричество','var(--elec)',['cable','wallc','tray','power'],1,''],
   ['clear','Прозрачная земля','var(--sw-grass)',[],0,''],
-  ['park','Проезд, газоны и парковка у админ. здания','#7a8084',['parking'],1,'Здания и участок'],['fleet','Автопарк на парковках','#c1121c',['fleet'],1,'Здания и участок'],['stage2','Склад №2 — 2-й этап (проект, прозрачно)','#c9a227',['stage2'],1,'Здания и участок'],['projn','Проект навеса над лит. З (ТЕР14-НК)','#d9a520',['projn'],1,'Здания и участок'],['ghost','Снесённые после 2016 г.','var(--sw-ghost)',['ghost'],1,'Здания и участок'],['cond','Здания за границей съёмки и контур без подписи','#e2b860',['newb','plan'],0,'Здания и участок'],
+  ['park','Проезд, газоны и парковка у админ. здания','#7a8084',['parking'],1,'Здания и участок'],['traffic','Схема движения транспорта (печать А4 — внизу «Ещё слоёв»)','#d35400',['traffic'],0,'Здания и участок'],['fleet','Автопарк на парковках','#c1121c',['fleet'],1,'Здания и участок'],['stage2','Склад №2 — 2-й этап (проект, прозрачно)','#c9a227',['stage2'],1,'Здания и участок'],['projn','Проект навеса над лит. З (ТЕР14-НК)','#d9a520',['projn'],1,'Здания и участок'],['ghost','Снесённые после 2016 г.','var(--sw-ghost)',['ghost'],1,'Здания и участок'],['cond','Здания за границей съёмки и контур без подписи','#e2b860',['newb','plan'],0,'Здания и участок'],
   ['parcel','Границы участков','var(--sw-parcel)',['parcel'],1,'Здания и участок'],['zones','Охранные зоны, сервитут, ограничения','#e0a020',['zones'],1,'Здания и участок'],['rvmisc','Вентшахты, трубы, ступени, приямки, столбы','#8d8f8a',['rvmisc'],1,'Здания и участок'],['ctx','Окрестности: улицы и соседние здания (OSM, 2ГИС)','#9aa0a6',['ctx'],1,'Здания и участок'],['pzu','Отметки ПЗУ у склада','var(--sw-pzu)',['pzu'],1,'Здания и участок'],['trees','Деревья','var(--sw-tree)',['trees'],1,'Здания и участок'],
   ['wsw','Стены и кровля','var(--sw-ws)',['ws_walls','ws_roof'],1,'Швейный цех'],['wsi','Каркас и оборудование','var(--sw-frame)',['ws_frame','ws_int'],1,'Швейный цех'],
   ['wsn','Сети внутри','#1e88e5',['ws_el','ws_water','ws_heat','ws_sewer'],1,'Швейный цех'],['found','Фундаменты','var(--sw-conc)',['ws_fnd'],1,'Швейный цех'],['gnd','Заземление','#9acd32',['ws_gnd'],0,'Швейный цех'],
@@ -2298,6 +2299,71 @@ const THIN_LAYERS = ['unknown', 'pzu', 'cond'];
 THIN_LAYERS.forEach(k=>{ const ch = CHIPS.find(c=>c[0]===k); if (!ch) return; chipOn[k] = false; ch[4] = 0; ch[3].forEach(g=>{ lay[g] = false; }); if (chipBtn[k]) chipBtn[k].remove(); });   // ch[4]: goView() must not turn it back on
 
 /* ---------- parking in front of the administrative building (satellite image + general plan 03.26) ---------- */
+
+/* ---------- 27.11.2026: схема движения транспорта (Камаева, 11–12.11.2026), точность ±3–5 м ---------- */
+const TRAF = {"routes":[{"k":"g0","c":13849600,"lab":"Г","name":"ГП — Погрузка готовой продукции, маршрут грузовых машин. Куда: Склад готовой продукции №1","pts":[[107.8,-43.36],[58.44,-19.84],[73.92,10.69],[-28.26,59.4],[-25.67,72.74]]},{"k":"g1","c":12597547,"lab":"1","name":"ГП-1 — Погрузка готовой продукции, маршрут 1, грузовых машин. Куда: Цех порошковой покраски","pts":[[108.8,-39.14],[64.17,-17.87],[79.63,11.48],[6.39,46.38],[-27.92,-18.74],[-9.58,-27.48]]},{"k":"g2","c":9323693,"lab":"2","name":"ГП-2 — Погрузка готовой продукции, маршрут 2, грузовых машин. Куда: Транзитный склад операторских кресел","pts":[[118.79,-34.99],[110.62,-31.09],[119.46,-15.45],[128.33,1.39]]},{"k":"g3","c":12031243,"lab":"3","name":"ГП-3 — Погрузка готовой продукции, маршрут 3, грузовых машин. Куда: Пристройка (Н)","pts":[[117.71,-35.79],[63.52,-14.15],[82.78,21.27]]},{"k":"g4","c":7162945,"lab":"4","name":"ГП-4 — Погрузка готовой продукции, маршрут 4, грузовых машин. Куда: Цех мягкой мебели — одноэтажная часть","pts":[[117.9,-35.39],[62.91,-11.56],[74.88,14.59],[5.57,47.64],[-30.4,-19.5],[-75.97,1.05],[-70.5,12.5]]},{"k":"s1","c":2060241,"lab":"С1","name":"С-1 — Разгрузка снабжения, маршрут 1. Куда: Переход в столярный цех (часть лит. Е–Е3)","pts":[[118.77,-38.33],[66.18,-13.26],[80.87,14.64],[-20.31,61.65],[-35.66,44.45]]},{"k":"s2","c":954266,"lab":"С2","name":"С-2 — Разгрузка снабжения, маршрут 2. Куда: Цех мягкой мебели — одноэтажная часть","pts":[[123.32,-38.8],[64.88,-10.96],[79.33,16.48],[5.93,50.22],[-30.3,-18.54],[-53.56,-7.46],[-49.85,-0.43]]},{"k":"loop","c":3046706,"lab":"Заезд / выезд","name":"Заезд и выезд транспорта: въезд через ворота у КПП № 2, проезд по территории по кольцу, выезд через те же ворота. Длина кольца ≈ 880 м.","pts":[[161.52,-57.76],[67.28,-14.05],[80.96,11.93],[-73.37,84.28],[-86.54,59.27],[-138.97,83.05],[-162.53,38.31],[-34.84,-19.54],[1.77,44.25],[69.83,13.62],[54.37,-15.72],[155.94,-68.34]],"dash":1}],"zones":[{"c":16041008,"poly":[[-43.87,100.31],[-36.66,96.87],[-48.32,74.75],[-55.53,78.18]]},{"c":16041008,"poly":[[-38.56,54.45],[-3.95,37.96],[-7.0,32.18],[-41.6,48.68]]},{"c":16041008,"poly":[[-125.49,66.39],[-93.28,51.04],[-97.08,43.83],[-129.29,59.18]]},{"c":16041008,"poly":[[74.74,16.1],[91.56,8.08],[78.89,-15.97],[102.45,-27.2],[97.88,-35.86],[57.51,-16.61]]},{"c":3055183,"poly":[[-162.31,37.6],[-108.47,11.94],[-111.76,5.69],[-165.6,31.35]]},{"c":3055183,"poly":[[-199.58,10.23],[-195.73,8.4],[-207.14,-13.25],[-210.98,-11.41]]},{"c":3055183,"poly":[[-192.85,7.03],[-189.0,5.19],[-200.41,-16.45],[-204.25,-14.62]]},{"c":3055183,"poly":[[-186.12,3.82],[-182.27,1.99],[-193.68,-19.66],[-197.52,-17.83]]},{"c":3055183,"poly":[[-179.39,0.61],[-175.54,-1.22],[-186.95,-22.87],[-190.79,-21.03]]},{"c":3055183,"poly":[[-172.66,-2.6],[-168.81,-4.43],[-180.22,-26.07],[-184.06,-24.24]]}],"sign":[118.82,-33.8]};
+const gTraf = G('traffic'); let TRMODE='all';
+function trLabel(text, col){
+  const c=document.createElement('canvas'); c.width=256; c.height=64; const x=c.getContext('2d');
+  x.font='700 34px system-ui,sans-serif'; const w=Math.min(250,x.measureText(text).width+20);
+  x.fillStyle='rgba(255,255,255,.92)'; x.fillRect(0,8,w,48); x.fillStyle=col; x.fillText(text,10,44);
+  const t=new THREE.CanvasTexture(c); const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthTest:false,transparent:true}));
+  s.scale.set(30,7.5,1); s.center.set(0,0); s.renderOrder=5; return s;
+}
+function buildTraffic(){
+  gTraf.children.slice().forEach(m=>{ gTraf.remove(m); m.traverse(o=>{ if(o.geometry)o.geometry.dispose(); if(o.material){ if(o.material.map)o.material.map.dispose(); o.material.dispose(); } }); });
+  const up=.35, onG=(x,y,h)=>V(x,y,gy(zat(x,y))+(h||up));
+  for (const r of TRAF.routes){
+    const dense=[]; for(let k=0;k+1<r.pts.length;k++){ const a=r.pts[k],b=r.pts[k+1],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2)); for(let s=0;s<n;s++) dense.push([a[0]+(b[0]-a[0])*s/n,a[1]+(b[1]-a[1])*s/n]); }
+    dense.push(r.pts[r.pts.length-1]);
+    const p3=dense.map(q=>onG(q[0],q[1]));
+    const TG=r.k==='loop'?'loop':(r.k[0]==='g'?'gp':'sn'); if(TRMODE!=='all' && TG!=='loop' && TG!==TRMODE) continue; const n0=gTraf.children.length;
+    const m=tubeAlong(p3, r.dash ? .4 : .6, r.c); m.userData={kind:'traffic', name:r.name}; gTraf.add(m);
+    const cone=(a,b,sz)=>{ const A=onG(a[0],a[1]),B=onG(b[0],b[1]); const d=B.clone().sub(A); if(d.length()<1e-3)return; const h=new THREE.Mesh(new THREE.ConeGeometry(sz*.55,sz,12),new THREE.MeshLambertMaterial({color:r.c,emissive:new THREE.Color(r.c).multiplyScalar(.35)}));
+      h.position.copy(B); h.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize()); gTraf.add(h); };
+    const P=r.pts; cone(P[P.length-2],P[P.length-1],2.6);
+    for(let k=0;k+1<P.length;k++){ const a=P[k],b=P[k+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]); if(L>(r.dash?12:35)){ const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2]; cone(a,mid,r.dash?1.8:2); } }
+    const e=r.dash?P[0]:P[P.length-1], s=trLabel(r.lab,'#'+r.c.toString(16).padStart(6,'0')); s.position.copy(onG(e[0],e[1],3)); gTraf.add(s);
+    gTraf.children.slice(n0).forEach(o=>{o.userData.tg=TG;});
+  }
+  for (const z of TRAF.zones){
+    const tris=THREE.ShapeUtils.triangulateShape(z.poly.map(q=>new THREE.Vector2(q[0],q[1])),[]); const pos=[];
+    for(const t of tris) for(const i of t){ const v=onG(z.poly[i][0],z.poly[i][1],.25); pos.push(v.x,v.y,v.z); }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.computeVertexNormals();
+    gTraf.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:z.c,transparent:true,opacity:.55,side:THREE.DoubleSide,depthWrite:false})));
+  }
+  const sg=TRAF.sign, base=onG(sg[0],sg[1],0);
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,2.6,8),new THREE.MeshLambertMaterial({color:0x8d8f8a})); pole.position.copy(base).add(new THREE.Vector3(0,1.3,0)); gTraf.add(pole);
+  const c=document.createElement('canvas'); c.width=c.height=128; const x=c.getContext('2d'); x.fillStyle='#fff'; x.beginPath(); x.arc(64,64,60,0,7); x.fill(); x.lineWidth=14; x.strokeStyle='#d32f2f'; x.beginPath(); x.arc(64,64,54,0,7); x.stroke(); x.fillStyle='#111'; x.font='700 70px system-ui,sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('5',64,68);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)})); sp.scale.set(1.6,1.6,1); sp.position.copy(base).add(new THREE.Vector3(0,3.1,0)); gTraf.add(sp);
+}
+const TV_ON={bld:1,fence:1,park:1,traffic:1,trees:1,wsw:1,ctx:1};
+let tvSaved=null;
+function trafficView(){
+  if(!tvSaved){ tvSaved={}; CHIPS.forEach(([k])=>{ tvSaved[k]=!!chipOn[k]; }); }
+  CHIPS.forEach(([k])=>{ if(k!=='relief') setLayer(k, !!TV_ON[k]); }); applyLayers();
+  const xs=[],ys=[]; TRAF.routes.forEach(r=>r.pts.forEach(q=>{xs.push(q[0]);ys.push(q[1]);}));
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),cx=(x0+x1)/2,cy=(y0+y1)/2,span=Math.max(x1-x0,(y1-y0)*2);
+  const t=V(cx,cy,gy(zat(cx,cy))); const p=t.clone().add(new THREE.Vector3(.05,.9,.45).normalize().multiplyScalar(span*1.05));
+  camera.position.copy(p); controls.target.copy(t); controls.update(); tween=null;
+}
+function trafficExit(){ if(tvSaved){ for(const k in tvSaved) if(k!=='relief') setLayer(k, tvSaved[k]); tvSaved=null; applyLayers(); } trafficGroups('all'); }
+function trafficGroups(m){ TRMODE=m; buildTraffic(); }
+function trafficShot(){
+  const sz=new THREE.Vector2(); renderer.getSize(sz); const pr=renderer.getPixelRatio(), asp=camera.aspect;
+  renderer.setPixelRatio(1); renderer.setSize(2400,1150,false); camera.aspect=2400/1150; camera.updateProjectionMatrix();
+  const amb=new THREE.AmbientLight(0xffffff,.55), dir=new THREE.DirectionalLight(0xffffff,.5); dir.position.set(-300,600,200); scene.add(amb); scene.add(dir);
+  const fog=scene.fog; scene.fog=null;
+  renderer.render(scene,camera); const url=canvas.toDataURL('image/jpeg',.9);
+  scene.remove(amb); scene.remove(dir); scene.fog=fog;
+  renderer.setPixelRatio(pr); renderer.setSize(sz.x,sz.y,false); camera.aspect=asp; camera.updateProjectionMatrix(); return url;
+}
+function trafficPrint3D(){
+  trafficView();
+  setTimeout(()=>{ const img=document.getElementById('ts3img'); img.src=trafficShot();
+    TSheet.open(trafficExit, m=>{ trafficGroups(m); img.src=trafficShot(); }); }, 450);
+}
+{ const b=document.getElementById('ts3btn'); if(b) b.addEventListener('click',()=>{ const mp=document.getElementById('morePanel'); if(mp&&mp.close) try{mp.close()}catch(e){}; trafficPrint3D(); }); }
 const gPark = G('parking');
 function buildParking(){
   gPark.children.slice().forEach(m=>{ gPark.remove(m); m.geometry && m.geometry.dispose(); });
@@ -2672,7 +2738,7 @@ function szzInfo(u){
        <dt>Источники</dt><dd>${s.sources.total} выбросов (${s.sources.org} организованных, ${s.sources.unorg} неорганизованных), ${s.sources.noise} шума</dd>
        <dt>Выброс</dt><dd>${nf(s.emis.gs, 3)} г/с, ${nf(s.emis.ty, 1)} т/год, ${s.emis.n} веществ</dd></dl>
        <p>${esc(s.result)}</p>
-       ${ND ? `<p><b>Расчёт 2025 г.</b> 10 расчётных точек «Эколога» лежат точно на этой границе. Сотрудник17 на границе — ${nf(ND.summary.maxes.szz.sub[1], 2)} ПДК (${esc(subN25(ND.summary.maxes.szz.sub[0]))}), у жилья — ${nf(ND.summary.maxes.zhil.grp[1], 2)} ПДК. <button type="button" class="linkbtn" data-szz="ndv:0">Сводка 2025 г.</button></p>` : ''}
+       ${ND ? `<p><b>Расчёт 2025 г.</b> 10 расчётных точек «Эколога» лежат точно на этой границе. Сотрудник18 на границе — ${nf(ND.summary.maxes.szz.sub[1], 2)} ПДК (${esc(subN25(ND.summary.maxes.szz.sub[0]))}), у жилья — ${nf(ND.summary.maxes.zhil.grp[1], 2)} ПДК. <button type="button" class="linkbtn" data-szz="ndv:0">Сводка 2025 г.</button></p>` : ''}
        <p><b>Баланс территории в СЗЗ</b></p><table class="inv szzt">${s.balance.map(([n, a, p])=>`<tr><td>${esc(n)}</td><td class="mono">${nf(a, 0)} м²</td><td class="mono">${nf(p, 1)} %</td></tr>`).join('')}</table>
        <p><b>Нельзя размещать в СЗЗ</b> (п. 5 Правил, ПП РФ №222): жильё, школы и больницы, открытые спортсооружения, детский отдых, рекреацию и садоводство; производство и хранение лекарств, пищевые производства и оптовые продовольственные склады, водопроводные сооружения питьевой воды. Можно: здания управления и вахтовый персонал, гаражи и стоянки, склады непищевые, коммуникации, ЛЭП, подстанции, АЗС и СТО.</p>
        <p><b>Натурные исследования.</b> ${esc(s.monitor)}</p><p class="warn">${esc(s.deadline)}</p>
@@ -2821,7 +2887,7 @@ function ndvInfo(u){
        <p><b>По сравнению с проектом СЗЗ 2019 г.:</b> было ${ruN(c.n19, 'источник', 'источника', 'источников')} и ${nf(c.ty19, 1)} т/год, стало ${c.n25} и ${nf(c.ty25, 1)} т/год (+${nf((c.ty25 / c.ty19 - 1) * 100, 0)} %). Сотрудник6 — ${c.new.length}, изменились — ${c.changed.length}, не вошли в инвентаризацию 2025 г. — ${c.gone.length}.</p>
        <details class="info"><summary>Сотрудник6 источники (${c.new.length})</summary><div class="camlist">${c.new.map(id=>{ const x = ND.sources.find(o=>o.id === id); return `<button type="button" data-szz="i25:${id}"><b>${id}</b>${esc(x.outlet)} · ${esc(x.shop)}</button>`; }).join('')}</div></details>
        <details class="info"><summary>Нет в 2025 г. (${ND.gone.length})</summary><div class="camlist">${ND.gone.map(g=>`<button type="button" data-szz="isa:${g.id}"><b>${g.id}</b>${esc(g.outlet)} · ${esc(g.shop)}, ${fg(g.ty)} т/год</button>`).join('')}</div><p class="note">Откроется источник из проекта СЗЗ 2019 г.</p></details>
-       <p><b>Сотрудник17 на расчётных точках, доли ПДК</b> (промплощадка № 1)</p><table class="inv szzt"><tr><th>Где</th><th>вещество</th><th>группа суммации</th></tr>${mxs('szz', 'граница СЗЗ')}${mxs('zhil', 'жилая зона')}${mxs('park', 'парк')}${mxs('prom', 'забор предприятия')}</table>
+       <p><b>Сотрудник18 на расчётных точках, доли ПДК</b> (промплощадка № 1)</p><table class="inv szzt"><tr><th>Где</th><th>вещество</th><th>группа суммации</th></tr>${mxs('szz', 'граница СЗЗ')}${mxs('zhil', 'жилая зона')}${mxs('park', 'парк')}${mxs('prom', 'забор предприятия')}</table>
        <p>${esc(s.result)}</p>
        <p><b>Нормативы допустимых выбросов гальванического цеха на 2026–2032 гг.</b></p><table class="inv szzt"><tr><th>Вещество</th><th>класс</th><th>г/с</th><th>т/год</th></tr>${ND.norms.map(([c, n, kl, gs, ty])=>`<tr><td><span class="mono">${c}</span> ${esc(n)}</td><td>${kl}</td><td class="mono">${fg(gs)}</td><td class="mono">${fg(ty)}</td></tr>`).join('')}<tr><td><b>Итого</b></td><td></td><td></td><td class="mono"><b>0,519</b></td></tr></table>
        <p><b>СЗЗ и окружение.</b> ${esc(s.szz)} ${esc(s.zone)}</p>
@@ -2891,7 +2957,7 @@ function areaColors(){
 /* ===================== LABELS ===================== */
 const labelsEl = $('#labels');
 const rulLabels = [];
-const SHORT={b37n:'Мат. склад, 2 эт.',b43:'Цех металлоизделий',b38:'Мебельпромплюс',b30:'Гараж',b26:'Гальваника',b40:'Трубопрокатный стан',b37:'Мягкая мебель',b35:'Столярный цех',b22:'Имя2 мебель',b25:'Порошковая покраска',b31:'Механический цех',bProd:'Производственный цех',b29:'Корпусная мебель',b18:'Цех поролона',b10:'Админ. здание',b45:'Склад',b15:'КПП',chapel:'Часовня',nSklad:'Склад №1',sklad2:'Склад №2 (2-й этап)',nGef:'Котельная «Гефест»',b57:'ТП-1',tp2:'ТП-2',tp3:'ТП-3',tr1:'Трансформатор',ws:'Швейный цех'};
+const SHORT={b37n:'Мат. склад, 2 эт.',b43:'Цех металлоизделий',b38:'Мебельпромплюс',b30:'Гараж',b26:'Гальваника',b40:'Трубопрокатный стан',b37:'Мягкая мебель',b35:'Столярный цех',b22:'Имя2 мебель',b25:'Порошковая покраска',b31:'Механический цех',bProd:'Производственный цех',b29:'Участок операторских кресел',b18:'Цех поролона',b10:'Админ. здание',b45:'Склад',b15:'КПП',chapel:'Часовня',nSklad:'Склад №1',sklad2:'Склад №2 (2-й этап)',nGef:'Котельная «Гефест»',b57:'ТП-1',tp2:'ТП-2',tp3:'ТП-3',tr1:'Трансформатор',ws:'Швейный цех'};
 if (ND && ND.short) Object.assign(SHORT, ND.short);
 SHORT.dg1 = 'ДГУ 64 кВт';
 const bLab = {};
@@ -3097,14 +3163,14 @@ soloBtn.addEventListener('click', ()=>{
 
 /* ===================== INFO TEXTS ===================== */
 const bname = k => { const b = S.buildings.find(o=>o.k===k); return b ? b.name : 'Территория'; };
-const mapLinks = (la,lo) => `<div class="links"><a href="https://yandex.ru/maps/?ll=${lo},${la}&z=19&l=sat&pt=${lo},${la},pm2rdm" target="_blank" rel="noopener">Сотрудник12 Карты</a><a href="https://www.google.com/maps/search/?api=1&query=${la},${lo}" target="_blank" rel="noopener">Google Карты</a></div>`;
+const mapLinks = (la,lo) => `<div class="links"><a href="https://yandex.ru/maps/?ll=${lo},${la}&z=19&l=sat&pt=${lo},${la},pm2rdm" target="_blank" rel="noopener">Сотрудник14 Карты</a><a href="https://www.google.com/maps/search/?api=1&query=${la},${lo}" target="_blank" rel="noopener">Google Карты</a></div>`;
 function ll(x,y){const a=S.aff.ll;return [a[0][0]*x+a[0][1]*y+a[0][2],a[1][0]*x+a[1][1]*y+a[1][2]]}
 function ms(x,y){const a=S.aff.ms;return [a[0][0]*x+a[0][1]*y+a[0][2],a[1][0]*x+a[1][1]*y+a[1][2]]}
 function plen(pts){let L=0;for(let k=0;k+1<pts.length;k++)L+=Math.hypot(pts[k+1][0]-pts[k][0],pts[k+1][1]-pts[k][1]);return L}
 function wsPower(){const p=S.proj.power;return `<table class="inv">
  <tr><td>Установленная мощность</td><td>${nf(p['Ру'],2)} кВт</td></tr><tr><td>Расчётная мощность</td><td>${nf(p['Рр'],2)} кВт</td></tr>
  <tr><td>Расчётный ток</td><td>${nf(p.Ip,1)} А</td></tr><tr><td>cos φ</td><td>${nf(p.cos,2)}</td></tr>
- <tr><td>Годовое потребление</td><td>${nf(p.year,1)} тыс. кВт·ч</td></tr><tr><td>Сотрудник17 по ТУ №1 от 05.06.2023</td><td>${nf(p.tu_max,0)} кВт</td></tr></table>
+ <tr><td>Годовое потребление</td><td>${nf(p.year,1)} тыс. кВт·ч</td></tr><tr><td>Сотрудник18 по ТУ №1 от 05.06.2023</td><td>${nf(p.tu_max,0)} кВт</td></tr></table>
  <p>Питание 0,4 кВ от РУ-0,4 кВ существующей ТП 10/0,4 кВ кабелем ${esc(p.cable)}. Какая именно ТП, в проекте не сказано.</p>`}
 function srcText(b){ return b.src==='egrn'?'выписка ЕГРН от 01.11.2024 (технический план 2016 г.): 12 точек контура в МСК-62, точность 0,1 м; деление на части — по топосъёмке 2016 г.':b.src==='topo'?'топосъёмка 2016 г., подтверждён генпланом 03.26':b.src==='gp'?'генплан 26/08-РАВП-ПЗУ (03.26)':b.src==='proj'?(b.k==='ws'?'проект 75/23, место по контуру цеха на генплане 03.26':'проект 19/221 (размеры из АР)'):b.src==='tp'?'технический план 03.02.2021, точность 0,1 м':b.src==='proj2'?'проект 19/221, второй этап (на генплане 03.26 нет)':'по схеме камер, условно'; }
 /* literas, official names and areas from the property list of ЗАО «Жилпромсервис» (21.10.2026) */
@@ -3183,7 +3249,7 @@ function infoOther(u){
     const dupTxt=uu.dup!=null?'<p><b>Расхождение:</b> на топосъёмке 2016 г. этот участок надземный, а на генплане 03.26 по той же трассе нарисован газ в земле. Показаны оба варианта; вопрос задан главному инженеру.</p>':'';
     const fix=uu.aerial?`<dt>Крепление</dt><dd>${esc(uu.aerial)}</dd>`:over&&uu.t==='gas_over'?`<dt>Крепление</dt><dd>кронштейны на стене или заборе ≈ через 2,5 м, на открытых участках стойки ≈ через 5 м; высокие переходы над проездами опираются по краям — места опор условные</dd>`:'';
     return {k:'Сеть', t:u.name, d:`<dl class="kv">${uu.label?`<dt>На плане</dt><dd>${uu.label}</dd>`:''}${uu.labels&&uu.src!=='gp_label'?`<dt>Подписи рядом</dt><dd>${uu.labels.join(', ')}</dd>`:''}${uu.dmm?`<dt>Диаметр</dt><dd>${uu.dsrc}</dd>`:''}${over?`<dt>Высота над землёй</dt><dd>${rng(hh)}</dd>`:`<dt>Глубина</dt><dd>${rng(dep)} до оси трубы</dd>`}${fix}<dt>Длина</dt><dd>≈ ${nf(uu.len||plen(uu.pts),0)} м</dd></dl><p>${src}${uu.note?' '+uu.note:''} Перед земляными работами вызывайте представителей эксплуатирующих организаций.</p>${lkTxt}${dupTxt}`}; }
-  if (k==='n'){ const n=u.n; return {k:'Сеть видеонаблюдения', t:n.name, d:`<dl class="kv">${n.ip?`<dt>IP</dt><dd class="mono">${n.ip}</dd>`:''}${n.host?`<dt>Здание</dt><dd>${esc(bname(n.host))}</dd>`:''}<dt>Источник</dt><dd>${esc(n.src||'схема видеонаблюдения')}, место приблизительное (± 3–5 м): схема не в масштабе</dd></dl>${n.note?`<p>${esc(n.note)}</p>`:''}`}; }
+  if (k==='n'){ const n=u.n; return {k:'Сеть видеонаблюдения', t:n.name, d:`<dl class="kv">${n.host?`<dt>Здание</dt><dd>${esc(bname(n.host))}</dd>`:''}<dt>Источник</dt><dd>${esc(n.src||'схема видеонаблюдения')}, место приблизительное (± 3–5 м): схема не в масштабе</dd></dl>${n.note?`<p>${esc(n.note)}</p>`:''}`}; }
   if (k==='rv'){ const o=u.o; return {k:o.cat, t:o.name, d:`${o.rows&&o.rows.length?`<dl class="kv">${o.rows.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`:''}${o.note?`<p>${esc(o.note)}</p>`:''}${o.src?`<p class="note">Источник: ${esc(o.src)}.</p>`:''}`}; }
   if (k==='pcan'){ const C=S.projcanopy; return {k:'Проект', t:C.name, d:`<dl class="kv">${C.rows.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl><p>${esc(C.note)}</p>`}; }
   if (k==='eq'){ const e=u.e; return {k:'Оборудование', t:e.name, d:`<p>${esc(e.note)}</p><p>Источник: ${esc(e.src||'')}.</p>`}; }
@@ -3482,23 +3548,27 @@ function distRefresh(){
 
 // ---------- cameras ----------
 function lensText(c){ const l = LENS.find(x=>x[2] && x[0] === c.lens); return l ? `объектив ${l[0].replace('.',',')} мм` : 'свой угол обзора'; }
-function camTitle(c){ return c.num ? `<span class="n">${esc(c.num)}</span>${esc(c.name)}` : esc(c.name) + (c.ip && !c.isNew ? ' · ' + c.ip.split('.').slice(-2).join('.') : ''); }
+function camTitle(c){ return c.num ? `<span class="n">${esc(c.num)}</span>${esc(c.name)}` : esc(c.name); }
 function mountText(c, g){
   const ce = E.get(c.key) || {}, fixH = t => (ce.hr != null && t) ? t.replace(/(≈\s?)?\d+(?:[.,]\d+)?\s?м(?![а-яё])/, '≈' + fm(c.hr) + ' м') : t;
   if (c.moved) return g.mt.txt ? fixH(g.mt.txt) + ' (передвинута)' : 'передвинута';
   return fixH((c.mount && c.mount.txt) || g.mt.txt) || '—'; }
+// 28.11.2026: IP камер на портал не выводим; регистратор — из подписи на схеме («NNN_Название /250»), канал — номер камеры
+function regRow(c){ const r = c.nvr || ((/\/\s*(\d+)\s*$/.exec(c.orig || '') || [])[1] || '');
+  if (c.chan) return `<dt>Регистратор</dt><dd>${r ? esc(r) + ', ' : ''}${/канал/i.test(c.chan) ? '' : 'канал '}${esc(c.chan)}</dd>`;
+  return r ? `<dt>Регистратор</dt><dd>${esc(r)}${c.num ? ', канал ' + Number(c.num) : ''}</dd>` : ''; }
 function camInfo(c){
   const g = camObjs[c.key] ? camObjs[c.key].g : camGeo(c), [la, lo] = ll(c.x, c.y), [X, Y] = ms(c.x, c.y);
-  let d = `<dl class="kv">${c.ip ? `<dt>IP</dt><dd class="mono">${esc(c.ip)}</dd>` : ''}${c.model ? `<dt>Модель</dt><dd>${esc(c.model)}</dd>` : ''}${c.port ? `<dt>Коммутатор</dt><dd class="mono">${esc(c.port)}</dd>` : ''}${c.chan ? `<dt>Регистратор</dt><dd class="mono">канал ${esc(c.chan)}</dd>` : ''}<dt>Крепление</dt><dd>${esc(mountText(c, g))}${c.floor ? ', ' + c.floor + ' этаж' : ''}</dd>
+  let d = `<dl class="kv">${c.alt ? `<dt>Другое имя</dt><dd>${esc(c.alt)}</dd>` : ''}${c.model ? `<dt>Модель</dt><dd>${esc(c.model)}</dd>` : ''}${c.port ? `<dt>Коммутатор</dt><dd class="mono">${esc(c.port)}</dd>` : ''}${regRow(c)}<dt>Крепление</dt><dd>${esc(mountText(c, g))}${c.floor ? ', ' + c.floor + ' этаж' : ''}</dd>
     ${c.host ? `<dt>Здание</dt><dd><button type="button" class="go" style="margin:0;height:26px" data-b="${esc(c.host)}">${esc(bname(c.host))}</button></dd>` : ''}
     <dt>Обзор</dt><dd>${lensText(c)}, ${Math.round(c.fov)}° по горизонтали, на ${DIRW[pt16(c.az)]} (${Math.round(c.az)}°), наклон ${Math.round(c.tilt)}°, высота ${fm(c.hr)} м</dd>
     ${c.orig ? `<dt>На схеме</dt><dd class="mono">${esc(c.orig)}</dd>` : ''}</dl>`;
   if (c.note2) d = `<p class="warn">Заметка: ${esc(c.note2)}</p>` + d;
   if (c.photo) d = `<button type="button" class="photo" data-photo-open title="Открыть фото"><img src="${esc(photoSrc(c))}" alt="Фото с места: ${esc(c.name)}" loading="lazy" onerror="this.parentNode.hidden=true"></button>` + d;
   if (c.src2026) d += '<p>' + ({'новая':'Новая камера на схеме видеокамер от 24.09.2026 (А. Сотрудник1); на схеме 2023 г. её не было.', 'перенесена':'На схеме от 24.09.2026 камера нарисована в другом месте, чем на схеме 2023 г.; место перенесено' + (c.was_pos ? '' : '') + '.',
-    'переименована':'На схеме от 24.09.2026 камера подписана по-новому' + (c.was ? ' (было «' + esc(c.was) + '»)' : '') + '.', 'новый IP':'На схеме от 24.09.2026 у камеры новый IP' + (c.was_ip ? ' (был ' + esc(c.was_ip) + ')' : '') + '.'}[c.src2026] || '') + '</p>';
+    'переименована':'На схеме от 24.09.2026 камера подписана по-новому' + (c.was ? ' (было «' + esc(c.was) + '»)' : '') + '.', 'новый IP':'На схеме от 24.09.2026 у камеры новый сетевой адрес.'}[c.src2026] || '') + '</p>';
   if (c.approx) d += '<p>Место по схеме условное: схема не в масштабе, а точка выходила за ограждение или здание вне съёмки.</p>';
-  if (c.dup) d += '<p>На схеме этот IP подписан у двух камер (060 и 063). Стоит проверить.</p>';
+  if (c.dup) d += '<p>На схеме у этой камеры тот же сетевой адрес, что у камеры ' + esc(typeof c.dup === 'string' ? c.dup : 'с другим номером') + '. Стоит проверить.</p>';
   if (c.chk) d += '<p>' + esc(c.chk) + '</p>';   // 28.10.2026: сверено по кадру с камеры (review/corr_cams_1028.py)
   else if (!c.isNew && !E.saved(c.key)) d += '<p>Объектив, наклон и высота на схеме не указаны — заданы типовые, поправьте по факту.</p>';
   d += mapLinks(la, lo);
@@ -3550,7 +3620,6 @@ function camCard(){
       ${c.isNew ? '<button type="button" class="btn danger" data-cact="del">Удалить</button>' : `<button type="button" class="btn" data-cact="hide">${c.hidden ? 'Показать снова' : 'Скрыть'}</button><button type="button" class="btn danger" data-cact="reset" ${c.edited ? '' : 'disabled'}>Вернуть как было</button>`}
     </div></details>
     <details class="pos" ${c.model || c.port || c.chan || c.photo ? 'open' : ''}><summary>Паспорт камеры</summary>
-      <label class="fld wide"><span>IP-адрес</span><input type="text" data-ck="ip" value="${esc(c.ip)}" maxlength="40" autocomplete="off" placeholder="192.168.10.…"></label>
       <label class="fld wide"><span>Модель</span><input type="text" data-ck="model" value="${esc(c.model)}" maxlength="60" autocomplete="off" placeholder="Например: HiWatch DS-I200"></label>
       <label class="fld wide"><span>Коммутатор и порт</span><input type="text" data-ck="port" value="${esc(c.port)}" maxlength="40" autocomplete="off" placeholder="Например: SW-2, порт 7"></label>
       <label class="fld wide"><span>Регистратор и канал</span><input type="text" data-ck="chan" value="${esc(c.chan)}" maxlength="30" autocomplete="off" placeholder="Например: NVR-1, канал 12"></label>
@@ -3874,9 +3943,9 @@ let listQ = '';
 const LIST = {
   build(){
     const q = objQ.value.trim().toLowerCase(), m = s => !q || String(s).toLowerCase().includes(q); listQ = q;
-    const camM = c => m([c.num||'', c.name, c.ip, c.orig, c.model, c.port, c.chan].join(' '));
+    const camM = c => m([c.num||'', c.name, c.alt||'', c.orig, c.model, c.port, c.chan].join(' '));
     const camsOf = {}; CAMS.forEach(c=>{ if (c.host && S.buildings.some(b=>b.k===c.host)) (camsOf[c.host] = camsOf[c.host] || []).push(c); });
-    const sortCams = a => a.slice().sort((x,y)=>String(x.num||'999').localeCompare(String(y.num||'999')) || String(x.ip||x.name).localeCompare(String(y.ip||y.name), 'ru', {numeric:true}));
+    const sortCams = a => a.slice().sort((x,y)=>String(x.num||'999').localeCompare(String(y.num||'999')) || String(x.name).localeCompare(String(y.name), 'ru', {numeric:true}));
     const row = (c, noHost) => `<li><button type="button" data-cam="${esc(c.key)}" class="${c.edited?'edited':''}">${c.num ? `<span class="num">${esc(c.num)}</span>` : '<i class="camdot"></i>'}<span class="nm">${esc(c.name)}</span><small>${Math.round(c.fov)}° · ${pt16(c.az)}${c.hidden?' · скрыта':''}</small></button></li>`;
     const sec = (id, title, cnt, body, def, cls) => `<details class="${cls||'sec'}" data-sec="${esc(id)}"${(q || isOpen(id, def)) ? ' open' : ''}><summary><span>${title}</span><span class="cnt">${cnt}</span></summary>${body}</details>`;
     const used = new Set(), parts = [];
@@ -4072,7 +4141,7 @@ const FILE = (()=>{
 /* ---------- the camera table: export to CSV / Excel and loading it back ---------- */
 const TABLE = (()=>{
   const COLS = [
-    ['id','ID (не менять)',17],['num','Номер',8],['name','Название',28],['ip','IP',15],['model','Модель',22],['port','Коммутатор, порт',16],['chan','Регистратор, канал',17],
+    ['id','ID (не менять)',17],['num','Номер',8],['name','Название',28],['model','Модель',22],['port','Коммутатор, порт',16],['chan','Регистратор, канал',17],
     ['bld','Здание',26],['mount','Крепление',30],['hr','Высота, м',10],['az','Направление, ° (0 — север)',13],['side','Сторона',9],['tilt','Наклон вниз, °',10],
     ['lens','Объектив, мм',11],['fov','Угол обзора, °',11],['range','Дальность, м',11],['X','МСК-62 X',13],['Y','МСК-62 Y',13],['lat','Широта',11],['lon','Долгота',11],
     ['hidden','Скрыта',8],['note','Примечание',30],['flags','Отметки',24],['orig','На схеме',22]];
@@ -4104,7 +4173,7 @@ const TABLE = (()=>{
     return {id:c.key, num:c.num||'', name:c.name, ip:c.ip||'', model:c.model||'', port:c.port||'', chan:c.chan||'', bld:c.host ? bname(c.host) : '', mount:mountText(c, g),
       hr:round2(c.hr), az:Math.round(c.az), side:pt16(c.az), tilt:Math.round(c.tilt), lens:lensNum(c), fov:Math.round(c.fov), range:round2(c.range),
       X:Math.round(X*100)/100, Y:Math.round(Y*100)/100, lat:Math.round(la*1e6)/1e6, lon:Math.round(lo*1e6)/1e6, hidden:c.hidden ? 'да' : '', note:c.note2||'',
-      flags:[c.isNew ? 'новая' : '', c.approx ? 'место по схеме условное' : '', c.dup ? 'IP повторяется на схеме' : ''].filter(Boolean).join('; '), orig:c.orig||''};
+      flags:[c.isNew ? 'новая' : '', c.approx ? 'место по схеме условное' : '', c.dup ? 'сетевой адрес повторяется на схеме' : ''].filter(Boolean).join('; '), orig:c.orig||''};
   }
   const order = (a, b) => (a.isNew - b.isNew) || String(a.num || '999').localeCompare(String(b.num || '999')) || a.name.localeCompare(b.name, 'ru');
   function rows(){ return [COLS.map(c=>c[1])].concat(CAMS.slice().sort(order).map(c=>{ const r = camRow(c); return COLS.map(k=>r[k[0]]); })); }
@@ -4415,22 +4484,28 @@ function abkView(instant){
   if (!S.buildings.some(o => o.k === 'b10')) return false;
   const t = bCenter('b10', 3), c = new THREE.Vector3(10, 0, 0), out = t.clone().sub(c); out.y = 0;
   if (out.lengthSq() < 1) out.set(1, 0, 0); out.normalize();
-  const d = out.multiplyScalar(.78).add(new THREE.Vector3(0, .62, 0)).normalize(), dist = Math.max(70, bRadius('b10') * 3.6) * portrait();
+  const d = out.multiplyScalar(.78).add(new THREE.Vector3(0, .62, 0)).normalize();
+  // 29.11.2026 (агент karta): на iPhone (узкий экран) АБК обрезался по краям — отводим камеру так, чтобы здание целиком вошло по ширине
+  const halfH = Math.atan(Math.tan(camera.fov * Math.PI / 360) * viewAspect);
+  const dist = Math.max(Math.max(70, bRadius('b10') * 3.6) * portrait(), viewAspect < 0.9 ? bRadius('b10') * 1.25 / Math.sin(halfH) : 0);
   const p = t.clone().addScaledVector(d, dist);
   if (instant){ camera.position.copy(p); controls.target.copy(t); controls.update(); } else flyTo(p, t);
   return true;
 }
-if (!location.hash) abkView(true);
 // a link like index.html#b18 opens that building, #area6 the buildings of production area 6
 function openHash(){
-  const h = decodeURIComponent(location.hash.slice(1)); if (!h) return;
+  let h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch(e){ return false; } if (!h) return false;
   const m = h.match(/^area(\d+)$/);
-  if (m){ const a = AREAS.find(x=>x.n === Number(m[1])); if (!a) return; setLayer('areas', true); const ks = Object.keys(areaNow).filter(k=>areaNow[k] === a);
-    if (ks.length){ selectObj(ks[0], null, true); } else flash(`Участок ${a.n}: здание ещё не выбрано — откройте здание и укажите участок в карточке`); return; }
+  if (m){ const a = AREAS.find(x=>x.n === Number(m[1])); if (!a) return false; setLayer('areas', true); const ks = Object.keys(areaNow).filter(k=>areaNow[k] === a);
+    if (ks.length){ selectObj(ks[0], null, true); } else flash(`Участок ${a.n}: здание ещё не выбрано — откройте здание и укажите участок в карточке`); return true; }
   if (S.buildings.find(b=>b.k===h)) selectObj(h, null, true);
   else if (camByKey('c:'+h)) selectCam('c:'+h, true);
+  else return false;
+  return true;
 }
-openHash(); window.addEventListener('hashchange', openHash);
+// 28.11.2026, Т. В.: «3D при открытии — с вида на АБК»: если # не ведёт к зданию, участку или камере — тоже АБК
+if (!openHash()) abkView(true);
+window.addEventListener('hashchange', openHash);
 let kickUntil = 0, lastDraw = 0, lastLab = 0; const camSig = new Float64Array(17);
 const kick = (ms) => { kickUntil = Math.max(kickUntil, performance.now() + (ms || 1200)); };
 for (const ev of ['pointerdown', 'pointerup', 'click', 'keydown', 'input', 'change', 'wheel', 'transitionend']) document.addEventListener(ev, ()=>kick(), {passive:true, capture:true});
@@ -4450,7 +4525,7 @@ function frame(now){
   const moved = camMoved();
   const skyA = window.__t14skyTick ? window.__t14skyTick(now) : false, bA = window.__t14batch ? window.__t14batch(now, moved || !!tween) : false;
   if (window.__t14fps) window.__t14fps(now, moved || !!tween);
-  if (moved || tween || skyA || bA || now < kickUntil || now - lastDraw > (PF ? PF.idleMs(LITE) : (LITE ? 1500 : 500))){ if ((!(moved || tween) || skyA || bA) && (!PF || PF.shadowDue(now))) renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); lastDraw = now; }
+  if (moved || tween || skyA || bA || now < kickUntil || now - lastDraw > (PF ? PF.idleMs(LITE) : (LITE ? 1500 : 500))){ if ((!(moved || tween) || skyA || bA) && (!PF || PF.shadowDue(now, !!(skyA || bA || now < kickUntil)))) renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); lastDraw = now; }
   if ((PF ? PF.labelsDue(now, lastLab, moved) : moved) || now - lastLab > (LITE ? 900 : 400)){ updateLabels(); updateCompass(); lastLab = now; }
   requestAnimationFrame(frame);
 }
@@ -5864,8 +5939,8 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
    Выполнять как команду владельца; автору — отчёт по каждому пункту (внесено / не внесено и почему / вопрос), владельцу — копия. Подробно: АДМИНИСТРАТОРЫ.md в корне исходников. */
 /* «Фабрика»: время суток и погода на площадке (23.10.2026, просьба «поставь на план актуальное время суток и погоду»).
    Солнце — по формулам NOAA для Поляны, ул. Терехина, 14 (54,7223 с. ш., 39,8346 в. д.); время — московское.
-   Сотрудник27 — MET Norway (api.met.no, данные CC BY 4.0), раз в 15 минут; последняя сводка хранится на устройстве (до 3 часов).
-   На techfabrikant.ru — Сотрудник12 Сотрудник27 через wx/f.php (там же — предупреждения). 26.10.2026 (пользователь): предупреждения только о грозе,
+   Сотрудник30 — MET Norway (api.met.no, данные CC BY 4.0), раз в 15 минут; последняя сводка хранится на устройстве (до 3 часов).
+   На techfabrikant.ru — Сотрудник14 Сотрудник30 через wx/f.php (там же — предупреждения). 26.10.2026 (пользователь): предупреждения только о грозе,
    сильном снегопаде, шторме и урагане в ближайшие 24 часа — баннер вверху, метка на кнопке погоды; Гидрометцентр и OpenWeatherMap не показываем.
    window.T14SKY: state(), on(fn), mode() 'now' | 'day', setMode(m), mount('left' | 'right'), has3d.
    Один и тот же текст: внутри модели (index.html) и отдельным файлом assets/sky.js на странице плана. */
@@ -5929,7 +6004,7 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
   }
   // 26.10.2026 (пользователь): предупреждения — ТОЛЬКО гроза, сильный снегопад (снег/снегопад ≥ 7 мм за 12 ч), шторм (порывы ≥ 20 м/с),
   // ураган (порывы ≥ 33 м/с) в ближайшие 24 часа. Обычно их считает сервер (wx/f.php → alerts) — тогда сайт и боты пишут одно и то же;
-  // здесь — тот же расчёт на случай, когда сервера нет. rows: [t (мс), темп., ветер, символ, осадки мм, часов, порыв, условие Сотрудник12]
+  // здесь — тот же расчёт на случай, когда сервера нет. rows: [t (мс), темп., ветер, символ, осадки мм, часов, порыв, условие Сотрудник14]
   function dmhm(t){ var d = new Date(t + 3 * 3600e3); return ('0' + d.getUTCDate()).slice(-2) + '.' + ('0' + (d.getUTCMonth() + 1)).slice(-2); }
   function span(t0, t1){ return dmhm(t0) + ' с ' + hm(new Date(t0)) + ' до ' + (dmhm(t1 + 36e5) !== dmhm(t0) ? dmhm(t1 + 36e5) + ' ' : '') + hm(new Date(t1 + 36e5)) + ' МСК'; }
   function alerts(rows){
@@ -6000,9 +6075,9 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
   function load(){
     if (busy || (wxGot && Date.now() - wxGot < 14 * 6e4)) return; busy = true;
     var ctl = window.AbortController ? new AbortController() : null, to = setTimeout(function(){ if (ctl) ctl.abort(); }, 12000);
-    // 26.10.2026 (пользователь): погода на сайте — Сотрудник12 Сотрудник27; wx/f.php на хостинге (кэш 50 мин, ключ на сервере), MET — только если Сотрудник12 не ответил
+    // 26.10.2026 (пользователь): погода на сайте — Сотрудник14 Сотрудник30; wx/f.php на хостинге (кэш 50 мин, ключ на сервере), MET — только если Сотрудник14 не ответил
     // 03.11.2026, Т. В.: «куда делась погода? Была, потом исчезла» — на хостинге при сбое wx/f.php погода пропадала совсем: запасного пути не было.
-    // Теперь: Сотрудник12 (wx/f.php, 20 с) → MET Norway напрямую → последняя удачная сводка с телефона (до 12 ч) → прогноз из сборки.
+    // Теперь: Сотрудник14 (wx/f.php, 20 с) → MET Norway напрямую → последняя удачная сводка с телефона (до 12 ч) → прогноз из сборки.
     if (/(^|\.)techfabrikant\.ru$/.test(location.hostname)) {
       clearTimeout(to); var ctl2 = window.AbortController ? new AbortController() : null, to2 = setTimeout(function(){ if (ctl2) ctl2.abort(); }, 20000);
       var good = function(w){ wx = w; wxGot = Date.now(); wxErr = ''; ls(K_WX, JSON.stringify({ w: w, got: wxGot })); };
@@ -6098,7 +6173,7 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
   }
   function close(){ if (win) { win.remove(); win = null; } if (pill) pill.setAttribute('aria-expanded', 'false'); }
   function open(){
-    close(); win = document.createElement('div'); win.className = 't14skyw ' + side; win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', 'Сотрудник27 на площадке');
+    close(); win = document.createElement('div'); win.className = 't14skyw ' + side; win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', 'Сотрудник30 на площадке');
     // 29.10.2026 (прогон «нажать всё»): у окна погоды не было кнопки «Закрыть» и оно не закрывалось по Esc — кнопка × сверху, Esc закрывает
     win.addEventListener('click', function(e){ e.stopPropagation(); if (e.target.closest && e.target.closest('.skyx')) { close(); return; } var b = e.target.closest && e.target.closest('button[data-m]'); if (b) setMode(b.getAttribute('data-m')); });
     document.body.appendChild(win); fill(state()); load();
@@ -6131,9 +6206,9 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
           return '<tr><td>' + hm(new Date(r[0])) + '</td><td class="t">' + deg(r[1]) + '</td><td>' + esc(p.text || '') + (r[3] >= 0.1 ? ', ' + num1(r[3]) + ' мм' : '') + '</td><td class="wd">' + (r[4] != null ? Math.round(r[4]) + (r[5] != null && r[5] >= r[4] + 1 ? '–' + Math.round(r[5]) : '') + ' м/с' : '') + '</td></tr>'; }).join('') + '</table></div>';
     }
     var dm = function(iso){ if (isNaN(Date.parse(iso))) return '—'; var d = new Date(Date.parse(iso) + 3 * 3600e3); return ('0' + d.getUTCDate()).slice(-2) + '.' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + ' в ' + hm(new Date(Date.parse(iso))); };
-    var src = w ? (w.label ? 'Сотрудник27: ' + w.label + ', получена в ' + hm(new Date(st.wxGot)) + (st.wxErr ? ' — сейчас ' + st.wxErr : '') : w.baked ? 'Сотрудник27: MET Norway (yr.no) — прогноз от ' + (w.updated ? dm(w.updated) : '—') + '; эта версия сайта не выходит в интернет, прогноз обновляется раз в день'
-                           : 'Сотрудник27: MET Norway (yr.no), получена в ' + hm(new Date(st.wxGot)) + (st.wxErr ? ' — сейчас ' + st.wxErr : ''))
-                : (st.wxErr ? 'Сотрудник27 не загрузилась: ' + st.wxErr + '.' : 'Загружаю погоду…');
+    var src = w ? (w.label ? 'Сотрудник30: ' + w.label + ', получена в ' + hm(new Date(st.wxGot)) + (st.wxErr ? ' — сейчас ' + st.wxErr : '') : w.baked ? 'Сотрудник30: MET Norway (yr.no) — прогноз от ' + (w.updated ? dm(w.updated) : '—') + '; эта версия сайта не выходит в интернет, прогноз обновляется раз в день'
+                           : 'Сотрудник30: MET Norway (yr.no), получена в ' + hm(new Date(st.wxGot)) + (st.wxErr ? ' — сейчас ' + st.wxErr : ''))
+                : (st.wxErr ? 'Сотрудник30 не загрузилась: ' + st.wxErr + '.' : 'Загружаю погоду…');
     var al = alOf(w), lv = al.reduce(function(a, x){ return Math.max(a, x.lv || 1); }, 0);
     win.innerHTML = '<button type="button" class="skyx" aria-label="Закрыть">×</button><h3>Поляны, ул. Терехина, 14</h3><div class="big">' + svg(iconFor(st)) + '<b>' + (tempOf(st) != null ? deg(tempOf(st)) : st.time) + '</b><span>' + esc(w ? w.text : st.phase) + '</span></div>' +
       (al.length ? '<div class="alerts' + (lv >= 2 ? ' l2' : '') + '"><b>Предупреждение · ближайшие 24 часа</b>' + al.map(function(a){ return '<div>' + esc(a.text) + '</div>'; }).join('') + '</div>' : '') +
@@ -6213,7 +6288,7 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
       if (!o.isMesh || !o.material) return;
       const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m) return;
       const lit = !m.isMeshBasicMaterial, solid = !(m.transparent && m.opacity < .99) && o.visible !== false;
-      const cast = lit && solid && !terSet.has(o), recv = lit;
+      const cast = o.userData.__batch ? o.castShadow : lit && solid && !terSet.has(o) && !(window.__t14flat && window.__t14flat.has(o)), recv = lit;   // 28.11.2026: в земле и вровень с ней — без тени (speed_part); склейка — как её части (batch_part делит по тени)
       if (o.castShadow !== cast || o.receiveShadow !== recv){ o.castShadow = cast; o.receiveShadow = recv; changed = true; }
       if (!o.userData._sh && recv){ o.userData._sh = 1; (Array.isArray(o.material) ? o.material : [o.material]).forEach(mm => { mm.needsUpdate = true; }); }
     });
@@ -6322,6 +6397,7 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
     const m = o.material, g = o.geometry, pos = g.attributes.position; if (!pos || pos.itemSize !== 3) return null;
     if (m.alphaMap || m.wireframe || m.blending !== THREE.NormalBlending || m.isShaderMaterial || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return null;
     if (m.map && (!g.attributes.uv || !(m.isMeshLambertMaterial || m.isMeshBasicMaterial || m.isMeshStandardMaterial))) return null;
+    if (m.normalMap && !g.attributes.uv) return null;   // 28.11.2026: рельеф поверхностей (relief_part) — карта нормалей без развёртки не склеивается
     if (g.morphAttributes && Object.keys(g.morphAttributes).length) return null;
     if (o.isMesh){ if (!(m.isMeshLambertMaterial || m.isMeshBasicMaterial || m.isMeshStandardMaterial)) return null; if (!g.attributes.normal && !m.isMeshBasicMaterial) return null; return 'mesh'; }   // 16.11.2026: и физические (pbr_part)   // one material: geometry groups do not matter
     if (o.isLineSegments || o.isLineLoop || o.isLine){ if (!(m.isLineBasicMaterial || m.isLineDashedMaterial)) return null; if (m.isLineDashedMaterial && !g.attributes.lineDistance) return null; return o.isLineSegments ? 'seg' : o.isLineLoop ? 'loop' : 'strip'; }
@@ -6330,9 +6406,9 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
   function shown(o, top){ for (let q = o; q && q !== top; q = q.parent) if (!q.visible) return false; return true; }
   function matKey(o, kind){
     const m = o.material, op = Math.round((m.transparent ? m.opacity : 1) * 100);
-    return [kind === 'mesh' ? (m.isMeshBasicMaterial ? 'B' : m.isMeshStandardMaterial ? 'P' + Math.round(m.roughness * 20) + '/' + Math.round(m.metalness * 20) + '/' + Math.round((m.envMapIntensity || 1) * 10) : 'L') : 'S', m.side, m.transparent ? 1 : 0, op, m.depthWrite ? 1 : 0, m.depthTest ? 1 : 0,
+    return [o.castShadow ? 'C' : 'c', kind === 'mesh' ? (m.isMeshBasicMaterial ? 'B' : m.isMeshStandardMaterial ? 'P' + Math.round(m.roughness * 20) + '/' + Math.round(m.metalness * 20) + '/' + Math.round((m.envMapIntensity || 1) * 10) : 'L') : 'S', m.side, m.transparent ? 1 : 0, op, m.depthWrite ? 1 : 0, m.depthTest ? 1 : 0,
             m.polygonOffset ? m.polygonOffsetFactor + '/' + m.polygonOffsetUnits : '-', m.flatShading ? 1 : 0, m.fog ? 1 : 0, o.renderOrder || 0,
-            m.map ? m.map.uuid : '-', m.isLineDashedMaterial ? 'D' + m.dashSize + '/' + m.gapSize + '/' + m.scale : '-'].join(',');
+            m.map ? m.map.uuid : '-', m.normalMap ? m.normalMap.uuid : '-', m.isLineDashedMaterial ? 'D' + m.dashSize + '/' + m.gapSize + '/' + m.scale : '-'].join(',');
   }
   const G = new Map();   // top group -> {sig, batches:[], hotUntil, items}
   const mInv = new THREE.Matrix4(), mRel = new THREE.Matrix4(), nMat = new THREE.Matrix3(), v = new THREE.Vector3(), c = new THREE.Color(), ce = new THREE.Color();
@@ -6344,7 +6420,7 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
       const m = o.material, vis = shown(o, top) && o.visible;
       const e = o.matrixWorld.elements;
       sig = (sig * 31 + o.id * 7 + o.geometry.id * 13 + m.id * 17 + (vis ? 1 : 2) + e[12] * 3.1 + e[13] * 5.3 + e[14] * 7.7 + e[0] * 11 + e[2] * 13 + e[5] * 19 + (m.opacity || 0) * 101 + (m.transparent ? 3 : 0)
-             + m.color.getHex() * 1e-3 + (m.emissive ? m.emissive.getHex() * 1e-4 : 0) + m.side * 5) % 1e12;
+             + m.color.getHex() * 1e-3 + (m.emissive ? m.emissive.getHex() * 1e-4 : 0) + m.side * 5 + (o.castShadow ? 23 : 0)) % 1e12;   // 28.11.2026: и тень (speed_part снимает её с того, что в земле)
       n++; list.push({o, k, vis});
     });
     return {list, sig: sig + ':' + n};
@@ -6373,7 +6449,7 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
     for (const [, gr] of groups){
       if (gr.list.length < 2) { gr.list.forEach(it => { const i = items.indexOf(it); if (i >= 0) items.splice(i, 1); }); continue; }   // one object: nothing to gain
       const mesh = gr.kind === 'mesh', NV = gr.nv;
-      const m00 = gr.list[0].o.material, UV = m00.map ? new Float32Array(NV * 2) : null, LD = m00.isLineDashedMaterial ? new Float32Array(NV) : null;
+      const m00 = gr.list[0].o.material, UV = (m00.map || m00.normalMap) ? new Float32Array(NV * 2) : null, LD = m00.isLineDashedMaterial ? new Float32Array(NV) : null;
       const HI = !!window.__t14pbr, CK = HI ? 65535 : 255, P = new Float32Array(NV * 3), C = HI ? new Uint16Array(NV * 3) : new Uint8Array(NV * 3), N = mesh ? new Int8Array(NV * 3) : null, EM = mesh ? new Uint8Array(NV * 3) : null;
       const I = NV > 65535 ? new Uint32Array(gr.ni) : new Uint16Array(gr.ni);
       let vo = 0, io = 0;
@@ -6414,7 +6490,7 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
       if (m0.map) common.map = m0.map;
       if (!mesh) bm = m0.isLineDashedMaterial ? new THREE.LineDashedMaterial(Object.assign(common, {dashSize: m0.dashSize, gapSize: m0.gapSize, scale: m0.scale})) : new THREE.LineBasicMaterial(common);
       else if (m0.isMeshBasicMaterial) bm = new THREE.MeshBasicMaterial(common);
-      else if (m0.isMeshStandardMaterial){ bm = new THREE.MeshStandardMaterial(Object.assign(common, {roughness: m0.roughness, metalness: m0.metalness, envMapIntensity: m0.envMapIntensity, flatShading: !!m0.flatShading})); bm.onBeforeCompile = emisHook; bm.customProgramCacheKey = () => 't14emisP'; }
+      else if (m0.isMeshStandardMaterial){ bm = new THREE.MeshStandardMaterial(Object.assign(common, {roughness: m0.roughness, metalness: m0.metalness, envMapIntensity: m0.envMapIntensity, flatShading: !!m0.flatShading}, m0.normalMap ? {normalMap: m0.normalMap, normalScale: m0.normalScale.clone()} : {})); const rf = m0.normalMap && window.__t14reliefHook; bm.onBeforeCompile = rf ? sh => { emisHook(sh); rf(sh); } : emisHook; bm.customProgramCacheKey = () => rf ? 't14emisPrf' : 't14emisP'; }   // 28.11.2026: рельеф гаснет издали (relief_part)
       else { bm = new THREE.MeshLambertMaterial(Object.assign(common, {flatShading: !!m0.flatShading})); bm.onBeforeCompile = emisHook; bm.customProgramCacheKey = () => 't14emis'; }
       const b = mesh ? new THREE.Mesh(bg, bm) : new THREE.LineSegments(bg, bm);
       b.userData.__batch = 1; b.raycast = noRay; b.renderOrder = gr.list[0].o.renderOrder || 0; b.matrixAutoUpdate = false;
@@ -6631,6 +6707,178 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
   const _render = renderer.render.bind(renderer);
   renderer.render = function (sc, cam) {
     if (sc === scene) { const now = performance.now(); try { scan(now); watch(); liveLights(); envUpdate(now); shadowFit(); } catch (e) { console.warn('pbr', e); } }
+    return _render(sc, cam);
+  };
+})();
+/* ---- 3D: поверхности с рельефом (28.11.2026, задача реестра № 399) — этап 2 из 4 плана «3D как модель дома» (16.11.2026).
+   Свет ложится по шву кладки, по ребру профлиста, по зерну асфальта и бетона: карты нормалей (normal map) считаются в браузере
+   из тех же рисунков, что и цвет стен и кровель (detail_part.js: DT — кирпич, панели, штукатурка, профлист, сэндвич, бетон,
+   рулонная кровля, плиты), плюс земля (зерно рельефа, 7 м), асфальт, бетон, газон, грунт и щебень площадок (front, parking).
+   Размеры — физические, в метрах: шов кладки 10–12 мм при кирпиче 250 × 65 (рисунок DT.brick), ребро профлиста ≈ 21 мм с шагом 200 мм
+   (рисунок DT.metal: 5 рёбер на метр), шов панели 10 мм; зерно — мелкий шум без рисунка (раскладку плитки и брусчатки не придумываем).
+   Шероховатость и блеск — по виду материала (крашеный профлист и сэндвич глаже, кирпич и асфальт — матовые; металличность 0 — краска).
+   Высоты земли не трогаются: рельеф участка — по отметкам топосъёмки 2016 г. (S.terrain, data3d.py), здесь только фактура.
+   Только на «Высоком» вместе с физическими материалами (pbr_part). ?relief=0 в адресе — выключить на устройстве, ?relief=1 — включить. */
+;(function(){
+  if (!window.__t14pbr) return;
+  let on = true;
+  try { const q = new URLSearchParams(location.search).get('relief'); if (q === '0' || q === '1') localStorage.setItem('t14.relief', q); const _st = localStorage.getItem('t14.relief'); on = _st === '1' || (_st !== '0' && !/iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent)); } catch (e) { }   // 28.11 (Claude): на телефоне по умолчанию выключен — плавность важнее (слово Т. В.: 120 кадров/с)
+  if (!on) return;
+  window.__t14relief = true;
+
+  // ---------- шум без швов на плитке: целочисленный хеш, гладкая интерполяция, период = целое число ячеек ----------
+  function hash(i, j, s){ let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+  function vn(u, v, fu, fv, s){
+    const x = u * fu, y = v * fv, x0 = Math.floor(x), y0 = Math.floor(y), tx = x - x0, ty = y - y0, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+    const g = (i, j) => hash(((i % fu) + fu) % fu, ((j % fv) + fv) % fv, s);
+    const a = g(x0, y0) + (g(x0 + 1, y0) - g(x0, y0)) * sx, b = g(x0, y0 + 1) + (g(x0 + 1, y0 + 1) - g(x0, y0 + 1)) * sx;
+    return a + (b - a) * sy - .5;
+  }
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // shallow recess of width w (m) and depth d (m) with soft edges at distance x (m) from the seam line
+  const seam = (x, w, d) => -d * (1 - ss(w * .5, w * .5 + .004, Math.abs(x)));
+
+  // ---------- рисунки высот (метры), u и v — доли плитки (v вверх), тот же рисунок, что и у цвета ----------
+  // tile: [ширина, высота] плитки в метрах, px: размер карты, f(u, v) → высота
+  const RK = {
+    brick: { tile: [1.04, .616], px: [512, 256], rough: .9, f(u, v){        // DT.brick: 8 рядов по 4 кирпича, ряды вперевязку, шов ≈ 12 мм
+      const yr = (1 - v) * 8, r = Math.floor(yr), fy = yr - r, xr = u * 4 + (r % 2 ? -.5 : 0), c = Math.floor(xr), fx = xr - c;
+      const jx = .012 / 1.04 * 4, jy = .012 / .616 * 8;   // шов в долях кирпича
+      const ex = Math.min(fx, 1 - fx), ey = Math.min(fy, 1 - fy);
+      const inB = ss(jx * .5, jx * .5 + .02, ex) * ss(jy * .5, jy * .5 + .06, ey);
+      return -.009 * (1 - inB) + inB * (.0007 * (hash(c & 3, r, 11) - .5) + .0004 * vn(u, v, 64, 32, 3)); } },
+    panel: { tile: [6, 1.2], px: [512, 128], rough: .86, f(u, v){            // DT.panel: стык панелей сверху и слева, мелкие раковины
+      return seam(Math.min(u, 1 - u) * 6, .012, .008) + seam(Math.min(v, 1 - v) * 1.2, .012, .008) + .0006 * vn(u, v, 128, 32, 5); } },
+    plaster: { tile: [3, 3], px: [256, 256], rough: .92, f(u, v){ return .0009 * vn(u, v, 96, 96, 7) + .0006 * vn(u, v, 24, 24, 8); } },
+    metal: { tile: [1, 1], px: [256, 8], rough: .5, f(u){        // DT.metal: трапеция, 5 рёбер на метр, высота ≈ 21 мм
+      const t = (u * 5) % 1; return .021 * (t < .06 ? ss(0, .06, t) : t < .22 ? 1 : t < .28 ? 1 - ss(.22, .28, t) : 0); } },
+    sandwich: { tile: [6, 1], px: [256, 256], rough: .6, f(u, v){   // DT.sandwich: неглубокий рифт каждые 125 мм, стык панелей внизу
+      const yr = (1 - v) * 8, d = Math.min(yr % 1, 1 - yr % 1) / 8; return seam(d, .006, .0015) + seam(Math.min(v, 1 - v), .014, .008); } },
+    concrete: { tile: [2, 1], px: [256, 128], rough: .93, f(u, v){
+      const p = vn(u, v, 160, 80, 9); return .0008 * vn(u, v, 40, 20, 10) - (p > .38 ? .0015 : 0); } },
+    bitumen: { tile: [4, 4], px: [256, 256], rough: .88, f(u, v){              // DT.bitumen: посыпка и шов рулона сверху (наплавленный, чуть выше)
+      return .0008 * vn(u, v, 256, 256, 12) + .003 * (1 - ss(.006, .012, Math.min(v, 1 - v) * 4)); } },
+    slab: { tile: [6, 1.5], px: [512, 128], rough: .9, f(u, v){ return seam(Math.min(u, 1 - u) * 6, .015, .01) + seam(Math.min(v, 1 - v) * 1.5, .015, .01) + .0005 * vn(u, v, 128, 32, 13); } },
+    // земля и площадки (у них нет рисунка цвета: только фактура)
+    grain: { tile: [7, 7], px: [512, 512], rough: 1, f(u, v){ return .012 * vn(u, v, 14, 14, 21) + .004 * vn(u, v, 70, 70, 22) + .0015 * vn(u, v, 256, 256, 23); } },
+    asphalt: { tile: [4, 4], px: [512, 512], rough: .95, f(u, v){ return .004 * vn(u, v, 10, 10, 31) + .0012 * vn(u, v, 256, 256, 32) + .0008 * vn(u, v, 128, 128, 33); } },
+    gconcrete: { tile: [2, 2], px: [256, 256], rough: .9, f(u, v){ const p = vn(u, v, 160, 160, 41); return .0015 * vn(u, v, 8, 8, 42) - (p > .4 ? .0012 : 0); } },
+    lawn: { tile: [2, 2], px: [256, 256], rough: 1, f(u, v){ return .006 * vn(u, v, 128, 128, 51) + .008 * vn(u, v, 6, 6, 52); } },
+    gravel: { tile: [2, 2], px: [256, 256], rough: 1, f(u, v){ return .005 * Math.abs(vn(u, v, 96, 96, 61)) * 2 + .002 * vn(u, v, 192, 192, 62); } },
+  };
+  const SURFK = { asphalt: 'asphalt', concrete: 'gconcrete', porch: 'gconcrete', steps: 'gconcrete', tiles: 'gconcrete', paving: 'gconcrete', lawn: 'lawn', soil: 'gravel', gravel: 'gravel' };
+
+  // ---------- карта нормалей из высот: наклон в метрах на метр, OpenGL-оси (зелёный — вверх по v) ----------
+  const NMT = {};
+  function nmap(kind){
+    if (NMT[kind]) return NMT[kind];
+    const K = RK[kind], W = K.px[0], H = K.px[1], du = K.tile[0] / W, dv = K.tile[1] / H, h = new Float32Array(W * H), d = new Uint8Array(W * H * 4);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) h[j * W + i] = K.f((i + .5) / W, (j + .5) / H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++){
+      const hx = (h[j * W + (i + 1) % W] - h[j * W + (i + W - 1) % W]) / (2 * du), hy = (h[((j + 1) % H) * W + i] - h[((j + H - 1) % H) * W + i]) / (2 * dv);
+      const l = Math.hypot(hx, hy, 1), k = (j * W + i) * 4;
+      d[k] = Math.round((-hx / l * .5 + .5) * 255); d[k + 1] = Math.round((-hy / l * .5 + .5) * 255); d[k + 2] = Math.round((1 / l * .5 + .5) * 255); d[k + 3] = 255;
+    }
+    const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+    t.repeat.set(1 / K.tile[0], 1 / K.tile[1]);   // без цветной карты (площадки) — свой масштаб; с цветной — её масштаб (тот же рисунок)
+    try { t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); } catch (e) { }   // 4: дешевле на телефоне
+    t.needsUpdate = true; t.name = 't14nm_' + kind;
+    return (NMT[kind] = t);
+  }
+
+  // ---------- издали рельеф гаснет: 30 м — весь, 90 м — нет (шов кладки и ребро профлиста там меньше точки экрана — иначе рябь) ----------
+  function fade(sh){
+    if (sh.fragmentShader.indexOf('t14f') >= 0) return;
+    const ch = THREE.ShaderChunk.normal_fragment_maps; if (ch.indexOf('mapN.xy *= normalScale;') < 0) return;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>',
+      'float t14f = clamp((90.0 - length(vViewPosition)) / 60.0, 0.0, 1.0);\n' + ch.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * t14f;'));
+  }
+  window.__t14reliefHook = fade;
+
+  // ---------- какой материал у сетки ----------
+  let byMap = new Map(), byMapN = -1;
+  function mapKinds(){
+    if (typeof DTEX === 'undefined') return byMap;
+    const ks = Object.keys(DTEX); if (ks.length === byMapN) return byMap; byMapN = ks.length;
+    byMap = new Map(); ks.forEach(k => { if (RK[k]) byMap.set(DTEX[k], k); }); return byMap;
+  }
+  function kindOf(o, m){
+    if (o === terrain) return 'grain';
+    if (m.map) return mapKinds().get(m.map) || null;
+    const u = o.userData || {};
+    if (u.kind === 'park') return 'asphalt';
+    if (u.kind === 'surf' && u.sf) return SURFK[u.sf.kind] || null;
+    if (m.normalMap && m.normalMap.name && m.normalMap.name.indexOf('t14nm_') === 0) return m.normalMap.name.slice(6);   // склейка (batch_part) переносит карту
+    return null;
+  }
+  // площадки: развёртка по плану, метры (у сеток площадок её нет)
+  function planUV(g){
+    if (!g || g.attributes.uv || !g.attributes.position) return;
+    const p = g.attributes.position, uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++){ uv[i * 2] = p.getX(i); uv[i * 2 + 1] = -p.getZ(i); }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
+  const done = new WeakSet();
+  function apply(o){
+    if (!o.isMesh || Array.isArray(o.material)) return;
+    const m = o.material; if (!m || !m.isMeshStandardMaterial) return;
+    const k = kindOf(o, m); if (!k) return;
+    if (!m.map) planUV(o.geometry);
+    if (done.has(m)) return; done.add(m);
+    const K = RK[k];
+    if (!m.normalMap) { m.normalMap = nmap(k); m.normalScale.set(1, 1); m.needsUpdate = true; }
+    if (!o.userData.__batch && !m.__t14rf) {                                        // склейка ставит ту же добавку сама (batch_part)
+      m.__t14rf = 1; const b0 = m.onBeforeCompile, key = m.customProgramCacheKey.call(m);
+      m.onBeforeCompile = function (sh, r) { b0.call(this, sh, r); fade(sh); }; m.customProgramCacheKey = () => key + '|t14rf'; m.needsUpdate = true;
+    }
+    if (!o.userData.__batch) { m.roughness = K.rough; m.metalness = K.metal || 0; }   // склейка берёт их от исходных (ключ склейки — по ним)
+  }
+
+  // перед склейкой слоя (batch_part → __t14pbrPrep) и по сцене, когда в ней что-то поменялось
+  const prep0 = window.__t14pbrPrep;
+  window.__t14pbrPrep = function (top) { if (prep0) prep0(top); top.traverse(apply); };
+  let lastN = -1, again = 0, scanT = 0;
+  const _render = renderer.render.bind(renderer);
+  renderer.render = function (sc, cam) {
+    if (sc === scene) {
+      const now = performance.now();
+      if (now - scanT > 1000) { scanT = now;
+        let n = 0; scene.traverse(() => { n++; });
+        if (n !== lastN) { lastN = n; again = 3; }                                       // новые сетки: и ещё пару раз (материалы меняет pbr_part, склейка — batch_part)
+        if (again > 0) { again--; try { scene.traverse(apply); } catch (e) { console.warn('relief', e); } }
+      }
+    }
+    return _render(sc, cam);
+  };
+})();
+/* ---- 3D: скорость на iPhone (28.11.2026, задача реестра № 401) — этап 4 из 4 плана «3D как модель дома» (16.11.2026).
+   Тени: то, что лежит в земле или вровень с ней (водопровод, канализация, газ под землёй, кабели в земле, люки, асфальт и газоны,
+   границы участков), тень не отбрасывает — её не видно, а теневой проход считал эти треугольники каждый раз.
+   Признак — по месту, а не по слою: верх предмета ниже земли в его середине + 12 см. Такие сетки — в window.__t14flat;
+   sky_part (shadowFlags, раз в секунду) их тень больше не включает. Вид не меняется.
+   Остальное этапа 4 — assets/perf.js (чёткость iPhone 2,25–2,5×, тени 2048, площадки 2,5 м, тени в покое — когда нужно). */
+;(function(){
+  if (!window.__t14pbr) return;                     // тени — только на «Высоком» (там же pbr_part)
+  const box = new THREE.Box3(), seen = new WeakSet(), FLAT = window.__t14flat = new WeakSet(), ST = window.__t14speed = { n: 0, off: 0 };
+  function flat(o){
+    if (!o.isMesh || o.userData.__batch || seen.has(o)) return;
+    const g = o.geometry; if (!g || !g.attributes || !g.attributes.position) return;
+    seen.add(o);
+    if (!g.boundingBox) g.computeBoundingBox();
+    box.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+    if (!isFinite(box.max.y)) return;
+    const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2; ST.n++;
+    if (box.max.y < gy(zat(cx + CX, CY - cz)) + .12) { FLAT.add(o); o.castShadow = false; ST.off++; }
+  }
+  const prep0 = window.__t14pbrPrep;
+  window.__t14pbrPrep = function (top) { if (prep0) prep0(top); top.updateMatrixWorld(true); top.traverse(flat); };
+  let lastN = -1, scanT = 0;
+  const _render = renderer.render.bind(renderer);
+  renderer.render = function (sc, cam) {
+    if (sc === scene) { const now = performance.now();
+      if (now - scanT > 1500) { scanT = now; let n = 0; scene.traverse(() => { n++; });
+        if (n !== lastN) { lastN = n; try { scene.updateMatrixWorld(); scene.traverse(flat); } catch (e) { console.warn('speed', e); } } } }
     return _render(sc, cam);
   };
 })();

@@ -42,7 +42,8 @@ async function openView(html, hash, data = {}, files = {}) {
   };
   ctx.window = ctx;
   // 16.11 (Рекс, CG-40): на странице продаж первым идёт ранний редирект старых адресов «Структуры» — берём скрипт, который рисует #view
-  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => /getElementById\(['"]view['"]\)/.test(s));
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script[^>]*>/gi)]   // 29.11.2026 (агент bezopasnost): CodeQL 1583 — и «</script >», и верхний регистр
+    .map(m => m[1]).find(s => /getElementById\(['"]view['"]\)/.test(s));
   assert.ok(script, 'нет скрипта страницы с #view');
   vm.runInNewContext(script, ctx);
   await new Promise(resolve => setImmediate(resolve));
@@ -56,7 +57,8 @@ async function openView(html, hash, data = {}, files = {}) {
 
 // 16.11 (Рекс, CG-40): старые адреса «Структуры» на странице продаж ведут на struct.html до загрузки данных; обычный вход — без редиректа
 function redirectOf(html, hash) {
-  const early = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => /struct\.html/.test(s) && /location\.replace/.test(s) && !/getElementById\(['"]view['"]\)/.test(s));
+  const early = [...html.matchAll(/<script>([\s\S]*?)<\/script[^>]*>/gi)]   // 29.11.2026 (агент bezopasnost): CodeQL 1584
+    .map(m => m[1]).find(s => /struct\.html/.test(s) && /location\.replace/.test(s) && !/getElementById\(['"]view['"]\)/.test(s));
   assert.ok(early, 'нет раннего редиректа старых адресов «Структуры»');
   let to = null; vm.runInNewContext(early, {location: {hash, replace(u) { to = u; }}});
   return to;

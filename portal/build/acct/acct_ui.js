@@ -122,6 +122,7 @@
     var qf = el('div', 'iform'), qs = el('p', 'ifoot');
     qf.append(el('p', 'ihdr', 'Вход на этом устройстве'), qs);
     s.body.insertBefore(qf, f);
+    mxBind(s, f, p);   // 29.11.2026, решение Т. В.: «кнопка „Привязать MAX“ в профиле портала — сделать»
     function qlStatus() {
       return A.ql.get().then(function (q) {
         q = q && q.l === p.login ? q : null;
@@ -168,6 +169,61 @@
       var npw = np.lastChild.value; busy(go, true); A.changePw(npw).then(function () { busy(go, false); np.lastChild.value = ''; A.ql.off().then(function () { s.close(); toast('Пароль сменён — на других устройствах войдите заново'); lockScreen({ pw: npw }); }); }, function (e) { busy(go, false); msg(f, e.message, true); });
     });
     out.addEventListener('click', function () { if (out.dataset.arm) { A.ql.off().then(A.forget).then(function () { s.close(); toast('Личный вход на этом устройстве выключен'); G.dispatchEvent(new Event('t14acct')); }); } else { out.dataset.arm = 1; out.textContent = 'Точно выйти? Нажмите ещё раз'; } });
+  }
+
+  // ---------------- «Привязать MAX» (29.11.2026, решение Т. В.): та же привязка по MAX ID, что «Войти через MAX» на странице входа, — для уже вошедшего.
+  //   Код «портал КОД» → бот «Фабрика» в MAX проверяет, что пишет сотрудник, и сразу записывает MAX ID в этот вход («Пустить» не нужно).
+  //   Потом «Войти через MAX» на новом устройстве открывает этот же вход. Сервер: MxLogin.gs (op mxreq bind / mxget), бот MAX — mx_portalClaim.
+  var MX_BOT = 'https://max.ru/example1';
+  function mxBind(s, before, p) {
+    var mf = el('div', 'iform'), st = el('p', 'ifoot'), go = btn('Привязать MAX'), area = el('div'), R = null, timer = null;
+    area.style.cssText = 'display:grid;gap:12px'; area.hidden = true;
+    function said(nm) { return 'MAX привязан' + (nm && nm !== '1' ? ': ' + nm.replace(/\.$/, '') : '') + '. На новом устройстве входите кнопкой «Войти через MAX».'; }
+    mf.append(el('p', 'ihdr', 'MAX'), st, area, go);
+    s.body.insertBefore(mf, before);
+    var was = lsGet('t14.mxb.' + p.login);
+    st.textContent = was ? said(was) + ' Привязать другой MAX — кнопка ниже.'
+      : 'Привяжите свой MAX — тогда на новом телефоне или компьютере можно входить кнопкой «Войти через MAX», без пароля, и бот «Фабрика» узнаёт вас по MAX ID.';
+    if (was) go.textContent = 'Привязать заново';
+    function stop() { if (timer) clearTimeout(timer); timer = null; }
+    function done(t, bad) { stop(); R = null; area.innerHTML = ''; area.hidden = true; busy(go, false); go.hidden = false; msg(mf, t, bad); }
+    function vis() { if (!document.hidden && R) poll(); }
+    var obs = new MutationObserver(function () { if (!mf.isConnected) { stop(); R = null; obs.disconnect(); document.removeEventListener('visibilitychange', vis); } });
+    obs.observe(document.body, { childList: true });
+    function poll() {
+      stop(); if (!R || !mf.isConnected) return;
+      if (Date.now() - R.t > 115 * 60e3) return done('Код устарел — нажмите «Привязать MAX» ещё раз.', true);
+      if (document.hidden) { timer = setTimeout(poll, 3000); return; }
+      A.api('mxget', { code: R.code, rid: R.rid }).then(function (r) {
+        if (!R) return;
+        if (r.st === 'bound') {
+          lsSet('t14.mxb.' + p.login, r.name || '1');
+          st.textContent = said(r.name); done(''); go.textContent = 'Привязать заново'; toast('MAX привязан'); return;
+        }
+        if (r.st === 'none') return done('Код устарел или уже использован — нажмите «Привязать MAX» ещё раз.', true);
+        timer = setTimeout(poll, Date.now() - R.t < 5 * 60e3 ? 4000 : 9000);
+      }, function () { timer = setTimeout(poll, 9000); });
+    }
+    go.addEventListener('click', function () {
+      if (!crypto.subtle) return msg(mf, 'Этот браузер не умеет — откройте портал в Safari или Chrome.', true);
+      msg(mf, ''); busy(go, true, 'Получаю код…');
+      var rid = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(24)), function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('');
+      crypto.subtle.digest('SHA-256', new TextEncoder().encode(rid)).then(function (h) {
+        var ridh = Array.prototype.map.call(new Uint8Array(h), function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('');
+        return A.api('mxreq', { tok: A.tok(), bind: 1, ridh: ridh, ua: String(navigator.userAgent || '').slice(0, 300) });
+      }).then(function (r) {
+        // старый сервер не знает привязки: ответ без kind — запрос просто истечёт сам, Т. В. ничего не придёт
+        if (!r || r.kind !== 'bind' || !/^\d{6}$/.test(String(r.code))) return done('Привязка заработает после обновления бота — попробуйте позже.', true);
+        R = { rid: rid, code: String(r.code), t: Date.now() };
+        busy(go, false); go.hidden = true; area.innerHTML = ''; area.hidden = false;
+        var g = el('div', 'igroup'); g.appendChild(copyRow('Отправьте боту «Фабрика» в MAX', 'портал ' + R.code)); area.appendChild(g);
+        var ob = el('a', 'ibtn pri'); ob.href = MX_BOT; ob.target = '_blank'; ob.rel = 'noopener'; ob.textContent = 'Открыть бота в MAX'; ob.style.cssText = 'display:flex;align-items:center;justify-content:center;text-decoration:none';
+        var cx = btn('Отмена'); cx.addEventListener('click', function () { done(''); });
+        area.append(ob, el('p', 'ifoot', 'Ждём ваше сообщение боту — отметка появится здесь сама. Код действует 2 часа.'), cx);
+        poll();
+      }, function (e) { done((e && e.message) || 'Не получилось — попробуйте ещё раз.', true); });
+    });
+    document.addEventListener('visibilitychange', vis);
   }
 
   // ---------------- помощник
@@ -443,6 +499,9 @@
       }
       var pwb = b('Войти паролем', 'llink'); pwb.addEventListener('click', function () { pwStep(function (pw) { A.ql.get().then(function (x) { if (x && x.l === me.login) unlock(); else setup(pw); }); }); });
       box.appendChild(pwb);
+      // 26.11.2026, Т. В.: «вход остался без бота» — на экране входа в приложении тоже есть вход по MAX ID (страница входа сразу открывает его)
+      var mxb = b('Войти через MAX — без пароля', 'llink'); mxb.addEventListener('click', function () { location.href = 'login.html#mx'; });
+      box.appendChild(mxb);
     }
     function pad(onFull, n) {
       n = n || 4; var v = '', dots = el('div', 'ilock-dots'), grid = el('div', 'ilock-pad'), busyNow = false;
@@ -507,4 +566,25 @@
   function reloginBtn(cls) { var b = btn('Войти заново', cls == null ? 'pri' : cls); b.addEventListener('click', function () { relogin(); }); return b; }
   G.T14UI = { sheet: sheet, iphone: iphone, account: account, assistant: assistant, check: check, versions: versions, report: report, field: field, btn: btn, msg: msg, busy: busy, copyRow: copyRow, el: el, esc: esc, toast: toast,
     expired: expired, expiredText: EXPIRED_TXT, relogin: relogin, reloginBtn: reloginBtn, lock: lockScreen };
+})(window);
+/* 26.11.2026, Т. В.: «счётчик ставь», «ошибки на телефонах — устанавливай». Свой счётчик посещений и журнал ошибок устройства:
+   страница с устройства — не чаще раза в 30 минут; ошибок — не больше трёх за открытие страницы. Данные — в служебной таблице под 1c@ (сводка — «Управление»). */
+(function (G) {
+  'use strict';
+  var A = G.T14Acct; if (!A || !A.api || !A.inApp || !A.inApp()) return;
+  function page() { return (location.pathname.split('/').pop() || 'home.html').replace(/\.html$/, '').replace(/[^A-Za-z0-9_.\-]/g, '').slice(0, 40) || 'home'; }
+  function dev() { var u = navigator.userAgent; return /iPhone|iPad|iPod/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : 'компьютер'; }
+  function send(op, o) { try { o.tok = A.tok() || ''; o.page = page(); o.dev = dev(); o.ver = String((G.T14_VERSION || {}).v || ''); A.api(op, o).catch(function () { /* нет связи — не страшно */ }); } catch (e) { /* счётчик не мешает странице */ } }
+  try {
+    var k = 't14.vs.' + page(), t = +localStorage.getItem(k) || 0;
+    if (Date.now() - t > 18e5) { localStorage.setItem(k, String(Date.now())); setTimeout(function () { send('vshit', {}); }, 2500); }
+  } catch (e) { /* без памяти браузера — без счётчика */ }
+  var n = 0, seen = {};
+  function err(msg, src, line) {
+    msg = String(msg || '').slice(0, 300);
+    if (!msg || seen[msg] || n >= 3 || /^Script error\.?$/.test(msg) || /ResizeObserver loop/.test(msg)) return;
+    seen[msg] = 1; n++; send('vserr', { msg: msg, src: String(src || '').split('/').pop().split('?')[0].slice(0, 80), line: +line || 0 });
+  }
+  G.addEventListener('error', function (e) { if (e && e.message) err(e.message, e.filename, e.lineno); });
+  G.addEventListener('unhandledrejection', function (e) { var r = e && e.reason; err('Promise: ' + String((r && r.message) || r), '', 0); });
 })(window);

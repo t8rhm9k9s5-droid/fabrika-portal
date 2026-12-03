@@ -39,11 +39,39 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
 .pc-day>.pc-list{margin-top:8px}
 .pc-sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(min-width:720px){.pc-sum{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .pc-svc{text-align:left;border:0;border-radius:16px;padding:12px 14px;background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.06)}.pc-svc b{display:block;font-size:26px;line-height:1.1}.pc-svc small{display:block;margin-top:2px}.pc-svc.on{outline:2px solid var(--ios-blue,#0a84ff)}.pc-svc:focus-visible{outline:2px solid var(--ios-blue,#0a84ff)}
+/* 29.11.2026, решение Т. В. (опрос ~19:20): «Поручения и вопросы» — поручения Т. В., решения опросов, вопросы сотрудникам, планы.
+   Данных в странице нет: список отдаёт бот (op 'sec', part 'tvt') по личному входу — администраторам всё, руководителю его строки. */
+.tv{margin:18px 0 6px}.tv h2{font:600 20px/1.25 var(--f-display);margin:0 0 4px;color:var(--ios-label)}
+.tv-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 8px}@media(min-width:720px){.tv-sum{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.tv-sum button{text-align:left;border:0;border-radius:14px;padding:10px 12px;background:var(--ios-group);color:inherit;font:inherit;cursor:pointer;box-shadow:0 0 0 .5px var(--ios-sep);transition:transform .15s ease-out,box-shadow .15s ease-out;min-height:44px}
+.tv-sum button b{display:block;font:600 22px/1.1 var(--f-display)}.tv-sum button small{display:block;margin-top:2px;font-size:13px;color:var(--ios-2)}
+.tv-sum button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--t-press,#0866c6)}.tv-sum button:hover{transform:translateY(-1px)}.tv-sum button:focus-visible{outline:2px solid var(--ios-blue,#0a84ff);outline-offset:2px}
+.tv-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px}
+.tv-bar select,.tv-bar input{font:15px var(--f-body);color:var(--ios-label);background:var(--ios-fill);border:0;border-radius:10px;padding:9px 10px;min-height:40px;max-width:100%}
+.tv-bar input{flex:1 1 180px}.tv-bar select{flex:0 1 260px}
+.tv-st{font:600 11.5px var(--f-body);border-radius:999px;padding:2px 8px}
+.tv-st.work{background:color-mix(in srgb,var(--t-indigo,#5856d6) 16%,transparent);color:var(--t-indigo,#5856d6)}
+.tv-st.emp{background:color-mix(in srgb,var(--t-orange,#c93400) 16%,transparent);color:var(--t-orange,#c93400)}
+.tv-st.tv{background:color-mix(in srgb,var(--t-red,#d70015) 14%,transparent);color:var(--t-red,#d70015)}
+.tv-st.plan{background:color-mix(in srgb,var(--t-press,#0866c6) 14%,transparent);color:var(--t-press,#0866c6)}
+.tv-st.done{background:color-mix(in srgb,var(--t-green,#248a3d) 14%,transparent);color:var(--t-green,#248a3d)}
+.pc-card.tv-late{box-shadow:0 0 0 1.5px var(--t-red,#d70015)}
+.tv-last{margin-top:6px;font-size:13.5px;color:var(--ios-2)}
+.tv-more{margin-top:10px;border:0;border-radius:12px;padding:10px 14px;background:var(--ios-fill);color:var(--ios-label);font:600 14px var(--f-body);cursor:pointer;min-height:44px}
+.tv-note{background:var(--ios-group);border-radius:14px;padding:12px 14px;box-shadow:0 0 0 .5px var(--ios-sep);font-size:15px;color:var(--ios-label)}
+.tv-note button{margin-top:8px}
+.tv-skel{height:62px;border-radius:14px;background:var(--ios-fill);margin-top:10px;animation:tvp 1.2s ease-in-out infinite alternate}
+@keyframes tvp{from{opacity:.55}to{opacity:1}}@media(prefers-reduced-motion:reduce){.tv-skel{animation:none}.tv-sum button{transition:none}}
 </style>
 <main class="ios" id="poruch">
   <a class="back" href="home.html">Главная</a>
   <h1>Поручения</h1>
   <p class="lead">Всё невыполненное в одном месте: что поставлено на контроль отметкой бота, поручения руководства, задачи утренних совещаний и контрольные точки офисов продаж.</p>
+  <section class="tv" id="tvBox" aria-labelledby="tvH">
+    <h2 id="tvH">Поручения и вопросы</h2>
+    <p class="lead" id="tvLead">Поручения Т. В., решения из опросов, вопросы сотрудникам и кто не ответил, запланированные письма и задания — со статусами.</p>
+    <div id="tvView"><div class="tv-skel"></div></div>
+  </section>
   <div id="pcSum" class="pc-sum"></div>
   <div class="pc-chips" id="pcChips" role="group" aria-label="Источник"></div>
   <div id="pcView"><p class="lead">Загружаю…</p></div>
@@ -155,5 +183,88 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     if (window.T14Live && T14Live.bin) { T14Live.bin('poruch.bin').then(function (Z) { if (Z && Z.v) { D = Z; render(); } }).catch(function () {}); return; }
     if (++tries < 40) setTimeout(wait, 250);
   })();
+})();
+</script>
+<script>
+// 29.11.2026, решение Т. В.: «Поручения и вопросы». Список приходит от скрипта бота (op 'sec', part 'tvt') после проверки личного входа:
+//   администраторам (Т. В., А. В. Сотрудник1, А. В. Сотрудник32) — всё, руководителю — строки, где он ответственный или руководитель ответственного.
+//   Без личного входа — только подсказка. Кэш — на этом устройстве 10 минут, привязан к личному входу (выход — кэш не показывается).
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10), CK = 't14.secc.tvt';
+  var ST = [['open', 'Открытые'], ['work', 'Делается'], ['emp', 'Ждём сотрудника'], ['tv', 'Ждём Т. В.'], ['plan', 'Запланировано'], ['done', 'Сделано']];
+  var D = null, R = null, BUSY = false, F = 'open', WHO = '', Q = '', LIM = 40;
+  try { F = sessionStorage.getItem('t14.tv.f') || 'open'; WHO = sessionStorage.getItem('t14.tv.w') || ''; } catch (e) {}
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function dm(s) { s = String(s || ''); return s.length >= 10 ? s.slice(8, 10) + '.' + s.slice(5, 7) : ''; }
+  function me() { try { return window.T14Acct ? T14Acct.me() : JSON.parse(localStorage.getItem('t14.me') || 'null'); } catch (e) { return null; } }
+  function tok() { try { return window.T14Acct ? T14Acct.tok() : localStorage.getItem('t14.tok') || ''; } catch (e) { return ''; } }
+  function cacheGet() { try { var p = me(), c = JSON.parse(localStorage.getItem(CK) || 'null'); return c && p && c.id === p.id && Date.now() - c.t < 10 * 60e3 ? c : null; } catch (e) { return null; } }
+  function cachePut(r) { try { var p = me(); if (p) localStorage.setItem(CK, JSON.stringify({ id: p.id, t: Date.now(), scope: r.scope, data: r.data })); } catch (e) { /* без кэша */ } }
+  function cacheDrop() { try { localStorage.removeItem(CK); } catch (e) {} }
+  function note(t, btn) { return '<div class="tv-note">' + t + (btn ? '<br><button type="button" class="tv-more" id="tvRetry">' + esc(btn) + '</button>' : '') + '</div>'; }
+  function whoKey(r) { return String(r.who || '').split(';')[0].split(' — ')[0].trim(); }
+  function late(r) { return r.due && r.due < today && r.st !== 'done'; }
+  function card(r, adm) {
+    var X = (D && D.data) || {}, K = X.kind || {}, S = X.st || {};
+    return '<div class="pc-card' + (late(r) ? ' tv-late' : '') + '"><div class="pc-what">' + esc(r.what) + '</div><div class="pc-meta">' +
+      '<span class="tv-st ' + esc(r.st) + '">' + esc(S[r.st] || r.st) + '</span><span class="pc-tag">' + esc(K[r.k] || r.k) + '</span>' +
+      (r.due ? '<span class="' + (late(r) ? 'pc-late' : '') + '">срок ' + dm(r.due) + (late(r) ? ' · просрочено' : '') + '</span>' : '') +
+      (r.date ? '<span>от ' + dm(r.date) + '</span>' : '') + '</div><div class="pc-meta"><span>отвечает: ' + esc(r.who) + '</span>' +
+      (r.lead && r.lead !== '—' ? '<span>руководитель: ' + esc(r.lead) + '</span>' : '') + (r.from ? '<span>поручил: ' + esc(r.from) + '</span>' : '') + '</div>' +
+      (r.last ? '<div class="tv-last">' + esc(r.last) + '</div>' : '') + (adm && r.src ? '<div class="pc-meta"><span>источник: ' + esc(r.src) + '</span></div>' : '') + '</div>';
+  }
+  function render() {
+    var v = $('tvView'), p = me();
+    if (!p || p.st === 'pending' || !tok()) { cacheDrop(); v.innerHTML = note('Список виден по личному входу: «Профиль» → «Личный вход». Руководителю — его строки и строки его сотрудников, администраторам — всё.'); return; }
+    if (!D) {
+      if (!R || BUSY) { v.innerHTML = '<div class="tv-skel"></div><div class="tv-skel"></div>'; return; }
+      if (R.err) { v.innerHTML = note('Не получилось открыть список: ' + esc(R.err), 'Повторить'); return; }
+      if (R.pin === 'wait') { v.innerHTML = note(R.sent ? '<b>Подтвердите в Telegram.</b> Бот «Фабрика» прислал кнопку «Да, это я» — нажмите её, затем «Проверить».' : esc(R.why || 'Нужно подтверждение в Telegram.'), 'Проверить'); return; }
+      if (R.none) { v.innerHTML = note(esc(R.why || 'Список ещё не выложен.'), 'Повторить'); return; }
+      v.innerHTML = note('Список пока не открылся: скрипт бота не ответил.', 'Повторить'); return;
+    }
+    var adm = D.scope === 'all', rows = (D.data && D.data.rows) || [];
+    $('tvLead').textContent = adm ? 'Поручения Т. В., решения из опросов, вопросы сотрудникам и кто не ответил, запланированные письма и задания — со статусами. Вы видите всё (администратор).'
+      : 'Ваши строки: где вы отвечаете или руководите ответственным — вопросы, поручения и запланированные письма со статусами.';
+    if (!rows.length) { v.innerHTML = note(D.known === false ? 'Вашей учётной записи нет в штатной структуре портала — строк для вас не нашлось. Если это ошибка, напишите Т. В.' : 'Открытых поручений и вопросов для вас нет.'); return; }
+    var cnt = { open: 0 }; rows.forEach(function (r) { cnt[r.st] = (cnt[r.st] || 0) + 1; if (r.st !== 'done') cnt.open++; });
+    var lt = rows.filter(late).length;
+    var people = {}; rows.forEach(function (r) { var k = whoKey(r); if (k) people[k] = (people[k] || 0) + 1; });
+    var P = Object.keys(people).sort(function (a, b) { return a.localeCompare(b, 'ru'); });
+    if (WHO && !people[WHO]) WHO = '';
+    var L = rows.filter(function (r) { return (F === 'open' ? r.st !== 'done' : F === 'late' ? late(r) : r.st === F) && (!WHO || whoKey(r) === WHO) &&
+      (!Q || (r.what + ' ' + r.who + ' ' + r.lead + ' ' + r.last).toLowerCase().indexOf(Q) >= 0); });
+    L.sort(function (a, b) { var x = late(a) ? 0 : 1, y = late(b) ? 0 : 1; if (x !== y) return x - y; var p1 = a.due || '9', p2 = b.due || '9'; if (p1 !== p2) return p1 < p2 ? -1 : 1; return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+    var h = '<div class="tv-sum" role="group" aria-label="Статус">' + ST.map(function (s) { return '<button type="button" data-f="' + s[0] + '" aria-pressed="' + (F === s[0]) + '"><b>' + (cnt[s[0]] || 0) + '</b><small>' + s[1] + '</small></button>'; }).join('') + '</div>' +
+      '<div class="tv-bar"><select id="tvWho" aria-label="Ответственный"><option value="">Все ответственные · ' + rows.length + '</option>' + P.map(function (k) { return '<option value="' + esc(k) + '"' + (k === WHO ? ' selected' : '') + '>' + esc(k) + ' · ' + people[k] + '</option>'; }).join('') + '</select>' +
+      '<input id="tvQ" type="search" placeholder="Поиск по тексту" aria-label="Поиск" value="' + esc(Q) + '">' +
+      (lt ? '<button type="button" class="tv-more" data-f="late" aria-pressed="' + (F === 'late') + '" style="margin:0;color:var(--t-red,#d70015)">Просрочено · ' + lt + '</button>' : '') + '</div>';
+    h += L.length ? '<div class="pc-list">' + L.slice(0, LIM).map(function (r) { return card(r, adm); }).join('') + '</div>' + (L.length > LIM ? '<button type="button" class="tv-more" id="tvMore">Показать ещё · ' + (L.length - LIM) + '</button>' : '')
+      : '<p class="lead">По этому отбору строк нет.</p>';
+    h += '<p class="pfoot">Список собирает Claude в каждом окне (09:00, 13:00, 16:30, 19:00)' + (D.data.t ? ', обновлён ' + esc(String(D.data.t).replace('T', ' ')) : '') + '. Открывает скрипт бота по вашему личному входу.</p>';
+    v.innerHTML = h;
+  }
+  function load(ask) {
+    var p = me(); if (!p || p.st === 'pending' || !tok() || BUSY) return render();
+    if (!window.T14Acct || !T14Acct.api) { R = { err: 'портал не загрузился полностью — обновите страницу' }; return render(); }
+    BUSY = true; render();
+    T14Acct.api('sec', { tok: tok(), part: 'tvt', ask: ask ? 1 : 0 }).then(function (r) {
+      BUSY = false; R = r || {};
+      if (r && r.data && r.part === 'tvt') { D = { scope: r.scope, known: r.known, data: r.data }; cachePut(r); } else if (r && r.access === false) { D = null; cacheDrop(); }
+      render();
+    }, function (e) { BUSY = false; if (!D) R = { err: String(e && e.message || e || 'нет связи с сервером') }; render(); });
+  }
+  $('tvView').addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('button'); if (!b) return;
+    if (b.id === 'tvRetry') { R = null; load(true); return; }
+    if (b.id === 'tvMore') { LIM += 40; render(); return; }
+    var f = b.getAttribute('data-f'); if (f) { F = F === f && f !== 'open' ? 'open' : f; LIM = 40; try { sessionStorage.setItem('t14.tv.f', F); } catch (x) {} render(); }
+  });
+  $('tvView').addEventListener('change', function (e) { if (e.target.id === 'tvWho') { WHO = e.target.value; LIM = 40; try { sessionStorage.setItem('t14.tv.w', WHO); } catch (x) {} render(); } });
+  var qt = null; $('tvView').addEventListener('input', function (e) { if (e.target.id !== 'tvQ') return; clearTimeout(qt); var el = e.target; qt = setTimeout(function () { Q = el.value.trim().toLowerCase(); LIM = 40; render(); var n = $('tvQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); });
+  var c = cacheGet(); if (c) D = { scope: c.scope, data: c.data };
+  render();
+  var tries = 0; (function go() { if (window.T14Acct && T14Acct.api) return load(false); if (++tries < 40) setTimeout(go, 250); else { if (!D) R = { err: 'портал не загрузился полностью — обновите страницу' }; render(); } })();
 })();
 </script>

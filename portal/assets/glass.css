@@ -333,3 +333,8 @@ html body .igroup,html body .ios .igroup,.fhome .pk,.fhome .fh-map,.fhome .fh-ba
   background:linear-gradient(180deg,rgba(40,41,39,.70),rgba(29,30,29,.62))!important;border-color:var(--ds-glass-rim)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),var(--ds-shadow-2)!important}
 @media (prefers-color-scheme:dark){:root:not([data-theme]) body .igroup,:root:not([data-theme]) .fhome .pk,:root:not([data-theme]) .pcard,:root:not([data-theme]) .rz-card,:root:not([data-theme]) .rz-map a,:root:not([data-theme]) .fhome .fs,:root:not([data-theme]) .gl{
   background:linear-gradient(180deg,rgba(40,41,39,.70),rgba(29,30,29,.62))!important;border-color:var(--ds-glass-rim)!important}}
+/* 29.11.2026, решение Т. В.: карточки пульса без данных скрыты (pulse.js) — сетка по числу оставшихся карточек, без пустых мест */
+@media (min-width:1100px){.pz-k[data-n="5"]{grid-template-columns:repeat(5,minmax(0,1fr))!important}.pz-k[data-n="4"]{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+@media (min-width:700px) and (max-width:1099.98px){.pz-k[data-n="4"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media (max-width:699.98px){.pz-k[data-n="5"]>.gl:last-child,.pz-k[data-n="3"]>.gl:last-child{grid-column:1/-1}}
+.pz-b[data-n="1"]{grid-template-columns:1fr}

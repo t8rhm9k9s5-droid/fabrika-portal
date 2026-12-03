@@ -93,7 +93,7 @@ function mx_dialogSelf(uid, user, text, m) {
     var mid = String(((m || {}).body || {}).mid || ''), now = uid === mx_ownerUid() || mx_isLeader(name, uid);
     // GPT A5: модуль cp_ не принял → событие в Outbox (досылка тиком) — обещание «передал» выполнимо; не записалось и туда — честно сказать человеку
     var ok = mx_pushOut({ src: 'max', who: name + ' (id ' + uid + ')', chat: String(uid), id: 'max:dm:' + (mid || Date.now()), text: text.slice(0, 3000) + (mx_attNote(m) ? '\n' + mx_attNote(m) : '') + '\n(ответ: op dm uid=' + uid + ')' }, now);
-    mx_sendUser(uid, ok ? 'Принял, передал — ответ придёт сюда.' : 'Не получилось передать сообщение — напишите, пожалуйста, ещё раз чуть позже или позвоните +7 000 000-00-14.');
+    mx_sendUser(uid, ok ? 'Принял, передал — ответ придёт сюда.' : 'Не получилось передать сообщение — напишите, пожалуйста, ещё раз чуть позже или позвоните +7 000 000-00-18.');
     return;
   }
   mx_dialogGuest(uid, user, text, m);
@@ -101,7 +101,7 @@ function mx_dialogSelf(uid, user, text, m) {
 /** Справка о компании (раз в 12 ч на человека) + письмо маркетологам при 'dialog' в mail_types — для посторонних и когда push не настроен (как на хостинге). */
 function mx_dialogGuest(uid, user, text, m) {
   if (!mx_hello(uid)) return;
-  var hc = mx_sendUser(uid, 'Здравствуйте! Это бот «Фабрикант».\n\nМебель для офиса и дома, цены и наличие: <a href="https://fabrikant.su">fabrikant.su</a>, +7 000 000-00-14.\nВаше сообщение мы получили — менеджер ответит в рабочее время.');
+  var hc = mx_sendUser(uid, 'Здравствуйте! Это бот «Фабрикант».\n\nМебель для офиса и дома, цены и наличие: <a href="https://fabrikant.su">fabrikant.su</a>, +7 000 000-00-18.\nВаше сообщение мы получили — менеджер ответит в рабочее время.');
   if (ok_(hc[0]) && (mx_set('mail_types') || []).indexOf('dialog') >= 0)
     mx_commentMail({ chat: '', post: '', mid: '', sender: user, text: text, ts: (m || {}).timestamp || 0, url: '' }, 'question', '', 'личное сообщение боту — ответ справкой');
 }
@@ -181,7 +181,7 @@ function mx_toTg(u, m, user) {
 }
 
 // 24.11.2026: запрос доступа к калькулятору мебели (см. mx_dialog). Ключ CALC_KEY подставляет выкладка (HMAC ключа бота, метка fabrika-calc-v1).
-var CALC_URL = 'https://script.google.com/macros/s/REDACTED_1/exec', CALC_KEY = 'REDACTED_HEX_14';
+var CALC_URL = 'https://script.google.com/macros/s/REDACTED_2/exec', CALC_KEY = 'REDACTED_HEX_14';
 function mx_calcClaim(uid, user, code) {
   if (!mx_dmAllowed(uid)) {
     mx_log('dm', 'калькулятор: запрос от постороннего uid ' + uid + ' — не передан');

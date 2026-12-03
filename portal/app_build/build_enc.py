@@ -74,6 +74,10 @@ if os.path.exists(OUT):
     if why != 'same key' or gsz > 600e6: shutil.rmtree(f'{OUT}/.git', ignore_errors=True)   # Pages repo stays well under 1 GB
 os.makedirs(f'{OUT}/b')
 files = {}
+import gzip   # 29.11.2026 (агент skorost): сжатые копии блоков (map.z)
+GZ_ON = os.environ.get('FABRIKA_GZ') != '0'
+GZ_EXT = {'.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.webmanifest', '.geojson', '.kml', '.xml', '.csv'}
+ZMAP = {}
 for root, _, names in os.walk(SRC):
     for n in names:
         rel = os.path.relpath(os.path.join(root, n), SRC).replace(os.sep, '/')
@@ -91,6 +95,17 @@ for root, _, names in os.walk(SRC):
         name = hashlib.sha256(blob).hexdigest()[:24] + '.bin'
         pathlib.Path(f'{OUT}/b/{name}').write_bytes(blob)
         files[rel] = [name, mime(rel), len(data)] + ([sid] if sid else [])
+        # 29.11.2026 (агент skorost, Т. В.: «на 1–2 Мбит/с должно летать»): рядом — сжатая копия (gzip, mtime 0 — то же содержимое даёт тот же блок).
+        #   Зашифрованное хостинг не сжимает: sales.html 1,3 МБ → 0,23 МБ, весь сайт для телефона ~16 → ~4 МБ текста. Сотрудник6 Service Worker берёт
+        #   сжатый блок (map.z), прежний — как раньше f[0]. Выключить: FABRIKA_GZ=0.
+        if GZ_ON and len(data) > 1024 and os.path.splitext(n)[1].lower() in GZ_EXT:
+            zd = gzip.compress(data, compresslevel=9, mtime=0)
+            if len(zd) < len(data) * 0.85:
+                ziv = hmac.new(fiv, rel.encode() + b'\0gz\0' + hashlib.sha256(data).digest(), hashlib.sha256).digest()[:12]
+                zblob = ziv + fa.encrypt(ziv, zd, None)
+                zname = hashlib.sha256(zblob).hexdigest()[:24] + '.bin'
+                pathlib.Path(f'{OUT}/b/{zname}').write_bytes(zblob)
+                ZMAP[rel] = zname
 pre = [p for p in PRE if p in files]
 # 13.11.2026, Т. В.: «раз в сутки проверка целостности портала и всех документов по реестру» — карта путь → блок для реестра (docs_registry.py; наружу не уходит)
 if not STAND:
@@ -140,9 +155,12 @@ for _p in list(files):
     _k = next((x for x in PARTS if _p.startswith(x)), None)
     if _k and _p not in _pre: _pm.setdefault(PARTS[_k], {})[_p] = files.pop(_p)
 for _nm in sorted(set(PARTS.values())):
-    _b = json.dumps({'v': VERSION, 'files': _pm.get(_nm, {})}, ensure_ascii=False).encode(); _iv = secrets.token_bytes(12)
+    _zp = {k: ZMAP[k] for k in _pm.get(_nm, {}) if k in ZMAP}   # 29.11.2026 (агент skorost): сжатые копии — в той же части карты
+    _b = json.dumps({'v': VERSION, 'files': _pm.get(_nm, {}), **({'z': _zp} if _zp else {})}, ensure_ascii=False).encode(); _iv = secrets.token_bytes(12)
     pathlib.Path(f'{OUT}/{_nm}').write_bytes(_iv + aes.encrypt(_iv, _b, None))
-m = json.dumps({'v': VERSION, 'files': files, 'pre': pre, 'docs': docs, 'news': news, **({'parts': PARTS} if PARTS else {})}, ensure_ascii=False).encode()
+_zm = {k: ZMAP[k] for k in files if k in ZMAP}
+if ZMAP: print('сжатые копии: %d файлов (в m.bin %d)' % (len(ZMAP), len(_zm)))
+m = json.dumps({'v': VERSION, 'files': files, 'pre': pre, 'docs': docs, 'news': news, **({'parts': PARTS} if PARTS else {}), **({'z': _zm} if _zm else {})}, ensure_ascii=False).encode()
 iv = secrets.token_bytes(12)
 pathlib.Path(f'{OUT}/m.bin').write_bytes(iv + aes.encrypt(iv, m, None))
 if PARTS: print('map split: m.bin %d KB, %s' % (len(m) // 1024, ', '.join('%s %d файлов' % (k, len(v)) for k, v in sorted(_pm.items()))))
@@ -163,6 +181,11 @@ if ACC_ON: print('group sets:', _SETS, '| people with groups:', len(_PG))
 print('personal keys k/*.bin:', nk)
 login = login.replace('<head>\n', f'<head>\n<base href="{BASE}">\n', 1)
 for n in ('index.html', 'login.html', '404.html'): pathlib.Path(f'{OUT}/{n}').write_text(login, encoding='utf-8')
+# 27.11.2026: действующая страница входа (вход через MAX, личные входы) — app_build/public_live; полная сборка её не затирает (26.11 затёрла)
+_PL = pathlib.Path('/home/claude/app_build/public_live')
+if (_PL / 'login.html').is_file() and b'mxreq' in (_PL / 'login.html').read_bytes():
+    for n in ('index.html', 'login.html', '404.html'): shutil.copy2(_PL / 'login.html', f'{OUT}/{n}')
+    print('страница входа: из public_live (вход через MAX)')
 pathlib.Path(f'{OUT}/sw.js').write_text(pathlib.Path(f'{ENC}/enc_sw.js').read_text(encoding='utf-8').replace('__VERSION__', VERSION), encoding='utf-8')
 shutil.copy(f'{SRC}/manifest.webmanifest', f'{OUT}/manifest.webmanifest')
 shutil.copytree(f'{SRC}/icons', f'{OUT}/icons')
