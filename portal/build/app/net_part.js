@@ -55,16 +55,69 @@ function nNearWall(x,y,h){if(!nWalls)nWalls=nWallSegs();let best=null;
   for(const w of nWalls){if(w.top<h-.3)continue;const ax=w.a[0],ay=w.a[1],dx=w.b[0]-ax,dy=w.b[1]-ay,L2=dx*dx+dy*dy;if(L2<1e-6)continue;let t=((x-ax)*dx+(y-ay)*dy)/L2;t=Math.max(0,Math.min(1,t));
     const fx=ax+dx*t,fy=ay+dy*t,d=Math.hypot(x-fx,y-fy);if(!best||d<best.d)best={d,fx,fy,k:w.k}}return best}
 const NC={pipe:0x6b7378,post:0x5f676c,conc:0xa8a49b,iron:0x3d4246,red:0xc62a2a,ins:0x9fb9c4,wood:0x7a6a52};
+// 03.12.2026 (Т. В.: «трубы и коммуникации проверяй»): 4 трассы надземного газа заходят внутрь контура здания ниже кровли
+// (ГКИ — вся трасса с внутренней стороны стены). Только в 3D: точки внутри контура выносим на 0,35 м от стены наружу,
+// отрезок, срезающий угол, обводим по фасаду (короткой стороной) — если новое место не попадает в соседнее здание. Остальные трассы не меняются. Концы (вводы в здание) не трогаем. Данные S.utils не меняются.
+const N_OFF=.35, N_TOL=.02;
+function nInPoly(P,x,y){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function nSegDist(P,x,y){let d=1e9;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1e-9;
+  const t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/L2));d=Math.min(d,Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t))}return d}
+function nOffsetPoly(P,d){let A=0;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];A+=a[0]*b[1]-b[0]*a[1]}const s=A>0?1:-1,n=P.length,N=[];
+  for(let i=0;i<n;i++){const a=P[i],b=P[(i+1)%n],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1e-9;N.push([s*(b[1]-a[1])/L,-s*(b[0]-a[0])/L])}
+  return P.map((p,i)=>{const n1=N[(i-1+n)%n],n2=N[i],k=1+n1[0]*n2[0]+n1[1]*n2[1],m=Math.min(d/Math.sqrt(Math.max(k/2,.01)),3*d);
+    const bx=n1[0]+n2[0],by=n1[1]+n2[1],bl=Math.hypot(bx,by)||1;return [p[0]+bx/bl*m,p[1]+by/bl*m]})}
+// nearest point on the closed outline O: {i: edge index, t, x, y, s: distance along the outline from vertex 0}
+function nOnRing(O,x,y){let best=null,acc=0;for(let i=0;i<O.length;i++){const a=O[i],b=O[(i+1)%O.length],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1e-9;
+  const t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(L*L))),px=a[0]+dx*t,py=a[1]+dy*t,d=Math.hypot(x-px,y-py);
+  if(!best||d<best.d)best={d,i,x:px,y:py,s:acc+L*t};acc+=L}best.len=acc;return best}
+function nRingPath(O,e,x){const n=O.length,fw=((x.s-e.s)%e.len+e.len)%e.len,out=[];
+  if(fw<=e.len-fw){for(let k=(e.i+1)%n,g=0;g<n;k=(k+1)%n,g++){if(k===(x.i+1)%n)break;out.push(O[k])}}
+  else{for(let k=e.i,g=0;g<n;k=(k-1+n)%n,g++){if(k===x.i)break;out.push(O[k])}}
+  return out}
+let nGB=null;const nRoute=new WeakMap();
+function nGasBld(){if(nGB)return nGB;nGB=[];for(const b of S.buildings){if(!b.poly||b.hidden||['plan','proj','stage2','canopy','ghost'].includes(b.kind))continue;
+  const xs=b.poly.map(p=>p[0]),ys=b.poly.map(p=>p[1]);nGB.push({b,P:b.poly,top:(b.base||0)+(b.h||3),bb:[Math.min(...xs)-1,Math.min(...ys)-1,Math.max(...xs)+1,Math.max(...ys)+1],O:nOffsetPoly(b.poly,N_OFF)})}return nGB}
+function nNearB(G,x,y,h){return h<G.top-.2&&x>G.bb[0]&&x<G.bb[2]&&y>G.bb[1]&&y<G.bb[3]&&(nInPoly(G.P,x,y)||nSegDist(G.P,x,y)<N_OFF+.1)}
+function nDeepIn(G,x,y,h){return h<G.top-.2&&x>G.bb[0]&&x<G.bb[2]&&y>G.bb[1]&&y<G.bb[3]&&nInPoly(G.P,x,y)&&nSegDist(G.P,x,y)>N_TOL}
+function nGasAround(pts,near){const pts0=pts;
+  const B=nGasBld(),D=[];
+  // a run along a wall gets points every ≤3 m (and 0,6 m from its ends), so it can stand off the wall all along
+  for(let k=0;k+1<pts.length;k++){const a=pts[k],c=pts[k+1],L=nLen2(a,c);D.push(a);if(L<1.5&&!near)continue;
+    if(near){const n=Math.ceil(L/.3);for(let i=1;i<n;i++)D.push([a[0]+(c[0]-a[0])*i/n,a[1]+(c[1]-a[1])*i/n,a[2]+(c[2]-a[2])*i/n]);continue}
+    const ts=[.6/L],n=Math.ceil((L-1.2)/3);for(let i=1;i<n;i++)ts.push((.6+(L-1.2)*i/n)/L);ts.push(1-.6/L);
+    for(const t of ts)D.push([a[0]+(c[0]-a[0])*t,a[1]+(c[1]-a[1])*t,a[2]+(c[2]-a[2])*t])}
+  D.push(pts[pts.length-1]);pts=D;const last=pts.length-1;
+  // 1) inner points of the route that lie inside a building: onto its facade
+  const free=(x,y,h)=>!B.some(G=>nDeepIn(G,x,y,h));let ch=false;
+  let Q=pts.map((p,k)=>{if(k===0||k===last)return p.slice();for(const G of B)if(near?nNearB(G,p[0],p[1],p[2]):nDeepIn(G,p[0],p[1],p[2])){for(const O of [G.O,G.O2||(G.O2=nOffsetPoly(G.P,.08))]){const r=nOnRing(O,p[0],p[1]);if(free(r.x,r.y,p[2])){ch=true;return [r.x,r.y,p[2]]}}}return p.slice()});
+  // 2) stretches that cut through a building: round it along the facade
+  const out=[Q[0]];
+  for(let k=0;k<last;k++){let a=Q[k];const b=Q[k+1];
+    for(let guard=0;guard<6;guard++){const L=nLen2(a,b),n=Math.max(2,Math.ceil(L/.4));let hit=null;
+      for(const G of B){let t1=-1,t2=-1;for(let s=1;s<n;s++){const t=s/n,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,h=a[2]+(b[2]-a[2])*t;
+          if(nDeepIn(G,x,y,h)){if(t1<0)t1=t;t2=t}}
+        if(t1>=0&&(!hit||t1<hit.t1))hit={G,t1,t2}}
+      if(!hit)break;
+      const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t],t1=Math.max(0,hit.t1-1/n),t2=Math.min(1,hit.t2+1/n),E=at(t1),X=at(t2);
+      const re=nOnRing(hit.G.O,E[0],E[1]),rx=nOnRing(hit.G.O,X[0],X[1]),mid=nRingPath(hit.G.O,re,rx);
+      const seq=[[re.x,re.y]].concat(mid,[[rx.x,rx.y]]);if(!seq.every(q=>free(q[0],q[1],E[2])))break;ch=true;let tot=0;for(let i=1;i<seq.length;i++)tot+=nLen2(seq[i-1],seq[i]);
+      let run=0;if(t1>0)out.push(E);
+      seq.forEach((p,i)=>{if(i)run+=nLen2(seq[i-1],p);out.push([p[0],p[1],E[2]+(X[2]-E[2])*(tot?run/tot:0)])});
+      a=[rx.x,rx.y,X[2]];if(t2>=1)break}
+    out.push(b)}
+  if(!ch)return pts0;
+  return out.filter((p,i)=>i===0||nLen2(out[i-1],p)>.02||Math.abs(out[i-1][2]-p[2])>.02)}
 function netDetail(){
   for(let i=pickables.length-1;i>=0;i--)if(!pickables[i].parent)pickables.splice(i,1);   // objects left from the previous build
-  nWalls=null;
+  nWalls=null;nGB=null;
   for(const t in gU)gU[t].clear();
   const U=S.utils,sup={},fit={};
   const acc=(store,t)=>store[t]||(store[t]=nAcc());
   // ---- pipes ----
   U.forEach((u,ui)=>{
     const d=UT[u.t],r=(u.dmm||100)/2000,over=u.t==='gas_over',grp=gU[u.t];
-    const P=over?u.pts.map(p=>[p[0],p[1],p[2],true]):nDens(u.pts,2,u.t!=='sewer');
+    if(over)nRoute.set(u,nGasAround(u.pts));
+    const P=over?nRoute.get(u).map(p=>[p[0],p[1],p[2],true]):nDens(u.pts,2,u.t!=='sewer');
     const p3=P.map(p=>nP(p[0],p[1],p[2]));
     const A=nAcc();nPipe(A,p3,r,P.map(p=>p[3]));const m=nMesh(A,nMat(d.c));m.userData={kind:'u',u,name:u.name||d.name};grp.add(m);
     nAxis(grp,p3,d.c);
@@ -85,7 +138,8 @@ function netDetail(){
       for(const z of [1.1,1.16])nCylC(F,nP(ax,ay,g+z),nP(ax,ay,g+z+.03),ro*2.1+.012,14);    // insulating flange joint
       nOverRiserBrackets(ax,ay,g+.6,ah,acc(sup,'gas_over'),ro);}
     else{const [ax,ay,ah]=L.a,[bx,by,bh]=L.b,r=Math.max(ro,(uw.dmm||57)/2000);
-      const pts=Math.abs(ah-bh)>.05?[nP(ax,ay,ah),nP(ax,ay,bh),nP(bx,by,bh)]:[nP(ax,ay,ah),nP(bx,by,bh)];
+      const hz=nGasAround([[ax,ay,bh],[bx,by,bh]],true).map(p=>nP(p[0],p[1],bh));   // 03.12.2026: перемычка между трубами не режет угол здания
+      const pts=Math.abs(ah-bh)>.05?[nP(ax,ay,ah)].concat(hz):[nP(ax,ay,ah)].concat(hz.slice(1));
       const A=nAcc();nPipe(A,pts,r);const m=nMesh(A,nMat(UT.gas_over.c));m.userData={kind:'u',u:uo,name:uo.name||UT.gas_over.name};gU.gas_over.add(m);nAxis(gU.gas_over,pts,UT.gas_over.c);}
   }
   for(const t in sup){const m=nMesh(sup[t],nMat(NC.post,.08));gU[t].add(m);}
@@ -185,7 +239,7 @@ function nCamCables(){
 // supports of an overhead gas pipe: brackets on walls and fences every ≈2.5 m, steel posts every ≈5 m on open stretches;
 // a high crossing over a driveway rests only at its ends
 function nOverSupports(u,S_,F,r){
-  const P=u.pts,isLab=u.src==='gp_label';let cnt=0;
+  const P=nRoute.get(u)||u.pts,isLab=u.src==='gp_label';let cnt=0;
   for(let k=0;k+1<P.length;k++){const a=P[k],b=P[k+1],L=nLen2(a,b),dz=b[2]-a[2];
     if(L<.3){ // vertical riser along a wall
       if(Math.abs(dz)>.5){const w=nNearWall(a[0],a[1],Math.max(a[2],b[2]));if(w&&w.d<1.2)nOverRiserBrackets(a[0],a[1],Math.min(a[2],b[2])+.4,Math.max(a[2],b[2])-.2,S_,r)}continue}
