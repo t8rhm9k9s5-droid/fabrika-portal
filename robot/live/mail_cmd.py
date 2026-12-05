@@ -21,6 +21,7 @@
 ответы бота для MAX идут через max/relay.php — он же записывает их для письма (~/.fabrika_max/mailout.jsonl), пока ждём ответ.
 Ящик — только чтение (BODY.PEEK): ничего не удаляет, не помечает. Состояние — state/mail_cmd.json."""
 import datetime, email, email.header, email.policy, email.utils, html, imaplib, json, os, re, ssl, time, urllib.request
+import codecs
 def _rd(p, mode='r', **kw):   # 14.11.2026: CodeQL py/file-not-closed — файл читается и сразу закрывается
     with open(p, mode, **kw) as _f: return _f.read()
 
@@ -80,7 +81,11 @@ def body_text(msg):
         pass
     if part is None: return ''
     try: t = part.get_content()
-    except Exception: t = (part.get_payload(decode=True) or b'').decode(part.get_content_charset() or 'utf-8', 'replace')
+    except Exception:                                       # 05.12.2026 ревью №6: кодировка вроде unknown-8bit — LookupError и в запасном пути;
+        cs = part.get_content_charset() or 'utf-8'          #   одно такое письмо ломало каждый прогон участка
+        try: codecs.lookup(cs)
+        except LookupError: cs = 'utf-8'
+        t = (part.get_payload(decode=True) or b'').decode(cs, 'replace')
     if part.get_content_type() == 'text/html':
         t = re.sub(r'(?is)<(script|style).*?</\1>', ' ', t)
         t = re.sub(r'(?is)<blockquote.*?</blockquote>', ' ', t)                  # цитата прошлого письма
@@ -242,6 +247,7 @@ def run(L, CFG, log, jload, jsave, mail_send, pw, budget=50):
         for u in todo:
             if time.time() - t0 > budget: break
             st['last'] = u
+            jsave('mail_cmd.json', st)                       # 05.12.2026 ревью: до исполнения — обрыв участка (LaneTimeout — не Exception) не повторит команду
             # 30.10.2026 аудит P10: состояние — сразу после каждого письма-команды (раньше — в конце: обрыв участка или ошибка в одном
             # письме → те же команды исполнялись снова); одно кривое письмо не останавливает остальные
             try: _one(M, u, st, res, who, url, key, L, log)

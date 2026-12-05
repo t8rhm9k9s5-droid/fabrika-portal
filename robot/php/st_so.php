@@ -175,6 +175,9 @@ if (isset($_GET['d'])) {
   readfile(snap_path($D, $d)); exit;
 }
 if (!$days) { http_response_code(503); echo json_encode(['error' => 'снимков ещё нет', 'date' => $today]); exit; }
+// 05.12.2026 ревью: история за 90 дней собиралась заново на каждый запрос — кэш в файле, пока не появился новый снимок
+$CK = $D . '/hist_' . md5(implode(',', array_slice($days, -90)) . '|' . filemtime(snap_path($D, end($days)))) . '.json';
+if (is_file($CK)) { readfile($CK); exit; }
 $last = json_decode(file_get_contents(snap_path($D, end($days))), true);
 // история: по каждому дню — итог склада (без расходников считает страница) и количество каждой модели на каждом складе
 $hist = [];
@@ -187,4 +190,7 @@ foreach (array_slice($days, -90) as $d) {
   }
   $hist[] = $h;
 }
-echo json_encode(['updated' => $last['t'] ?? null, 'last' => $last, 'hist' => $hist], JSON_UNESCAPED_UNICODE);
+$OUT = json_encode(['updated' => $last['t'] ?? null, 'last' => $last, 'hist' => $hist], JSON_UNESCAPED_UNICODE);
+foreach (glob($D . '/hist_*.json') ?: [] as $old) if ($old !== $CK) @unlink($old);
+if (@file_put_contents($CK . '.' . getmypid(), $OUT) === strlen($OUT)) @rename($CK . '.' . getmypid(), $CK); else @unlink($CK . '.' . getmypid());
+echo $OUT;

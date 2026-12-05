@@ -24,6 +24,7 @@
 встают в очередь (отправит скрипт бота через Gmail); черновики в «Черновики», копии в «Отправленные» и разбор писем — «отключено».
 """
 import datetime, email, email.header, email.policy, email.utils, fcntl, hashlib, html, imaplib, json, os, re, ssl, time
+import codecs
 def _rd(p, mode='r', **kw):   # 14.11.2026: CodeQL py/file-not-closed — файл читается и сразу закрывается
     with open(p, mode, **kw) as _f: return _f.read()
 try: import itm_tidy as TD        # 11.11.2026: «Прочитано + по папкам» (Т. В., опрос)
@@ -191,8 +192,11 @@ def body_text(msg):
         pass
     if part is None: return ''
     try: t = part.get_content()
-    except Exception:
-        t = (part.get_payload(decode=True) or b'').decode(part.get_content_charset() or 'utf-8', 'replace')
+    except Exception:                                       # 05.12.2026 ревью №6: кодировка вроде unknown-8bit — LookupError и в запасном пути;
+        cs = part.get_content_charset() or 'utf-8'          #   одно такое письмо ломало каждый прогон участка
+        try: codecs.lookup(cs)
+        except LookupError: cs = 'utf-8'
+        t = (part.get_payload(decode=True) or b'').decode(cs, 'replace')
     if part.get_content_type() == 'text/html':
         t = re.sub(r'(?is)<(script|style).*?</\1>', ' ', t)
         t = re.sub(r'(?i)<br\s*/?>|</p>|</div>|</tr>', '\n', t)
