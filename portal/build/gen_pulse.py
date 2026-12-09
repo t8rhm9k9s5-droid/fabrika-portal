@@ -72,6 +72,18 @@ if GS.get('months'):
     m = GS['months'][-1]
     D['gsm'] = {'m': m['m'], 'name': m['name'], 'out': m['out'], 'n': len(m['rows']), 'above': len(GS.get('above') or []), 'next': GS.get('next'),
                 'top': [[r['ts'].title()[:22] + (' ' + ' '.join(r['num'].split()[:2]) if r['num'] else ''), round(r['out'])] for r in sorted(m['rows'], key=lambda r: -r['out'])[:8]]}
+# 08.12.2026, Т. В.: «написано одно — внутри другое». Карточка «Расход ГСМ» вела на «ГСМ за октябрь» (9 грузовых, 13 236 л), а показывала
+#   сентябрь по всему парку (26 449 л) — два разных отчёта. Есть сверка путевых новее — карточка берёт её: та же цифра, что в отчёте.
+import glob as _g
+_TG = sorted(_g.glob(B + '/transport/gsm_2*.json'))
+if _TG:
+    _t = J(_TG[-1]) or {}
+    _MN = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь']
+    if _t.get('month') and _t.get('tot') and (not D.get('gsm') or _t['month'] >= D['gsm']['m']):
+        _T = _t['tot']; _cars = _t.get('cars') or []
+        D['gsm'] = {'m': _t['month'], 'name': _MN[int(_t['month'][5:7]) - 1], 'out': _T.get('out_l'), 'n': len(_cars),
+                    'above': sum(1 for c in _cars if (c.get('over_l') or 0) > 0), 'next': None, 'src': 'putevye',
+                    'top': [[(c.get('car') or '')[:22] + (' ' + ' '.join((c.get('plate') or '').split()[:2]) if c.get('plate') else ''), round(c.get('out_l') or 0)] for c in sorted(_cars, key=lambda c: -(c.get('out_l') or 0))[:8]]}
 s = 'window.T14_PULSE_STATIC = ' + json.dumps(D, ensure_ascii=False, separators=(',', ':')) + ';\n'
 with open(OUT, 'w', encoding='utf-8') as f: f.write(s)
 print('pulse data', len(s), 'bytes:', ', '.join(k for k in D if k != 'built'))

@@ -1,0 +1,126 @@
+<title>Фабрика — брак по месяцам</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+/* «Брак по месяцам» — 07.12.2026, Т. В.: отчёты технолога по браку ЖПС и ФТС (ФАБ-0183/0184, 1С), октябрь и ноябрь 2026.
+   Данные — build/brak/brak.json, вшиваются при сборке в блок bk-data. Разметка и классы — как у rezervy.html (светлая и тёмная тема). */
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.back{display:inline-flex;align-items:center;gap:4px;margin:0 0 2px -4px;padding:4px;border:0;background:none;color:var(--ios-blue);font:400 17px var(--f-body);cursor:pointer;text-decoration:none}
+.back::before{content:"";width:10px;height:10px;border-left:2.6px solid currentColor;border-bottom:2.6px solid currentColor;transform:rotate(45deg);margin:0 2px 0 4px;border-radius:1px}
+#bk{--bad:#e5352b;--fresh:#2f6fd6;--good:#17693a;--free:var(--ios-fill,rgba(120,120,128,.2))}
+@media (prefers-color-scheme:dark){#bk{--bad:#ff5a4e;--fresh:#5b93ea;--good:#6fdb98}}
+:root[data-theme="dark"] #bk{--bad:#ff5a4e;--fresh:#5b93ea;--good:#6fdb98}
+#bk .lead{color:var(--ios-2);margin:4px 0 0;font-size:15px;max-width:72ch}
+#bk .meta{color:var(--ios-2);font-size:13px;margin:6px 0 0}
+#bk .seg{display:flex;gap:6px;overflow-x:auto;margin:14px 0 0;padding:2px 0 4px}
+#bk .seg button{flex:0 0 auto;font:600 14px var(--f-body);color:var(--ios-label);background:var(--ios-group);border:0;border-radius:999px;padding:9px 15px;box-shadow:0 0 0 .5px var(--ios-sep);cursor:pointer;white-space:nowrap}
+#bk .seg button[aria-selected="true"]{background:var(--fresh);color:#fff;box-shadow:none}
+#bk .seg button:focus-visible,#bk .xb:focus-visible{outline:3px solid var(--fresh);outline-offset:2px}
+#bk .sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 4px}
+#bk .sum div{background:var(--ios-group);border-radius:14px;padding:10px 12px;box-shadow:0 0 0 .5px var(--ios-sep);min-width:0}
+#bk .sum b{display:block;font:700 22px var(--f-display);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ios-label)}
+#bk .sum span{font-size:12.5px;color:var(--ios-2)}
+#bk .sum .bup b{color:var(--bad)!important}#bk .sum .bdn b{color:var(--good)!important}
+#bk .h{font:600 13px/1.3 var(--f-body);text-transform:uppercase;letter-spacing:.01em;color:var(--ios-2);margin:22px 2px 8px}
+#bk .tw{overflow-x:auto;background:var(--ios-group);border-radius:16px;box-shadow:0 0 0 .5px var(--ios-sep)}
+#bk table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
+#bk th{font-weight:600;color:var(--ios-2);font-size:12px;text-align:right;padding:9px 10px;border-bottom:.5px solid var(--ios-sep);white-space:nowrap}
+#bk td{padding:9px 10px;border-bottom:.5px solid var(--ios-sep);text-align:right;font-variant-numeric:tabular-nums;vertical-align:middle;color:var(--ios-label)}
+#bk tbody tr:last-child td{border-bottom:0}
+#bk th:first-child,#bk td:first-child{text-align:left}
+#bk tfoot td{font-weight:700;border-top:.5px solid var(--ios-sep);border-bottom:0}
+#bk td.z,#bk .z{color:var(--ios-3,var(--ios-2))}
+#bk td.bup{color:var(--bad)!important;font-weight:600}#bk td.bdn{color:var(--good)!important;font-weight:600}
+#bk .xb{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:0;margin:0;font:600 14px var(--f-body);color:var(--ios-label);text-align:left;cursor:pointer}
+#bk .xb::before{content:"";flex:0 0 auto;width:7px;height:7px;border-right:2px solid var(--ios-2);border-bottom:2px solid var(--ios-2);transform:rotate(-45deg);transition:transform .15s ease-out}
+#bk .xb[aria-expanded="true"]::before{transform:rotate(45deg)}
+#bk tr.det td{background:color-mix(in srgb,var(--fresh) 5%,transparent);text-align:left;padding:8px 10px 10px 32px}
+#bk tr.det[hidden]{display:none}
+#bk .chips{display:flex;flex-wrap:wrap;gap:6px}
+#bk .chip{font-size:13px;border-radius:999px;padding:5px 10px;background:var(--free);color:var(--ios-label)}
+#bk .chip b{font-variant-numeric:tabular-nums;margin-left:4px}
+#bk .list{background:var(--ios-group);border-radius:16px;box-shadow:0 0 0 .5px var(--ios-sep);overflow:hidden}
+#bk .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:9px 14px;border-bottom:.5px solid var(--ios-sep);font-size:14px;color:var(--ios-label)}
+#bk .row:last-child{border-bottom:0}
+#bk .row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+#bk .row .bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--free);overflow:hidden}
+#bk .row .bar span{display:block;height:100%;background:var(--bad);border-radius:3px}
+#bk .notes{margin:0;padding:6px 14px;list-style:none;background:var(--ios-group);border-radius:16px;box-shadow:0 0 0 .5px var(--ios-sep)}
+#bk .notes li{padding:8px 0;border-bottom:.5px solid var(--ios-sep);font-size:14px;color:var(--ios-label)}
+#bk .notes li:last-child{border-bottom:0}
+#bk .fts td{text-align:left;vertical-align:top}
+#bk .fts th{text-align:left}
+#bk .fts td.num{text-align:right;white-space:nowrap}
+#bk .fts table{min-width:900px}
+#bk .fts td small{display:block;color:var(--ios-2);font-size:12px}
+#bk .note{color:var(--ios-2);font-size:13px;max-width:72ch;margin-top:20px}
+#bk .note p{margin:0 0 6px}
+@media (max-width:640px){#bk .sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){#bk .xb::before{transition:none}}
+</style>
+<main class="ios" id="bk">
+  <a class="back" href="razdel.html#quality">Качество</a>
+  <h1>Брак по месяцам</h1>
+  <div id="bkView"></div>
+</main>
+<script id="bk-data" type="application/json">__BRAK__</script>
+<script>
+(function () {
+  'use strict';
+  var D = {}; try { D = JSON.parse(document.getElementById('bk-data').textContent); } catch (e) { D = {}; }
+  var MS = D.months || [], V = document.getElementById('bkView'), cur = MS.length - 1, open = {};
+  var MN = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function n(x) { return String(Math.round(+x || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+  function d2(x) { return (Math.round(x * 100) / 100).toFixed(2).replace('.', ','); }
+  function pp(x) { if (x === null) return '—'; var r = Math.round(x * 100) / 100; return r === 0 ? '0,00 п.п.' : (r > 0 ? '+' : '−') + d2(Math.abs(r)) + ' п.п.'; }
+  function mname(m) { var p = String(m).split('-'); return MN[+p[1] - 1] ? MN[+p[1] - 1].charAt(0).toUpperCase() + MN[+p[1] - 1].slice(1) + ' ' + p[0] : m; }
+  function cls(x) { return x === null ? 'z' : x > 0.004 ? 'bup' : x < -0.004 ? 'bdn' : 'z'; }
+  function groupsRows(m, prev) {
+    var pm = {}; if (prev) prev.groups.forEach(function (g) { pm[g.model] = g; });
+    var h = '';
+    m.groups.forEach(function (g, i) {
+      var p = pm[g.model], dd = p ? g.pct - p.pct : null, db = p ? g.bad - p.bad : null;
+      h += '<tr><td><button type="button" class="xb" data-g="' + i + '" aria-expanded="' + (!!open[m.month + i]) + '">' + esc(g.model) + '</button></td><td>' + n(g.out) + '</td><td>' + n(g.bad) + '</td><td>' + d2(g.pct) + ' %</td>' +
+        '<td class="' + cls(dd) + '">' + (p ? pp(dd) : '—') + '</td><td class="' + cls(db) + '">' + (p ? (db > 0 ? '+' : db < 0 ? '−' : '') + n(Math.abs(db)) : '—') + '</td></tr>';
+      h += '<tr class="det"' + (open[m.month + i] ? '' : ' hidden') + ' data-d="' + i + '"><td colspan="6">' + (g.by && g.by.length ? '<div class="chips">' + g.by.map(function (b) { return '<span class="chip">' + esc(b[0]) + '<b>' + n(b[1]) + '</b></span>'; }).join('') + '</div>' : '<span class="z">Разбивки по участкам нет</span>') + '</td></tr>';
+    });
+    return h;
+  }
+  function view() {
+    var m = MS[cur], prev = cur > 0 ? MS[cur - 1] : null;
+    if (!m) return '<p class="lead">Данных пока нет.</p>';
+    var dd = prev ? m.pct - prev.pct : null;
+    var h = '<p class="lead">Брак по выпуску и виновным: ' + (m.pct ? d2(m.pct) + ' % — ' + n(m.bad) + ' шт. из ' + n(m.out) + '.' : 'данные месяца.') + '</p>';
+    h += '<p class="meta">Данные на ' + esc(D.asof) + ' · ' + esc(D.src) + '</p>';
+    h += '<div class="seg" role="tablist" aria-label="Месяц">' + MS.map(function (x, i) { return '<button type="button" role="tab" aria-selected="' + (i === cur) + '" data-m="' + i + '">' + esc(mname(x.month)) + '</button>'; }).join('') + '</div>';
+    h += '<div class="sum"><div><b>' + n(m.out) + '</b><span>выпуск, шт.</span></div><div><b>' + n(m.bad) + '</b><span>брак, шт.</span></div><div><b>' + d2(m.pct) + ' %</b><span>доля брака</span></div><div class="' + (dd === null ? '' : dd > 0.004 ? 'bup' : dd < -0.004 ? 'bdn' : '') + '"><b>' + pp(dd) + '</b><span>' + (prev ? 'к ' + esc(mname(prev.month).split(' ')[0].toLowerCase()) : 'прошлого месяца нет') + '</span></div></div>';
+    if (m.notes && m.notes.length) h += '<p class="h">Главное</p><ul class="notes">' + m.notes.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    h += '<p class="h">По группам изделий</p><div class="tw"><table><thead><tr><th>Группа</th><th>Выпуск</th><th>Брак</th><th>Доля</th><th>' + (prev ? 'к ' + esc(mname(prev.month).split(' ')[0].toLowerCase()) + ', п.п.' : 'к прошлому') + '</th><th>' + (prev ? 'к ' + esc(mname(prev.month).split(' ')[0].toLowerCase()) + ', шт.' : '') + '</th></tr></thead><tbody>' + groupsRows(m, prev) + '</tbody><tfoot><tr><td>Всего</td><td>' + n(m.out) + '</td><td>' + n(m.bad) + '</td><td>' + d2(m.pct) + ' %</td><td class="' + cls(dd) + '">' + pp(dd) + '</td><td>' + (prev ? (m.bad - prev.bad > 0 ? '+' : m.bad - prev.bad < 0 ? '−' : '') + n(Math.abs(m.bad - prev.bad)) : '') + '</td></tr></tfoot></table></div>';
+    h += '<p class="meta">Нажмите на группу — внутри участки и виновные.</p>';
+    if (m.who && m.who.length) {
+      var mx = Math.max.apply(null, m.who.map(function (w) { return w[1]; }).concat([1])), sum = m.who.reduce(function (s, w) { return s + w[1]; }, 0) || 1;
+      h += '<p class="h">Кто виноват</p><div class="list">' + m.who.map(function (w) { return '<div class="row"><div>' + esc(w[0]) + '</div><b>' + n(w[1]) + ' шт. · ' + Math.round(w[1] / sum * 100) + ' %</b><div class="bar" role="img" aria-label="' + esc(w[0]) + ': ' + n(w[1]) + '"><span style="width:' + (w[1] / mx * 100).toFixed(1) + '%"></span></div></div>'; }).join('') + '</div>';
+    }
+    if (m.other && m.other.by && m.other.by.length) h += '<p class="h">Прочее (без выпуска, в % не входит)</p><div class="list">' + m.other.by.map(function (b) { return '<div class="row"><div>' + esc(b[0]) + '</div><b>' + n(b[1]) + ' шт.</b></div>'; }).join('') + '</div>';
+    h += '<p class="h">Рекламации ФТС</p>';
+    if (m.fts && m.fts.length) {
+      h += '<div class="tw fts"><table><thead><tr><th>Документ</th><th>Клиент</th><th>Изделие</th><th class="num">Кол-во</th><th>Виновный</th><th>Вид</th><th>Причина</th><th>Описание</th></tr></thead><tbody>';
+      m.fts.forEach(function (f) { h += '<tr><td>' + esc(f.doc) + '</td><td>' + esc(f.client) + '</td><td>' + esc(f.item) + (f.char ? '<small>' + esc(f.char) + '</small>' : '') + '</td><td class="num">' + n(f.qty) + ' ' + esc(f.unit) + '</td><td>' + esc(f.who) + '</td><td>' + esc(f.kind) + '</td><td>' + esc(f.cause) + '</td><td>' + esc(f.desc) + '</td></tr>'; });
+      h += '</tbody></table></div><p class="meta">Рекламаций за месяц: ' + n(m.fts.length) + '</p>';
+    } else h += '<p class="meta">Рекламаций за месяц нет.</p>';
+    h += '<div class="note"><p>Доля брака = брак ÷ выпуск по группе. «Прочее» — брак без выпуска (например, ГКЗ, материалы), в общую долю не входит. Источник: отчёты технолога по браку Жилпромсервиса и Фабрики торговых систем, данные 1С.</p></div>';
+    return h;
+  }
+  function render() { V.innerHTML = view(); }
+  V.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-m],[data-g]') : null; if (!t) return;
+    if (t.getAttribute('data-m') !== null) { cur = +t.getAttribute('data-m'); render(); return; }
+    var i = t.getAttribute('data-g'), k = MS[cur].month + i, on = !open[k]; open[k] = on;
+    t.setAttribute('aria-expanded', on); var r = V.querySelector('tr[data-d="' + i + '"]'); if (r) r.hidden = !on;
+  });
+  render();
+})();
+</script>

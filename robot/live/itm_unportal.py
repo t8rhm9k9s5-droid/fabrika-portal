@@ -1,4 +1,4 @@
-"""«Фабрика» — ящик user5@example.org: убрать папки «Портал/…», письма — по папкам самого владельца (25.11.2026).
+"""«Фабрика» — ящик user4@example.org: убрать папки «Портал/…», письма — по папкам самого владельца (25.11.2026).
 Т. В. 25.11: «в ящике itm@ убери папки портала, письма разложи по моим папкам»; непонятное — «по другим темам: производство, продажи и так далее».
 
 Работает ТОЛЬКО по команде code/itm_unportal_cmd.json {"id": "…", "mode": "plan" | "go"} — один раз на каждый id (остальное время модуль молчит).
@@ -82,7 +82,8 @@ def run(L, CFG, log, jload, jsave):
     cmd = _cmd(); cid = str(cmd.get('id') or ''); mode = str(cmd.get('mode') or '')
     st = jload('itm_unportal.json', {})
     if not cid or mode not in ('plan', 'go') or cid in (st.get('done_ids') or []): return None
-    me = (CFG.get('itm_mail') or 'user5@example.org').lower()
+    if IT.off(): return None                              # 29.11.2026: почта через Gmail (read="gas") — itm@ не открываем (решение Т. В. 16.11: itm@ не трогать)
+    me = (CFG.get('itm_mail') or 'user4@example.org').lower()
     pw = IT.password(L)
     res = {'v': 1, 'id': cid, 'mode': mode, 't': IT._now().strftime('%Y-%m-%dT%H:%M'), 'err': []}
     if not pw:

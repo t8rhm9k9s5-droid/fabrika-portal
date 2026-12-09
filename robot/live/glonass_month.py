@@ -77,8 +77,9 @@ def run(L, log, jload, jsave, publish, iso):
     st['t'] = (datetime.datetime.utcnow() + datetime.timedelta(hours=3)).strftime('%Y-%m-%dT%H:%M')
     st['err'] = err
     if len(st['days']) >= need:
-        publish('glm.bin', {'t': st['t'], 'month': m, 'days': st['days'], 'vrn': st['vrn'], 'names': st['names'], 'devices': ref.get('devices') or {}})
-        st['published'] = st['t']
-        log('глонасс месяц', m, ': собрано', len(st['days']), 'дн., st/glm.bin опубликован')
+        if publish('glm.bin', {'t': st['t'], 'month': m, 'days': st['days'], 'vrn': st['vrn'], 'names': st['names'], 'devices': ref.get('devices') or {}}):
+            st['published'] = st['t']                      # 05.12.2026 (проверка кода, 2 прохода): только если файл действительно выложен
+            log('глонасс месяц', m, ': собрано', len(st['days']), 'дн., st/glm.bin опубликован')
+        else: st['err'] = 'glm.bin не опубликован (нет ключа владельца?) — повтор в следующий прогон'
     jsave(name, st)
     return {'state': 'готово' if st.get('published') else 'собираю', 'month': m, 'days': len(st['days']), 'need': need, 'now': got, 'err': err}

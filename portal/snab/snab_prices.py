@@ -19,6 +19,7 @@ def rows():
     for f in sorted(glob.glob(os.path.join(LIVE, '20??-??-??.json'))):
         day = os.path.basename(f)[:10]
         for d in json.load(open(f, encoding='utf-8')).get('docs', []):
+            if d.get('dup'): continue                     # 04.12.2026: повторно выложенный в группу тот же УПД — не считать дважды
             novat = 'без ндс' in str(d.get('doc', '')).lower()
             for L in d.get('L', []):
                 if len(L) < 5 or not L[3]: continue
@@ -73,14 +74,20 @@ def alert(pid):
     tg = '⚠️ <b>Снабжение: цена выше обычной</b>\n%s, %s\n' % (sup, doc) + '\n'.join(
         '• %s: <b>%s ₽</b> против средней %s ₽ за %d дн. (+%s %%), %s %s — переплата ≈ %s ₽' % (j['n'][:70], fm(j['p']), fm(j['avg']), WIN, fm(j['pct']), j['q'], j['u'], fm(j['over'])) for j in J[:8]) + '\nПисьмо в ОМТС с вопросом «почему» отправлено.'
     r1 = subprocess.run([sys.executable, '/home/claude/fabrika/work/tgsay.py', tg, '--now'], capture_output=True, text=True)
-    body = ('Сотрудник56 Отчество38, добрый день!\n\nВ накладной %s (%s) цена по позициям ниже оказалась выше, чем в прошлых поставках. Подскажите, пожалуйста, с чем это связано: '
+    body = ('Сотрудник57 Отчество36, добрый день!\n\nВ накладной %s (%s) цена по позициям ниже оказалась выше, чем в прошлых поставках. Подскажите, пожалуйста, с чем это связано: '
             'изменилась цена поставщика, это разовая закупка (тогда — для чего она), другая партия или характеристика, либо в документе что-то не дописано?\n\n' % (doc, sup)
             + '\n'.join('%d. %s — %s руб. за %s без НДС; в прошлых поставках (%s, последняя %s.%s) в среднем %s руб.; разница +%s %%, по этой поставке ≈ %s руб.' % (
                 i, j['n'], fm(j['p']), j['u'], ', '.join(j['prev_s'])[:80], j['prev_last'][8:10], j['prev_last'][5:7], fm(j['avg']), fm(j['pct']), fm(j['over'])) for i, j in enumerate(J[:12], 1))
-            + '\n\nДостаточно короткого ответа на это письмо. Если всё в порядке и цена согласована — так и напишите, вопрос закроем.\n\nСпасибо!\nПортал «Фабрика» по поручению Т. В. Сотрудник1')
+            + '\n\nДостаточно короткого ответа на это письмо. Если всё в порядке и цена согласована — так и напишите, вопрос закроем.\n\nСпасибо!\nПортал «Фабрика» по поручению Т. В. Сотрудник7')
     mp = os.path.join(OUT, 'alert_%s.json' % pid)
-    json.dump({'to': 'user41@example.org', 'subject': 'Цена выше прежних поставок: %s, %s' % (sup[:60], doc[:60]), 'text': body}, open(mp, 'w', encoding='utf-8'), ensure_ascii=False)
-    r2 = subprocess.run([sys.executable, '/home/claude/fabrika/tools/mail1c.py', 'send', mp], capture_output=True, text=True)
+    json.dump({'to': 'user43@example.org', 'subject': 'Цена выше прежних поставок: %s, %s' % (sup[:60], doc[:60]), 'text': body}, open(mp, 'w', encoding='utf-8'), ensure_ascii=False)
+    from datetime import datetime, timezone, timedelta                 # 04.12.2026, Т. В. (опрос): письма в ОМТС — только утром, без порога
+    hh = datetime.now(timezone(timedelta(hours=3))).hour
+    if hh >= 19 or hh < 7:                                             # тихие часы 19:00–07:00 — в очередь, отправит flush утром (snab_morning)
+        qd = os.path.join(OUT, 'alert_queue'); os.makedirs(qd, exist_ok=True); os.replace(mp, os.path.join(qd, os.path.basename(mp)))
+        r2 = subprocess.CompletedProcess([], 0, 'в очереди до утра', '')
+    else:
+        r2 = subprocess.run([sys.executable, '/home/claude/fabrika/tools/mail1c.py', 'send', mp], capture_output=True, text=True)
     sent[pid] = {'n': len(J), 'tg': (r1.stdout or r1.stderr)[-80:], 'mail': (r2.stdout or r2.stderr)[-80:]}
     json.dump(sent, open(sp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     return J
@@ -95,5 +102,12 @@ if __name__ == '__main__':
         for j in J[:25]: print('  %s | %s | %s → %s (+%s%%) × %s %s = переплата %s | %s, %s' % (j['day'], j['n'][:50], j['avg'], j['p'], j['pct'], j['q'], j['u'], j['over'], j['s'][:28], j['doc'][:26]))
     elif c == 'check':
         print(json.dumps(jumps(rows(), sys.argv[2]), ensure_ascii=False))
+    elif c == 'flush':                                                 # 04.12.2026: утром отправить письма ОМТС, накопленные в тихие часы
+        import glob, subprocess
+        for f in sorted(glob.glob(os.path.join(OUT, 'alert_queue', '*.json'))):
+            r = subprocess.run([sys.executable, '/home/claude/fabrika/tools/mail1c.py', 'send', f], capture_output=True, text=True)
+            ok = '"ok": true' in r.stdout
+            print(os.path.basename(f), 'отправлено' if ok else 'ОШИБКА ' + (r.stdout + r.stderr)[-200:])
+            if ok: os.replace(f, os.path.join(OUT, os.path.basename(f)))
     elif c == 'alert':
         print('скачков:', len(alert(sys.argv[2])))

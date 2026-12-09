@@ -2,22 +2,6 @@
    немножко бликовало; структура везде одинаковая»). Подключается после portal.css на каждой странице (build_site.py). Одни правила для
    главной, разделов и отчётов: полупрозрачная карточка, размытие фона, светлый кант сверху, мягкая тень; блик — косая полоса света раз в
    ~10 с и при наведении. Экономный режим (data-fx=lite) и «уменьшить движение» — без блика и без размытия. */
-html body{background:
-  radial-gradient(900px 560px at 8% -6%,rgba(255,190,130,.30),transparent 62%),
-  radial-gradient(860px 640px at 104% 6%,rgba(140,185,255,.30),transparent 62%),
-  radial-gradient(1000px 760px at 58% 112%,rgba(160,228,196,.26),transparent 62%),var(--p-bg,var(--bg));background-attachment:fixed}
-html body .igroup,html body .ios .igroup,.fhome .pk,.fhome .fh-map,.fhome .fh-ban,.pcard,html body .kpis div,.rz-card,.rz-map a,.fhome .fs,.gl{
-  position:relative;isolation:isolate;overflow:hidden;
-  background:linear-gradient(165deg,rgba(255,255,255,.66) 0%,rgba(255,255,255,.2) 30%,rgba(255,255,255,0) 52%,rgba(255,255,255,.1) 100%),
-             linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.58))!important;
-  -webkit-backdrop-filter:blur(24px) saturate(185%);backdrop-filter:blur(24px) saturate(185%);
-  border:1px solid rgba(255,255,255,.78)!important;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.28),0 12px 30px rgba(18,28,38,.09),0 1px 3px rgba(18,28,38,.06)!important}
-/* 13.11.2026, Т. В.: «эффект молнии по карточкам ужасен» — блика нет, остаётся только стекло */
-:root[data-theme=dark] body .igroup,:root[data-theme=dark] .fhome .pk,:root[data-theme=dark] .fhome .fh-map,:root[data-theme=dark] .pcard,:root[data-theme=dark] .rz-card,:root[data-theme=dark] .rz-map a,:root[data-theme=dark] .fhome .fs,:root[data-theme=dark] .gl{
-  background:linear-gradient(165deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.03) 32%,rgba(255,255,255,0) 55%),linear-gradient(180deg,rgba(44,46,54,.66),rgba(28,30,36,.56))!important;
-  border-color:rgba(255,255,255,.13)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 14px 36px rgba(0,0,0,.45)!important}
-:root[data-theme=dark] body{background:radial-gradient(900px 560px at 8% -6%,rgba(255,150,80,.12),transparent 62%),radial-gradient(860px 640px at 104% 6%,rgba(90,140,255,.14),transparent 62%),var(--p-bg,var(--bg))}
 :root[data-fx=lite] .gl,:root[data-fx=lite] .igroup,:root[data-fx=lite] .pk,:root[data-fx=lite] .rz-card,:root[data-fx=lite] .pcard{-webkit-backdrop-filter:none;backdrop-filter:none}
 /* главная: «Требует внимания» и «Территория и здания» — одной высоты, «Разделы» — на всю ширину под ними (симметрия) */
 .fhome .fh-cols{align-items:stretch}
@@ -119,10 +103,6 @@ html body .rz-map a.al-on-warn,html body .fhome .fh-secs .fs.al-on-warn,html bod
 @media (min-width:900px){.fhome .sx-home .igroup{column-count:2;column-gap:0}.fhome .sx-home .irow{break-inside:avoid;-webkit-column-break-inside:avoid}}
 /* тёмная тема «Авто» (по системе): портал не ставит data-theme — копия правил [data-theme=dark] (13.11.2026: «засвеченные поля» на Mac в тёмном режиме) */
 @media (prefers-color-scheme:dark){
-html:root:not([data-theme="light"]) body .igroup,html:root:not([data-theme="light"]) .fhome .pk,html:root:not([data-theme="light"]) .fhome .fh-map,html:root:not([data-theme="light"]) .pcard,html:root:not([data-theme="light"]) .rz-card,html:root:not([data-theme="light"]) .rz-map a,html:root:not([data-theme="light"]) .fhome .fs,html:root:not([data-theme="light"]) .gl{
-  background:linear-gradient(165deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.03) 32%,rgba(255,255,255,0) 55%),linear-gradient(180deg,rgba(44,46,54,.66),rgba(28,30,36,.56))!important;
-  border-color:rgba(255,255,255,.13)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 14px 36px rgba(0,0,0,.45)!important}
-html:root:not([data-theme="light"]) body{background:radial-gradient(900px 560px at 8% -6%,rgba(255,150,80,.12),transparent 62%),radial-gradient(860px 640px at 104% 6%,rgba(90,140,255,.14),transparent 62%),var(--p-bg,var(--bg))}
 html:root:not([data-theme="light"]) .al-crit{--al-c:#ff453a;--al-c2:#d70015}
 html:root:not([data-theme="light"]) .al-warn{--al-c:#ff9f0a;--al-c2:#c86e00}
 html:root:not([data-theme="light"]) body .t14al .al-crit .al-card.gl{background:linear-gradient(165deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,0) 50%),linear-gradient(180deg,rgba(92,24,26,.74),rgba(60,16,18,.64))!important;border-color:rgba(255,69,58,.42)!important}
@@ -326,10 +306,142 @@ html body .rz-map a.al-on-warn,html body .fhome .fh-secs .fs.al-on-warn,html bod
 }
 
 /* 21.11.2026 ds2030 — фон и стекло из единой системы (assets/ds.css): тёплая бумага со свечением, без холодных синих пятен */
-html body{background:var(--ds-ground-glow),var(--ds-ground);background-attachment:fixed}
-:root[data-theme=dark] body{background:var(--ds-ground-glow),var(--ds-ground)}
 html body .igroup,html body .ios .igroup,.fhome .pk,.fhome .fh-map,.fhome .fh-ban,.pcard,html body .kpis div,.rz-card,.rz-map a,.fhome .fs,.gl{border-radius:var(--ds-r-card)}
-:root[data-theme=dark] body .igroup,:root[data-theme=dark] .fhome .pk,:root[data-theme=dark] .fhome .fh-map,:root[data-theme=dark] .pcard,:root[data-theme=dark] .rz-card,:root[data-theme=dark] .rz-map a,:root[data-theme=dark] .fhome .fs,:root[data-theme=dark] .gl{
-  background:linear-gradient(180deg,rgba(40,41,39,.70),rgba(29,30,29,.62))!important;border-color:var(--ds-glass-rim)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),var(--ds-shadow-2)!important}
-@media (prefers-color-scheme:dark){:root:not([data-theme]) body .igroup,:root:not([data-theme]) .fhome .pk,:root:not([data-theme]) .pcard,:root:not([data-theme]) .rz-card,:root:not([data-theme]) .rz-map a,:root:not([data-theme]) .fhome .fs,:root:not([data-theme]) .gl{
-  background:linear-gradient(180deg,rgba(40,41,39,.70),rgba(29,30,29,.62))!important;border-color:var(--ds-glass-rim)!important}}
+/* 29.11.2026, решение Т. В.: карточки пульса без данных скрыты (pulse.js) — сетка по числу оставшихся карточек, без пустых мест */
+@media (min-width:1100px){.pz-k[data-n="5"]{grid-template-columns:repeat(5,minmax(0,1fr))!important}.pz-k[data-n="4"]{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+@media (min-width:700px) and (max-width:1099.98px){.pz-k[data-n="4"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media (max-width:699.98px){.pz-k[data-n="5"]>.gl:last-child,.pz-k[data-n="3"]>.gl:last-child{grid-column:1/-1}}
+.pz-b[data-n="1"]{grid-template-columns:1fr}
+
+/* =====================================================================================================================
+   GLASS v2 (05.12.2026, решение Т. В.: «Установить стиль Glass» по утверждённому макету glass_home.html).
+   Только CSS, разметка не менялась. Язык макета на всех страницах: мягкий цветной фон под стеклом, стеклянные панели
+   (blur + запасной плотный фон), крупные цифры KPI, нижнее меню-«пилюля», прозрачная шапка. Темы: светлая — html:root,
+   тёмная — [data-theme=dark], авто — без атрибута + prefers-color-scheme (как в portal.css/site.js).
+   Экономный режим (data-perf=eco / data-fx=lite) и «mid» — плотные панели без размытия на больших поверхностях.
+   Откат: вернуть glass.before-v2.css на место glass.css.
+   ===================================================================================================================== */
+html:root{
+  --g-bg:#E9EDF6; --g-b1:#FFC9B8; --g-b2:#BFD3FF; --g-b3:#CDEBD8;
+  --g-fill:rgba(255,255,255,.78); --g-fill-hi:rgba(255,255,255,.9); --g-solid:#F6F8FC; --g-solid-hi:#FFFFFF;
+  --g-rim:rgba(255,255,255,.95); --g-line:rgba(60,70,100,.13);
+  --g-dock:rgba(255,255,255,.88); --g-ink:#14171F; --g-inv:#FFFFFF; --g-acc:#C73A22;
+  --g-shadow:0 10px 30px rgba(40,50,80,.14),0 1px 2px rgba(40,50,80,.10);
+  --g-blur:blur(28px) saturate(1.8);
+  --g-fill-big:rgba(255,255,255,.9);
+  /* токены портала: вторичный текст темнее (контраст >= 4,5:1 на стекле) */
+  --ds-ink:#14171F; --ds-ink-2:#3A4152; --ds-ink-3:#4A5163; --ds-line:rgba(60,70,100,.16);
+  --ds-bad:#A61F18; --ds-warn:#8A4B00; --ds-good:#17693A; --ds-accent:#C73A22; --ds-on-accent:#FFFFFF;
+}
+html:root[data-theme="dark"]{
+  --g-bg:#0D121C; --g-b1:#6B2A1E; --g-b2:#23407A; --g-b3:#1B5A45;
+  --g-fill:rgba(28,34,48,.62); --g-fill-big:rgba(28,34,48,.9); --g-fill-hi:rgba(40,48,66,.78); --g-solid:#1B2231; --g-solid-hi:#262E42;
+  --g-rim:rgba(255,255,255,.22); --g-line:rgba(255,255,255,.12);
+  --g-dock:rgba(30,37,54,.9); --g-ink:#F4F6FB; --g-inv:#0D121C; --g-acc:#FF8266;
+  --g-shadow:0 10px 30px rgba(0,0,0,.45),0 1px 2px rgba(0,0,0,.4);
+  --ds-ink:#F4F6FB; --ds-ink-2:#D3D8E4; --ds-ink-3:#C4CBDA; --ds-line:rgba(255,255,255,.14);
+  --ds-bad:#FFB0A8; --ds-warn:#FFC266; --ds-good:#6FDB98; --ds-accent:#FF8266; --ds-on-accent:#1A0C08;
+}
+@media (prefers-color-scheme:dark){html:root:not([data-theme]){
+  --g-bg:#0D121C; --g-b1:#6B2A1E; --g-b2:#23407A; --g-b3:#1B5A45;
+  --g-fill:rgba(28,34,48,.62); --g-fill-big:rgba(28,34,48,.9); --g-fill-hi:rgba(40,48,66,.78); --g-solid:#1B2231; --g-solid-hi:#262E42;
+  --g-rim:rgba(255,255,255,.22); --g-line:rgba(255,255,255,.12);
+  --g-dock:rgba(30,37,54,.9); --g-ink:#F4F6FB; --g-inv:#0D121C; --g-acc:#FF8266;
+  --g-shadow:0 10px 30px rgba(0,0,0,.45),0 1px 2px rgba(0,0,0,.4);
+  --ds-ink:#F4F6FB; --ds-ink-2:#D3D8E4; --ds-ink-3:#C4CBDA; --ds-line:rgba(255,255,255,.14);
+  --ds-bad:#FFB0A8; --ds-warn:#FFC266; --ds-good:#6FDB98; --ds-accent:#FF8266; --ds-on-accent:#1A0C08}}
+/* большие поверхности: на «mid» и «eco» — плотные (размытие под ними пересчитывается при прокрутке); eco — плотные везде */
+html:root[data-perf="mid"]{--g-fill-big:var(--g-solid)}
+html:root[data-perf="eco"],html:root[data-fx="lite"]{--g-fill:var(--g-solid); --g-fill-hi:var(--g-solid-hi); --g-fill-big:var(--g-solid); --g-dock:var(--g-solid); --g-blur:none; --g-shadow:0 1px 3px rgba(40,50,80,.14)}
+@media (prefers-reduced-transparency:reduce){html:root{--g-fill:var(--g-solid); --g-fill-hi:var(--g-solid-hi); --g-fill-big:var(--g-solid); --g-dock:var(--g-solid); --g-blur:none}}
+
+/* --- мягкий цветной фон: три пятна без размытия-фильтра (дёшево), фиксированный слой под страницей --- */
+html:root{background:var(--g-bg)!important}
+html body{background:transparent!important}
+html:root::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:1!important;background-size:auto;background-color:transparent;
+  background-image:radial-gradient(70vmax 70vmax at 0% 0%,var(--g-b1) 0%,transparent 62%),
+             radial-gradient(64vmax 64vmax at 100% 34%,var(--g-b2) 0%,transparent 62%),
+             radial-gradient(60vmax 60vmax at 10% 100%,var(--g-b3) 0%,transparent 62%)}
+/* затемнение у нижнего края (под меню) — в цвет нового фона, не серое */
+@supports (color:color-mix(in srgb,#000 50%,#fff)){html body.has-portal:not(.pg-plan)::before{background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--g-bg) 55%,transparent))}}
+
+/* --- шапка: прозрачная; стекло — только у кнопок в ней --- */
+html body .ptop,html body .ptop.scrolled{background:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
+
+/* --- стеклянные панели --- */
+html body .pk,html body .fhome .pk,html body .fhome .fs,html body .rz-card,html body .rz-map a,html body .pcard,html body .kpis div,html body .gl,html body a.city,html body .fhome .fb-m{
+  background:var(--g-fill)!important;border:1px solid var(--g-rim)!important;
+  box-shadow:var(--g-shadow),inset 0 1px 0 var(--g-rim)!important;
+  -webkit-backdrop-filter:var(--p-blur,var(--g-blur));backdrop-filter:var(--p-blur,var(--g-blur));border-radius:24px}
+html body .igroup,html body .ios .igroup,html body .fhome .fh-map,html body .fhome .fh-ban,html body .grid#grid,html body .tablewrap,html body .modal,html body .card,html body .sum{
+  background:var(--g-fill-big)!important;border:1px solid var(--g-rim)!important;
+  box-shadow:var(--g-shadow),inset 0 1px 0 var(--g-rim)!important;
+  -webkit-backdrop-filter:none;backdrop-filter:none;border-radius:26px}
+html body .fhome .pk:hover,html body .fhome .fs:hover,html body a.city:hover{background:var(--g-fill-hi)!important}
+html body .igroup .irow+.irow,html body .igroup>*+*{border-color:var(--g-line)}
+html body .igroup{overflow:hidden}
+/* таблицы: шапка колонок плотная (под ней прокручиваются строки) */
+html body th{background:var(--g-solid)!important}
+/* кнопки-пилюли в шапке и поля ввода */
+html body .ptop .pbtn,html body .ptop .pback{background:var(--g-fill)!important;border:1px solid var(--g-rim)!important;box-shadow:var(--g-shadow)!important;-webkit-backdrop-filter:var(--p-blur,var(--g-blur));backdrop-filter:var(--p-blur,var(--g-blur));color:var(--g-ink)}
+html body input,html body select,html body textarea{background:var(--g-fill-hi)!important;border-color:var(--g-line)!important;color:var(--p-fg)}
+html body .btn:not(.primary){background:var(--g-fill-hi)!important;border:1px solid var(--g-line)!important}
+html body .seg{background:var(--g-fill)!important;border:1px solid var(--g-line)}
+
+/* --- крупные цифры KPI --- */
+html body .fhome .pk-v,html body .fhome.hub .pk-v{font-size:clamp(22px,6.4vw,27px);font-weight:700;letter-spacing:-.03em;line-height:1.1;font-variant-numeric:tabular-nums}
+html body .fhome .pk-v small{font-size:14px}
+html body .fhome #pkProd .pk-v{font-size:clamp(20px,5.6vw,24px)}
+html body .hero .hnum{font-size:clamp(40px,12vw,60px);font-weight:700;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
+html body .fhome .pk-t,html body .fhome .pk-s{font-size:14px}
+html body .fhome #pkProd .pk-s{font-size:13px}
+html body .rz-card .big,html body a.city .big{font-size:clamp(32px,9vw,44px);font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+@media (min-width:900px){html body .fhome .pk-v,html body .fhome.hub .pk-v{font-size:34px}html body .fhome #pkProd .pk-v{font-size:30px}}
+
+/* --- нижнее меню-«пилюля»: стекло, активный пункт — залитая пилюля цвета текста (как в макете) --- */
+html body .tabbar{background:var(--g-dock)!important;border:1px solid var(--g-rim)!important;border-radius:28px;
+  box-shadow:var(--g-shadow),inset 0 1px 0 var(--g-rim)!important;-webkit-backdrop-filter:var(--p-blur,var(--g-blur));backdrop-filter:var(--p-blur,var(--g-blur))}
+html body .tabbar>*{color:var(--p-fg2);font-weight:600}
+html body .tabbar>*[aria-current="page"],html body .tabbar>*.on,html body .tabbar>*[aria-expanded="true"]{background:var(--g-ink);color:var(--g-inv);box-shadow:none}
+html body .tabbar.has-lens>:is([aria-current="page"],.on,[aria-expanded="true"]){background:transparent;color:var(--g-inv)}
+html body .tabbar>.tb-lens>.tb-glass{background:var(--g-ink);box-shadow:none}
+html body .tabbar:has(>[aria-expanded="true"])>:is([aria-current="page"],.on):not([aria-expanded="true"]){background:transparent;color:var(--p-fg2)}
+html body .seg>[aria-current="page"],html body .seg>.on{background:var(--g-fill-hi)!important;box-shadow:0 1px 4px rgba(20,30,60,.18),inset 0 1px 0 var(--g-rim)!important;color:var(--p-fg)}
+/* статусные цвета на стекле — из токенов с контрастом >= 4,5:1 */
+html body .fhome .fb-m[data-tone="bad"] .fb-v,html body .fhome .fb-m[data-tone="bad"] .fb-v small{color:var(--t-bad)}
+html body .fhome .fb-m[data-tone="warn"] .fb-v,html body .fhome .fb-m[data-tone="warn"] .fb-v small{color:var(--t-warn)}
+html body .fhome .fb-m[data-tone="ok"] .fb-v,html body .fhome .fb-m[data-tone="ok"] .fb-v small{color:var(--t-ok)}
+html body #rz .al{color:var(--t-bad)}html body #rz .al.w{color:var(--t-warn)}
+html body #rz .more{color:var(--g-acc)}html body .lead b{color:var(--t-bad)}
+html body .fhome .fh-cap .fh-chain,html body .hero .hst>div>span{font-size:13px}
+html:root:root #rz{--old:var(--t-bad)}
+html:root:root #rz .o{background:#D2342A}
+html body .btn.primary{background:var(--g-acc)!important;color:var(--ds-on-accent)!important}
+/* неделя над «Контрольными точками»: подписи читаемые, выходные/будущие — мягче, но >= 4,5:1 */
+html .v22-week button,html .v22-week button b{color:var(--ds-ink-3)!important}
+html .v22-week button b{color:var(--ds-ink)!important}
+html .v22-week button.off b,html .v22-week button.fut b{color:var(--ds-ink-3)!important;opacity:1!important}
+html .v22-week button.today,html .v22-week button.today b{color:var(--g-acc)!important}
+html .v22-week button{color:var(--ds-ink-2)!important}
+html .v22-week button.today{background:var(--g-fill-hi)!important}
+/* --- поверх оболочки skin_v22.css (она с !important и повышенной специфичностью): тот же результат, но сильнее --- */
+html[data-skin][data-skin][data-skin][data-skin][data-skin] body.has-portal .ptop,html[data-skin][data-skin][data-skin][data-skin][data-skin] body.has-portal .ptop.scrolled{
+  background:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
+html[data-skin][data-skin][data-skin][data-skin][data-skin] .ptop .pbtn,html[data-skin][data-skin][data-skin][data-skin][data-skin] .ptop .pback,html[data-skin][data-skin][data-skin][data-skin][data-skin] .psrch{
+  background:var(--g-fill)!important;border:1px solid var(--g-rim)!important;box-shadow:var(--g-shadow)!important;color:var(--g-ink)}
+html[data-skin][data-skin][data-skin][data-skin][data-skin] .fhome .fb-m,html[data-skin][data-skin][data-skin][data-skin][data-skin] .fhome .pk,html[data-skin][data-skin][data-skin][data-skin][data-skin] .fhome .fs{
+  background:var(--g-fill)!important;border:1px solid var(--g-rim)!important;box-shadow:var(--g-shadow),inset 0 1px 0 var(--g-rim)!important;border-radius:24px!important}
+html[data-skin][data-skin][data-skin][data-skin][data-skin] .fhome .pk-v,html[data-skin][data-skin][data-skin][data-skin][data-skin] .pz-k .v{font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+
+/* --- QA 05.12 (glass_qa): быстрая прокрутка и контраст --- */
+/* большие поверхности (.igroup, таблицы, сетка, окна) — без размытия: оно пересчитывалось при каждой прокрутке (docs/proj: 60 -> 11-18 к/с); фон плотнее, чтобы текст читался */
+/* активная кнопка-таблетка (месяц в ППР, вкладка «Каталог» в FTP): в тёмной теме фон коралловый — текст тёмный, не белый (контраст 2,4 -> 7+) */
+html body .pp-mon button[aria-pressed=true],html body .tabs button[aria-pressed=true]{color:var(--ds-on-accent)}
+/* предупреждения и подписи-отклонения: цвет из токенов темы (в тёмной был тёмно-красный на тёмном, 2,9:1) */
+html body .warn,html body .ed.up{color:var(--ds-bad)}
+html body .ed.dn{color:var(--ds-good)}
+html body .ed.fl,html body .wfoot a{color:var(--ds-ink-2)}
+html body .pp-st b{color:var(--ds-warn)}
+/* заголовок карточки: текст прямо во flex-контейнере обрезался «по пикселю» (Онлайн · наши мо|, Гальваника и покр|) — блок с многоточием, значок в строке */
+html body .pk-t,html body .fhome .pk-t{display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body .pk-t>svg{display:inline-block;vertical-align:-3px;margin-right:6px;flex:none}

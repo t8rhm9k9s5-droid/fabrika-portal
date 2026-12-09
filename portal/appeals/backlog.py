@@ -2,7 +2,7 @@
 #   python3 backlog.py [ДД.ММ — с какого дня, по умолчанию 01.10]  → JSON open/answered в scratchpad/appeals_backlog.json
 import sys, json, re, time
 from datetime import datetime, timezone, timedelta
-sys.path.insert(0, 'REDACTED_B64_28')
+sys.path.insert(0, '/home/claude/fabrika/tools')   # 30.11.2026: mxcall и др. — из tools (scratchpad очищается)
 sys.path.insert(0, '/home/claude/fabrika/work/appeals')
 import mxcall
 from appeals import GROUPS, OWNER_UID, OWNER_RX
@@ -28,7 +28,7 @@ if __name__ == '__main__':
     for cid, g in GROUPS.items():
         ms = [m for m in hist(cid, t0) if m['ts'] >= t0]; allm[cid] = ms
         for m in ms:
-            if re.search(r'Сотрудник1\s+Сотрудник3|Сотрудник3\s+Сотрудник1', m.get('name') or ''): admins.add(m.get('uid'))
+            if re.search(r'Сотрудник7\s+Сотрудник47|Сотрудник47\s+Сотрудник7', m.get('name') or ''): admins.add(m.get('uid'))
     for cid, g in GROUPS.items():
         ms = allm[cid]
         for i, m in enumerate(ms):
@@ -42,8 +42,8 @@ if __name__ == '__main__':
             res.append({'g': g, 'cid': cid, 'mid': m['mid'], 'who': m.get('name', ''), 't': datetime.fromtimestamp(m['ts'] / 1000, TZ).strftime('%d.%m %H:%M'),
                         'text': t[:350], 'answered': bool(ans), 'owner_later': len(later),
                         'others': [((x.get('name') or '')[:20], (x.get('text') or '')[:80]) for x in ms if x.get('rmid') == m['mid'] and x.get('uid') not in admins][:3]})
-    json.dump({cid: ms for cid, ms in allm.items()}, open('REDACTED_B64_30.json', 'w'), ensure_ascii=False)
-    json.dump({'admins': list(admins), 'items': res}, open('REDACTED_B64_31.json', 'w'), ensure_ascii=False, indent=1)
+    json.dump({cid: ms for cid, ms in allm.items()}, open('/home/claude/fabrika/work/_sp/groups_hist.json', 'w'), ensure_ascii=False)
+    json.dump({'admins': list(admins), 'items': res}, open('/home/claude/fabrika/work/_sp/appeals_backlog.json', 'w'), ensure_ascii=False, indent=1)
     op = [x for x in res if not x['answered']]
     print('всего обращений', len(res), 'без ответа', len(op), 'admins', len(admins))
     for g in GROUPS.values(): print(g, len([x for x in op if x['g'] == g]))

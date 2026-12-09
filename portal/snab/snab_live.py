@@ -7,14 +7,17 @@
 #   python3 snab_live.py docs                — список документов дня (для реестра 17:20: D в формате data_ДДММ.py)
 import sys, os, json, ssl, urllib.request, time
 from datetime import datetime, timezone, timedelta
-sys.path.insert(0, 'REDACTED_B64_27')
+sys.path.insert(0, '/home/claude/fabrika/tools')   # 30.11.2026: mxcall и др. — из tools (scratchpad очищается)
 import mxcall
 TZ = timezone(timedelta(hours=3)); CID = '-100000000003'; G = 'Снабжение _Производство'
 CA = ssl.create_default_context(cafile='/root/.ccr/ca-bundle.crt')
 TODAY = datetime.now(TZ).strftime('%Y-%m-%d')
+# 30.11.2026, Т. В.: «исправляй скрипты» — добор прошлого дня: --day ГГГГ-ММ-ДД (new/add/skip/ask/docs работают с этим днём; пост в группу — снизу, с датой дня)
+if '--day' in sys.argv:
+    _i = sys.argv.index('--day'); TODAY = sys.argv[_i + 1]; del sys.argv[_i:_i + 2]
 D0 = '/home/claude/fabrika/work/snab/live'; os.makedirs(D0, exist_ok=True)
 SP = f'{D0}/{TODAY}.json'
-PH = f'REDACTED_B64_28{TODAY}'; os.makedirs(PH, exist_ok=True)
+PH = f'/home/claude/fabrika/work/_sp/snab/live/{TODAY}'; os.makedirs(PH, exist_ok=True)
 TW = 31
 def load():
     try: return json.load(open(SP))
@@ -49,7 +52,7 @@ def render(d):
     if d.get('need'): t += f"\n⚠️ {esc(d['need'])}"
     return t
 def read():
-    r = json.loads(mxcall.call({'op': 'read', 'cid': CID, 'n': 100}))
+    r = json.loads(mxcall.call({'op': 'read', 'cid': CID, 'n': 100 if TODAY == datetime.now(TZ).strftime('%Y-%m-%d') else 300}))   # 30.11.2026: прошлый день — глубже
     return sorted(r['msgs'], key=lambda m: m['ts'])
 def cmd_new():
     st = load(); done = set(st['done']); out = []
@@ -57,7 +60,7 @@ def cmd_new():
     from PIL import Image
     ms = read()
     for m in ms:
-        if m['ts'] < day0 or m['mid'] in done or m.get('bot'): continue
+        if m['ts'] < day0 or m['ts'] >= day0 + 86400000 or m['mid'] in done or m.get('bot'): continue   # 30.11.2026: только свой день (и при --day)
         att = [a for a in (m.get('att') or []) if a.get('type') in ('image', 'file')]
         if not att: continue
         for k, a in enumerate(att):
@@ -79,6 +82,12 @@ def cmd_add(js):
     s = round(sum(x[4] for x in d['L']), 2)
     bad = [x for x in d['L'] if abs(x[1] * x[3] - x[4]) > max(1.0, 0.01 * x[4])]
     if abs(s - d['t']) > 0.011 or bad: raise SystemExit(f'проверь: сумма строк {s} ≠ итог {d["t"]} или строки кол×цена≠сумма: {bad}')
+    import glob, re as _re                                  # 04.12.2026: тот же УПД (поставщик + номер) уже разобран — не дублировать в реестре
+    _num = lambda x: (_re.sub(r'[^0-9а-яa-z]', '', str(x.get('s', '')).lower().replace('ооо', ''))[:12], (_re.findall(r'\d+', _re.sub(r'\d{1,2}[./]\d{1,2}[./]\d{2,4}', ' ', str(x.get('doc', '')).split(' от ')[0])) or [''])[0].lstrip('0'))   # 08.12: номер — до «от», без дат (раньше брался год 2026 → ложный дубль УПД № 92 и № 90)
+    for _f in glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'live', '20??-??-??.json')):
+        for _d in json.load(open(_f, encoding='utf-8')).get('docs', []):
+            if not _d.get('dup') and _num(_d) == _num(d) and _num(d)[1]:
+                raise SystemExit('дубль: %s уже в реестре (%s, %s) — повторно не добавляю; ответить в группе «уже разобран»' % (d.get('doc'), _d.get('pid'), os.path.basename(_f)[:10]))
     n = len(st['docs']) + 1; pid = f"snab-doc-{TODAY}-{n}"
     d['posted'] = post(render(d), pid); d['pid'] = pid
     st['docs'].append(d); st['done'] = sorted(set(st['done']) | set(d.get('mids', []))); save(st); print('ok', pid, d['posted'])
@@ -89,7 +98,7 @@ def cmd_skip(mids):
     st = load(); st['done'] = sorted(set(st['done']) | set(mids)); save(st); print('ok', len(mids))
 def cmd_ask(text, mids):
     st = load(); n = len(st['asks']) + 1; pid = f"snab-q-{TODAY}-{n}"
-    mid = post('❓ ' + text + '\n\nСпасибо!\nТ. В. Сотрудник1', pid)
+    mid = post('❓ ' + text + '\n\nСпасибо!\n⚙️ Фабрика · сама, по графику', pid)
     st['asks'].append({'text': text, 'mids': mids, 'pid': pid, 'mid': mid}); save(st); print('ok', pid)
 def cmd_docs():
     st = load(); print(json.dumps([[d['s'], d['doc'], d['t'], d['L'], d.get('need', '')] for d in st['docs']], ensure_ascii=False, indent=1))

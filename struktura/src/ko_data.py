@@ -72,6 +72,7 @@ def _people(root):
             if k.tag == "h3" and "grp" in k.cls:
                 cur = (norm(text(k)), []); groups.append(cur)
             elif k.tag == "article" and "pc" in k.cls:
+                if "rem" in k.cls: continue      # 08.12.2026: карточка ушедшего сотрудника (class="pc rem") — в чистовик не входит
                 cur[1].append(_person(k))
             else: walk(k)
     walk(roles); return groups

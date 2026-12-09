@@ -1,0 +1,186 @@
+<title>Фабрика — конструктор отчётов</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+
+/* Конструктор отчётов портала «Фабрика» — образец 07.12.2026. Цвета — токены portal.css. */
+#rb{--bg:transparent;--card:var(--ios-group,#fff);--card2:var(--ios-fill,rgba(120,120,128,.12));--fg:var(--ios-label,#1C1C1E);--fg2:var(--ios-2,rgba(60,60,67,.74));--fg3:var(--ios-3,rgba(60,60,67,.58));--line:var(--ios-sep,rgba(60,60,67,.17));--tint:#E2452B;--bar:#4A6FD1}
+@media (prefers-color-scheme:dark){#rb{--bar:#7C9BEA}}
+:root[data-theme="dark"] #rb{--bar:#7C9BEA}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+#rb{color:var(--fg)}
+.back{display:inline-flex;align-items:center;gap:4px;margin:0 0 2px -4px;padding:4px;border:0;background:none;color:var(--ios-blue);font:400 17px var(--f-body);cursor:pointer;text-decoration:none}
+.back::before{content:"";width:10px;height:10px;border-left:2.6px solid currentColor;border-bottom:2.6px solid currentColor;transform:rotate(45deg);margin:0 2px 0 4px;border-radius:1px}
+#rb h1{font-size:26px;margin:4px 0 2px;letter-spacing:-.02em}
+#rb .sub{color:var(--fg2);margin:0 0 14px}
+#rb .wrap{display:grid;grid-template-columns:320px minmax(0,1fr);gap:14px;max-width:1400px}
+@media(max-width:820px){#rb .wrap{grid-template-columns:1fr}#rb .wrap>.card:last-child{order:-1}}
+#rb .card{background:var(--card);border-radius:14px;padding:14px;box-shadow:0 1px 2px rgba(30,40,70,.05);min-width:0}
+#rb .card h2{font-size:13px;text-transform:none;color:var(--fg2);margin:0 0 6px;font-weight:600}
+.blk{margin-bottom:14px}
+#rb label{display:block;font-size:14px;margin:3px 0}
+#rb select,input[type=text],input[type=number]{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card2);color:var(--fg)}
+#rb .row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+#rb .row>*{min-width:0}
+#rb button{font:inherit;border:0;border-radius:10px;padding:8px 12px;background:var(--card2);color:var(--fg);cursor:pointer}
+#rb button:hover{filter:brightness(.96)} button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--tint);outline-offset:1px}
+#rb button.pri{background:var(--tint);color:#fff}
+#rb .chips{display:flex;flex-wrap:wrap;gap:6px}
+#rb .chip{display:inline-flex;gap:6px;align-items:center;background:var(--card2);border-radius:999px;padding:5px 10px;font-size:14px}
+#rb .chip input{margin:0}
+#rb .meta{color:var(--fg3);font-size:13px}
+#rb .views{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+#rb .views button[aria-pressed=true]{background:var(--fg);color:var(--card)}
+#rb .tw{overflow-x:auto;border-radius:10px;border:1px solid var(--line)}
+#rb table{border-collapse:collapse;width:100%;font-size:14px}
+#rb th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+#rb th{background:var(--card2);position:sticky;top:0;cursor:pointer;font-weight:600}
+#rb td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+#rb tr.tot td{font-weight:700;background:var(--card2)}
+#rb .bars{display:grid;gap:6px}
+#rb .bar{display:grid;grid-template-columns:minmax(90px,30%) 1fr auto;gap:8px;align-items:center;font-size:14px}
+#rb .bar .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rb .bar .b{height:18px;background:var(--card2);border-radius:5px;overflow:hidden}
+#rb .bar .b i{display:block;height:100%;background:var(--bar);border-radius:5px}
+#rb .bar .v{font-variant-numeric:tabular-nums;color:var(--fg2)}
+#rb .saved{display:flex;flex-direction:column;gap:6px}
+#rb .saved .it{display:flex;gap:6px;align-items:center}
+#rb .saved .it button:first-child{flex:1;text-align:left}
+#rb .empty{color:var(--fg2);padding:18px;text-align:center}
+#rb .flt .row{flex-wrap:wrap}.flt .row select:first-child{flex:1 1 100%}.flt .row select:nth-child(2){flex:0 0 38%}.flt .row input{flex:1}
+
+</style>
+<main class="ios" id="rb">
+<a class="back" href="home.html">Главная</a>
+<h1>Конструктор отчётов</h1>
+<p class="sub">Выберите данные, поля и фильтры — отчёт собирается сразу. Сохранённый отчёт открывается одним кликом.</p>
+<div class="wrap">
+<aside class="card" aria-label="Настройки отчёта">
+ <div class="blk"><h2>1. Данные</h2><select id="src" aria-label="Источник данных"></select><div class="meta" id="srcmeta"></div></div>
+ <div class="blk"><h2>2. Поля</h2><div class="chips" id="cols"></div></div>
+ <div class="blk flt"><h2>3. Фильтры</h2><div id="flt"></div><button id="addf" type="button">+ условие</button></div>
+ <div class="blk"><h2>4. Группировка и итог</h2>
+  <div class="row"><select id="grp" aria-label="Группировать по"></select></div>
+  <div class="row"><select id="agg" aria-label="Как считать"><option value="sum">сумма</option><option value="avg">среднее</option><option value="count">количество строк</option><option value="max">максимум</option><option value="min">минимум</option></select></div>
+ </div>
+ <div class="blk"><h2>5. Сохранить</h2><div class="row"><input type="text" id="rname" style="flex:1" placeholder="Название отчёта"><button class="pri" id="save" type="button" style="flex:none">Сохранить</button></div>
+  <div class="saved" id="saved"></div></div>
+</aside>
+<section class="card" aria-live="polite">
+ <div class="views" role="group" aria-label="Вид"><button data-v="table" aria-pressed="true" type="button">Таблица</button><button data-v="bars" aria-pressed="false" type="button">Столбцы</button><button id="csv" type="button" style="margin-left:auto">Скачать CSV (Excel, Google Таблицы)</button></div>
+ <div class="meta" id="info"></div>
+ <div id="out"></div>
+</section>
+</div>
+</main>
+<script src="assets/live.js"></script>
+<script>
+(function(){
+
+/* 07.12.2026, Т. В.: «нужен конструктор отчётов на портале на основании тех данных, что там содержатся».
+   Наборы: из сборки (BUILD: план-факт менеджеров, брак, отзывы ВИ, резервы) + живые файлы хостинга (T14Live: продажи по дням, выпуск,
+   склад, движение склада, ОМТС, рекламации, Ozon, контрольные точки, обещания офисов, лиды). Сохранённые отчёты — в этом браузере. */
+const BUILD=__RB_BUILD__;
+const DATA={tables:[]};
+const S=(k,n)=>({k,t:'s',name:n}), N=(k,n)=>({k,t:'n',name:n});
+const sum=a=>(a||[]).reduce((x,y)=>x+(+y||0),0);
+const OZS={awaiting_registration:'ожидает регистрации',acceptance_in_progress:'идёт приёмка',awaiting_approve:'ожидает подтверждения',awaiting_packaging:'ожидает упаковки',awaiting_deliver:'ожидает отгрузки',arbitration:'арбитраж',client_arbitration:'арбитраж клиента',delivering:'доставляется',driver_pickup:'у водителя',delivered:'доставлен',cancelled:'отменён',not_accepted:'не принят',sent_by_seller:'отправлен продавцом'};
+const LIVE=[
+ ['sales.bin',d=>{const r1=[],r2=[]; Object.entries(d.sday&&d.sday.days||{}).forEach(([dt,v])=>{((v.types||{}).rows||[]).forEach(r=>r1.push([dt,r[0],r[1],Math.round(r[2])])); ((v.cap||{}).rows||[]).forEach(r=>r2.push([dt,r[0],r[1],Math.round(r[2])]));});
+   const out=[{id:'sales_types',name:'Продажи по дням: типы товаров',src:'1С «Продажи по номенклатурным группам»',asof:(d.t||'').slice(0,10),cols:[S('d','Дата'),S('g','Тип'),N('q','Шт'),N('r','₽ с НДС')],rows:r1},
+    {id:'sales_cap',name:'Продажи по дням: группы производства',src:'1С «Продажи по группам производства»',asof:(d.t||'').slice(0,10),cols:[S('d','Дата'),S('g','Группа'),N('q','Шт'),N('r','₽ с НДС')],rows:r2}];
+   out.push({id:'cp',name:'Контрольные точки (поручения офисам)',src:'бот MAX, почта 1c@',asof:(d.t||'').slice(0,10),cols:[S('what','Что'),S('due','Срок'),S('who','Кто'),S('st','Статус'),S('author','Поставил'),N('asks','Напоминаний')],rows:(d.cpl||[]).map(c=>[c.what,c.due,c.who,c.st==='open'?'открыто':c.st,c.author,c.asks||0])});
+   const rep=[]; (d.ops||[]).forEach(o=>Object.entries(o.rep||{}).forEach(([dt,tm])=>rep.push([o.n,dt,tm])));
+   out.push({id:'ops_rep',name:'Вечерние отчёты офисов продаж',src:'группа MAX «Коммерческий отдел»',asof:(d.t||'').slice(0,10),cols:[S('o','Имя2'),S('d','Дата'),S('t','Время сдачи')],rows:rep});
+   return out;}],
+ ['pf.bin',d=>{const r1=[]; ((d.pdo||{}).days||[]).forEach(x=>(x.v||[]).forEach(v=>{if(!Array.isArray(v[3])||!v[3].length) return; r1.push([x.d,v[0],sum(v[1]),sum(v[2]),sum(v[3]),v[4]||''])}));
+   const r2=[]; Object.entries(d.months||{}).forEach(([m,v])=>Object.entries(v.lines||{}).forEach(([l,x])=>r2.push([m,l,x.f||0,x.a||0])));
+   return [{id:'out_days',name:'Выпуск по дням (ПДО)',src:'отчёты ПДО, почта 1c@',asof:(d.t||'').slice(0,10),cols:[S('d','Дата'),S('l','Линия'),N('a','Отчество43 смена'),N('b','Ночная смена'),N('t','Итого, шт'),S('x','Примечание')],rows:r1},
+    {id:'out_month',name:'Выпуск по месяцам и линиям',src:'отчёты выпуска, почта 1c@',asof:(d.t||'').slice(0,10),cols:[S('m','Месяц'),S('l','Линия'),N('f','Факт, шт'),N('a','Дней с отчётом')],rows:r2}];}],
+ ['smv.bin',d=>{const r=[]; (d.months||[]).forEach(m=>(m.g||[]).forEach(g=>r.push([m.m,g.n,...(g.v||[0,0,0,0]).map(Math.round),Math.round((g.b||[0,0,0,0])[3])])));
+   return [{id:'stock_move',name:'Склад: движение за месяц',src:'1С «Товары на складах»',asof:(d.t||'').slice(0,10),cols:[S('m','Месяц'),S('g','Склады'),N('a','Начало, шт'),N('b','Приход, шт'),N('c','Расход, шт'),N('d','Конец, шт'),N('e','Брак на конец, шт')],rows:r}];}],
+ ['omts.bin',d=>{const r=[]; (d.kinds||[]).forEach(k=>(k.series||[]).forEach(s=>r.push([k.n.split(' — ')[0],s[0],s[1]])));
+   return [{id:'omts',name:'ОМТС: заявки в просрочке по дням',src:'рассылки 1С',asof:(d.t||'').slice(0,10),cols:[S('c','Компания'),S('d','Дата'),N('n','Позиций в просрочке')],rows:r}];}],
+ ['recl.bin',d=>{const o=d.open||{}, r=[]; [['by_g','Виновный'],['by_why','Причина'],['by_vid','Вид'],['by_ym','Месяц'],['by_cl','Клиент']].forEach(([k,n])=>(o[k]||[]).forEach(x=>r.push([n,x.k,x.n,x.q,x.old])));
+   return [{id:'recl',name:'Рекламации открытые: разрезы',src:o.src||'1С',asof:o.asof||'',cols:[S('s','Разрез'),S('k','Значение'),N('n','Рекламаций'),N('q','Шт'),N('o','Старше 30 дн.')],rows:r}];}],
+ ['oz.bin',d=>{const r1=[]; (d.postings||[]).forEach(p=>(p.products||[]).forEach(x=>r1.push([(p.in_process_at||'').slice(0,10),OZS[p.status]||p.status,p.warehouse,x.name,x.quantity])));
+   const st={}; (d.stocks||[]).forEach(s=>st[s.offer_id]=s); const r2=(d.prices||[]).map(p=>{const s=st[p.offer_id]||{}; return [p.name,p.offer_id,(s.fbs||{}).present||0,(s.rfbs||{}).present||0,p.st||0];});
+   return [{id:'oz_orders',name:'Ozon: заказы (кабинет '+(d.cab||'')+')',src:'Ozon Seller API',asof:(d.t||'').slice(0,10),cols:[S('d','Дата'),S('s','Статус'),S('w','Склад'),S('p','Товар'),N('q','Шт')],rows:r1},
+    {id:'oz_stock',name:'Ozon: товары и остатки',src:'Ozon Seller API',asof:(d.t||'').slice(0,10),cols:[S('n','Товар'),S('o','Артикул'),N('f','Остаток FBS'),N('r','Остаток rFBS'),N('s','Остаток всего')],rows:r2}];}],
+ ['promises.bin',d=>[{id:'promises',name:'Обещания офисов: визиты и звонки',src:'отчёты офисов в MAX',asof:(d.t||'').slice(0,10),cols:[S('d','Когда записано'),S('due','Срок'),S('w','Менеджер'),S('k','Что'),S('x','Суть'),S('s','Статус')],rows:(d.list||[]).map(x=>[(x.d0||'').slice(0,10),x.due||'',x.who,x.kind,x.what,x.st])}]],
+ ['leads.bin',d=>[{id:'leads',name:'Лиды выставок по офисам',src:'таблицы офисов',asof:(d.t||'').slice(0,10),cols:[S('o','Имя2'),S('w','Ответственный'),N('r','Лидов'),N('d','Отработано'),N('s','Со статусом')],rows:(d.offices||[]).map(x=>[x.o||x.n,x.who||'',x.rows||0,x.done||0,x.status||0])}]]
+];
+async function boot(){
+ BUILD.forEach(t=>DATA.tables.push(t));
+ const L=window.T14Live; const jobs=[];
+ if(L){ jobs.push(L.load().then(d=>{ if(!d||!d.stock) return; const s=d.stock, r=[]; Object.values((s.allwh||{}).list||{}).forEach(w=>(w.g||[]).forEach(g=>r.push([w.n,g[0],g[1]])));
+     DATA.tables.push({id:'stock_wh',name:'Склад: остатки по складам и группам',src:'1С «Товары на складах»',asof:(s.allwh||{}).date||s.date||'',cols:[S('w','Склад'),S('g','Группа'),N('q','Шт')],rows:r}); }).catch(()=>{}));
+   LIVE.forEach(([n,f])=>jobs.push(L.bin(n).then(d=>{ if(d) f(d).forEach(t=>{ if(t.rows&&t.rows.length) DATA.tables.push(t); }); }).catch(()=>{}))); }
+ await Promise.all(jobs);
+ const order=['sales_types','sales_cap','sales_mgr','ops_rep','cp','promises','leads','out_days','out_month','stock_wh','stock_move','rez_old30','omts','recl','brak','brak_out','oz_orders','oz_stock','vi_rev'];
+ const ix=id=>{const i=order.indexOf(id);return i<0?99:i;}; DATA.tables.sort((a,b)=>ix(a.id)-ix(b.id));
+ initSrc(); resetFor(); render();
+}
+
+const $=s=>document.querySelector(s), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
+const st={t:0,cols:null,flt:[],grp:'',agg:'sum',view:'table',sort:null};
+const T=()=>DATA.tables[st.t];
+const dt=x=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(String(x||'')); return m?m[3]+'.'+m[2]+'.'+m[1]:String(x||'');};
+function load(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}}
+function keep(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function initSrc(){ $('#src').innerHTML=DATA.tables.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join(''); }
+function resetFor(t){ st.cols=T().cols.map((c,i)=>i); st.flt=[]; st.grp=''; st.sort=null; }
+function renderSide(){
+ const t=T(); $('#src').value=st.t; $('#srcmeta').textContent=`${t.rows.length} строк · на ${dt(t.asof)} · ${t.src}`;
+ $('#cols').innerHTML=t.cols.map((c,i)=>`<label class="chip"><input type="checkbox" data-i="${i}" ${st.cols.includes(i)?'checked':''}>${esc(c.name)}</label>`).join('');
+ $('#grp').innerHTML='<option value="">без группировки</option>'+t.cols.map((c,i)=>c.t==='s'?`<option value="${i}" ${String(st.grp)===String(i)?'selected':''}>по: ${esc(c.name)}</option>`:'').join('');
+ $('#agg').value=st.agg;
+ $('#flt').innerHTML=st.flt.map((f,j)=>`<div class="row" data-j="${j}"><select data-k="c" aria-label="Поле">${t.cols.map((c,i)=>`<option value="${i}" ${f.c==i?'selected':''}>${esc(c.name)}</option>`).join('')}</select><select data-k="op" aria-label="Условие">${(t.cols[f.c].t==='n'?['>','<','=']:['содержит','=','не']).map(o=>`<option ${f.op===o?'selected':''}>${o}</option>`).join('')}</select><input type="text" data-k="v" value="${esc(f.v)}" aria-label="Значение"><button type="button" data-k="x" aria-label="Убрать условие">×</button></div>`).join('');
+ renderSaved();
+}
+function pass(r){ const t=T(); return st.flt.every(f=>{ const v=r[f.c], c=t.cols[f.c]; if(f.v==='') return true;
+  if(c.t==='n'){const x=parseFloat(String(f.v).replace(',','.').replace(/\s/g,'')); if(isNaN(x)) return true; return f.op==='>'?v>x:f.op==='<'?v<x:v==x;}
+  const s=String(v??'').toLowerCase(), q=String(f.v).toLowerCase(); return f.op==='содержит'?s.includes(q):f.op==='='?s===q:!s.includes(q); }); }
+function compute(){
+ const t=T(); let rows=t.rows.filter(pass); let cols=st.cols.slice();
+ if(st.grp!==''){ const g=+st.grp, nums=cols.filter(i=>t.cols[i].t==='n'), m=new Map();
+  rows.forEach(r=>{const k=r[g]??'—'; if(!m.has(k)) m.set(k,[]); m.get(k).push(r);});
+  const A=(arr,i)=>{const v=arr.map(r=>+r[i]||0); const rate=/%|оценка|Дней/i.test(t.cols[i].name); return (st.agg==='sum'&&!rate)?v.reduce((a,b)=>a+b,0):(st.agg==='avg'||(st.agg==='sum'&&rate))?v.reduce((a,b)=>a+b,0)/(v.length||1):st.agg==='max'?Math.max(...v):st.agg==='min'?Math.min(...v):arr.length;};
+  const head=[{name:t.cols[g].name,t:'s'}].concat(st.agg==='count'?[{name:'Строк',t:'n'}]:nums.map(i=>({name:t.cols[i].name+' ('+((st.agg==='sum'&&/%|оценка|Дней/i.test(t.cols[i].name))?'среднее':$('#agg').selectedOptions[0].text)+')',t:'n'})));
+  rows=[...m.entries()].map(([k,arr])=>[k].concat(st.agg==='count'?[arr.length]:nums.map(i=>A(arr,i))));
+  return {head,rows,grouped:true}; }
+ return {head:cols.map(i=>t.cols[i]),rows:rows.map(r=>cols.map(i=>r[i])),grouped:false};
+}
+function sorted(res){ if(!st.sort) return res.rows; const {i,d}=st.sort; return res.rows.slice().sort((a,b)=>{const x=a[i],y=b[i]; return (typeof x==='number'&&typeof y==='number'?x-y:String(x??'').localeCompare(String(y??''),'ru'))*d;}); }
+function renderOut(){
+ const res=compute(), rows=sorted(res);
+ $('#info').textContent=`${rows.length} строк${st.flt.filter(f=>f.v!=='').length?' после фильтров':''} · данные на ${dt(T().asof)}`;
+ if(!rows.length){ $('#out').innerHTML='<div class="empty">По этим условиям строк нет. Ослабьте фильтр.</div>'; return; }
+ if(st.view==='bars'){ const ni=res.head.findIndex((h,i)=>i>0&&h.t==='n'); if(ni<0){$('#out').innerHTML='<div class="empty">Для столбцов нужно числовое поле.</div>';return;}
+  const top=rows.slice().sort((a,b)=>(b[ni]||0)-(a[ni]||0)).slice(0,25), mx=Math.max(...top.map(r=>Math.abs(+r[ni]||0)))||1;
+  $('#out').innerHTML=`<div class="meta" style="margin:4px 0 8px">${esc(res.head[ni].name)} · топ ${top.length}</div><div class="bars">`+top.map(r=>`<div class="bar"><span class="t" title="${esc(r[0])}">${esc(r[0])}</span><span class="b"><i style="width:${Math.max(2,Math.abs(+r[ni]||0)/mx*100)}%"></i></span><span class="v">${nf.format(+r[ni]||0)}</span></div>`).join('')+'</div>'; return; }
+ const tot=res.head.map((h,i)=>h.t==='n'&&!/%|оценка|Дней/i.test(h.name)?rows.reduce((a,r)=>a+(+r[i]||0),0):null);
+ $('#out').innerHTML='<div class="tw"><table><thead><tr>'+res.head.map((h,i)=>`<th class="${h.t==='n'?'n':''}" data-i="${i}" scope="col">${esc(h.name)}${st.sort&&st.sort.i===i?(st.sort.d>0?' ↑':' ↓'):''}</th>`).join('')+'</tr></thead><tbody>'+
+  rows.map(r=>'<tr>'+r.map((v,i)=>`<td class="${res.head[i].t==='n'?'n':''}">${typeof v==='number'?nf.format(v):esc(v)}</td>`).join('')+'</tr>').join('')+
+  (tot.some(x=>x!==null)?'<tr class="tot">'+tot.map((x,i)=>`<td class="${x!==null?'n':''}">${i===0?'Итого':x!==null?nf.format(x):''}</td>`).join('')+'</tr>':'')+'</tbody></table></div>';
+}
+function render(){renderSide();renderOut();}
+function renderSaved(){ const s=load('rb_saved',[]); $('#saved').innerHTML=s.length?s.map((x,j)=>`<div class="it"><button type="button" data-open="${j}">${esc(x.name)}</button><button type="button" data-del="${j}" aria-label="Удалить отчёт">×</button></div>`).join(''):'<div class="meta">Сохранённых отчётов пока нет.</div>'; }
+$('#src').onchange=e=>{st.t=+e.target.value; resetFor(); render();};
+$('#cols').onchange=e=>{const i=+e.target.dataset.i; st.cols=e.target.checked?[...st.cols,i].sort((a,b)=>a-b):st.cols.filter(x=>x!==i); renderOut();};
+$('#grp').onchange=e=>{st.grp=e.target.value; st.sort=null; renderOut();};
+$('#agg').onchange=e=>{st.agg=e.target.value; renderOut();};
+$('#addf').onclick=()=>{st.flt.push({c:0,op:T().cols[0].t==='n'?'>':'содержит',v:''}); renderSide();};
+$('#flt').oninput=$('#flt').onchange=e=>{const row=e.target.closest('[data-j]'); if(!row) return; const f=st.flt[+row.dataset.j], k=e.target.dataset.k; if(k==='c'){f.c=+e.target.value; f.op=T().cols[f.c].t==='n'?'>':'содержит'; renderSide();} else if(k) {f[k]=e.target.value;} renderOut();};
+$('#flt').onclick=e=>{if(e.target.dataset.k==='x'){st.flt.splice(+e.target.closest('[data-j]').dataset.j,1); render();}};
+document.querySelector('.views').onclick=e=>{const v=e.target.dataset.v; if(!v) return; st.view=v; document.querySelectorAll('.views [data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v)); renderOut();};
+$('#out').onclick=e=>{const th=e.target.closest('th'); if(!th) return; const i=+th.dataset.i; st.sort={i,d:st.sort&&st.sort.i===i?-st.sort.d:-1}; renderOut();};
+$('#save').onclick=()=>{const n=$('#rname').value.trim()||T().name; const s=load('rb_saved',[]); s.push({name:n,st:JSON.parse(JSON.stringify(st)),tid:T().id}); keep('rb_saved',s); $('#rname').value=''; renderSaved();};
+$('#saved').onclick=e=>{const s=load('rb_saved',[]); if(e.target.dataset.open!==undefined){const x=s[+e.target.dataset.open]; const ti=DATA.tables.findIndex(t=>t.id===x.tid); if(ti<0) return; Object.assign(st,x.st,{t:ti}); document.querySelectorAll('.views [data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.view)); render();} if(e.target.dataset.del!==undefined){s.splice(+e.target.dataset.del,1); keep('rb_saved',s); renderSaved();}};
+$('#csv').onclick=()=>{const res=compute(), rows=sorted(res); const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"'; const csv='﻿'+[res.head.map(h=>q(h.name)).join(';')].concat(rows.map(r=>r.map(v=>typeof v==='number'?String(v).replace('.',','):q(v)).join(';'))).join('\r\n'); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download=T().id+'_'+new Date().toLocaleDateString('ru-RU').replace(/\./g,'-')+'.csv'; a.click();};
+
+boot();
+})();
+</script>

@@ -14,7 +14,8 @@
   var page = (location.pathname.split('/').pop() || 'home.html');
   var DOMOF = { 'sales.html': 'sales', 'staff.html': 'prod', 'omts.html': 'omts', 'stock.html': 'supply', 'stores.html': 'supply', 'products.html': 'items',
     'library.html': 'docs', 'docs.html': 'docs', 'archive.html': 'docs', 'calls.html': 'people', 'plan.html': 'site', 'index.html': 'site', 'utils.html': 'site', 'cams.html': 'site', 'jps.html': 'sales', 'mts.html': 'people', 'ftp.html': 'docs', 'transport.html': 'log' };
-  function secOf() { var x = page === 'razdel.html' ? decodeURIComponent(location.hash.slice(1)) : DOMOF[page] || ''; return x === 'omts' ? 'supply' : x; }   // 24.11.2026: тревоги снабжения — и в разделе ОМТС
+  function secOf() { var x = page === 'razdel.html' ? decodeURIComponent(location.hash.slice(1)) : window.T14From && window.T14From.on() ? window.T14From.d : DOMOF[page] || '';   // 07.12.2026: отчёт из другого раздела — тревоги того раздела
+   return x === 'omts' ? 'supply' : x; }   // 24.11.2026: тревоги снабжения — и в разделе ОМТС
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function day() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
   function hidden(id) { try { return (JSON.parse(localStorage.getItem('t14.alhide') || '{}') || {})[id] === day(); } catch (e) { return false; } }
@@ -32,7 +33,7 @@
     if (page === 'home.html') return true;
     // 16.11.2026 (R5-06 Рекса): у общей страницы разделов (razdel.html) раздел — в #хвосте; совпадение одного имени файла не значит «этот раздел»
     //   (раньше тревога продаж из razdel.html#sales показывалась и в #recl, #online, #peo, #struct)
-    var hp = String(a.href || '').split('#'), here = hp[0] === page && (page !== 'razdel.html' || decodeURIComponent(hp[1] || '') === secOf());
+    var hp = String(a.href || '').split('#'), here = !(window.T14From && window.T14From.on()) && hp[0] === page && (page !== 'razdel.html' || decodeURIComponent(hp[1] || '') === secOf());
     return (a.secs || []).indexOf(secOf()) >= 0 || here;
   }
   // ---------- карточка-уведомление ----------

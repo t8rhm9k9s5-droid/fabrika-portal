@@ -3,6 +3,7 @@ import os as _os
 _SRC = _os.path.dirname(_os.path.abspath(__file__))
 _ROOT = _os.path.dirname(_SRC)
 import html, base64
+from data_fabrikant import REDACTION
 from data_fabrikant import (COMPANY, LEADERSHIP, DIRECTORS, SECRETARY,
                             DEPARTMENTS, DEPT_ORDER, dept_count, count_people,
                             ROMANOV_V, AREAS, AREAS_STAFF, AREA_CARDS)
@@ -177,13 +178,13 @@ HTML = f"""<!DOCTYPE html>
   <div class="lead-block"><div class="row lead-row">{leadership_html}</div>{secretary_html}</div>
   <div class="tier-label">Директора направлений</div>
   <div class="row">{directors_html}</div>
-  <div class="tier-label" id="areas">Производственные участки · директор по производству Сотрудник23 В. В. · {len(AREAS)} участков, ≈ {AREAS_STAFF} чел.</div>
+  <div class="tier-label" id="areas">Производственные участки · директор по производству Сотрудник42 В. В. · {len(AREAS)} участков, ≈ {AREAS_STAFF} чел.</div>
   <div class="areas">{areas_html}</div>
   <p class="areas-note">Численность приблизительная, по схеме участков. Мастера и телефоны сверены с оргструктурой.</p>
   <div class="tier-label">Отделы</div>
   <div id="depts">{depts_html}</div>
 </main>
-<footer>Данные сверены с файлом «Компания (1).pdf». Производственные участки по схеме участков.</footer>
+<footer>Редакция {REDACTION}. Данные сверены с файлом «Компания (1).pdf» и порталом «Фабрика» (08.12.2026). Производственные участки по схеме участков.</footer>
 """
 
 SCRIPT = r"""

@@ -14,6 +14,7 @@ STEPS = ["build_ko_pdf.py",         # out/Коммерческий_отдел_ф
          "build_1c_forms.py",       # sites/vygruzki-1c.html + out/Формы_выгрузок_1С.xlsx
          "export_html.py",          # out/Сайт_*.html — самодостаточные файлы
          "export_json.py",          # out/orgstruktura.json, out/kommercheskiy_otdel.json
+         "build_svod_xlsx.py",      # out/Структура_и_обязанности_<редакция>.xlsx (08.12.2026: сводная — отдел, должность, ФИО, руководитель, обязанности)
          "proverka.py"]             # сверка: оба HTML раздела совпадают по сотрудникам, данные сходятся
 # build_requests.py НЕ запускается: пересоздаёт таблицы запросов, уже отправленные 23.10.
 # build_sales_duties.py как отдельный шаг больше не запускается: его данные — редакция 24.10 (модуль нужен для стилей).

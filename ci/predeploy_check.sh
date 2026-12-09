@@ -56,6 +56,16 @@ for f in site/assets/*.js build/acct/*.js build/app/*.js build/*.js; do
 done
 node fabrika/tools/ci/test_inline_js.js site || bad 'встроенные скрипты страниц'
 
+step '3а. Боты (Apps Script) и PHP хостинга: синтаксис; пакет и подпись — шифрование (ревью 03.12.2026 п.7)'
+for f in app_build/gas_max/*.gs; do
+  case "$f" in *before*|*draft*) continue;; esac
+  node -e "new (require('vm').Script)(require('fs').readFileSync(process.argv[1],'utf8'))" "$f" 2>/dev/null || bad "синтаксис бота $f"
+done
+if command -v php >/dev/null; then
+  for f in $(find app_build/host -name '*.php' ! -name '*before*'); do php -l "$f" >/dev/null 2>&1 || bad "php -l $f"; done
+fi
+python3 -I fabrika/tools/ci/test_crypto.py >/dev/null || bad 'шифрование пакета и подпись (test_crypto.py)'
+
 step '4. JS: недостижимый код, дубли ключей, NaN и пр. (ESLint, только ошибки)'
 EL="$H/fabrika/tools/eslint"; ESL_VER='v8.57.0'
 if [ ! -x "$EL/node_modules/.bin/eslint" ]; then bad "eslint не найден (npm i eslint@8.57.0 eslint-plugin-html@7.1.0 в fabrika/tools/eslint)"
@@ -85,6 +95,10 @@ if [ -n "$T" ]; then
   # 16.11.2026 (R5-02 Рекса): тесты — из того же исходника, что и код (app_build/host/live/test), а не только старый макет fix/work/py;
   #   справочник руководителей leaders.json уходит пакетом вместе с кодом — без него 4 теста получателей падают на макете.
   cp app_build/host/live/leaders.json "$T/py/live/" || bad 'копирование leaders.json'
+  # 04.12.2026: эталон месяца продаж уходит пакетом с кодом — test_sales_day проверяет его (фикстура обновлена 04.12)
+  cp app_build/host/live/sales_month_seed.json "$T/py/live/" || bad 'копирование sales_month_seed.json'
+  cp app_build/host/live/rez_push.json app_build/host/live/rez_push_stop.json "$T/py/live/" || bad 'копирование rez_push.json'   # 08.12.2026: давление по резервам
+  cp app_build/host/live/tenders.json "$T/py/live/" || bad 'копирование tenders.json'   # 08.12.2026: тендеры 223-ФЗ (tenders.py)
   cp -r app_build/host/live/test/. "$T/py/live/test/" || bad 'копирование текущих тестов робота'
   NT=$(ls "$T/py/live/test/"test_*.py 2>/dev/null | wc -l)
   [ "$NT" -ge 45 ] || bad "тестов робота найдено $NT (ожидается не меньше 45)"

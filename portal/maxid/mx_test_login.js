@@ -8,7 +8,7 @@ const HTML = fs.readFileSync(path.join(__dirname, 'out/public/login.html'), 'utf
   for (const dev of [devices['iPhone 13'], { viewport: { width: 1280, height: 800 } }]) {
     const ctx = await b.newContext({ ...dev, serviceWorkers: 'allow' }), p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     let reqs = [], ops = [];
-    await ctx.route('https://script.google.com/macros/s/REDACTED_4/exec', async rt => {
+    await ctx.route('https://script.google.com/macros/s/REDACTED_5/exec', async rt => {
       const q = JSON.parse(rt.request().postData() || '{}'); ops.push(q.op); let a = { ok: false, error: 'нет' };
       if (q.op === 'mxreq') { const r = { code: String(100000 + reqs.length * 7 + 123456 % 800000), ridh: q.ridh, pub: q.pub, st: 'new' }; reqs.push(r); a = { ok: true, code: r.code, ttl: 1800 }; }
       if (q.op === 'mxget') { const r = reqs.find(x => x.code === q.code && x.ridh === crypto.createHash('sha256').update(q.rid).digest('hex')); a = !r ? { ok: true, st: 'none' } : r.st === 'given' ? { ok: true, st: 'given', box: r.box } : { ok: true, st: r.st, name: r.name || '' }; }
@@ -27,8 +27,8 @@ const HTML = fs.readFileSync(path.join(__dirname, 'out/public/login.html'), 'utf
     await p.screenshot({ path: path.join(__dirname, 'out', 'login_mx_' + vw + '.png') });
     // перезагрузка страницы посреди ожидания (ушёл в MAX и вернулся) — запрос тот же
     await p.reload(); await p.waitForSelector('#fm:not([hidden])'); T('после перезагрузки код тот же', (await p.textContent('#fmC')) === 'портал ' + code && reqs.length === 1);
-    reqs[0].st = 'checked'; reqs[0].name = 'Сотрудник5 Сотрудник5';
-    await p.waitForFunction(() => /Бот подтвердил ваш MAX ID — Сотрудник5 Сотрудник5/.test(document.getElementById('fmT').textContent), null, { timeout: 15000 });
+    reqs[0].st = 'checked'; reqs[0].name = 'Сотрудник2 Сотрудник2';
+    await p.waitForFunction(() => /Бот подтвердил ваш MAX ID — Сотрудник2 Сотрудник2/.test(document.getElementById('fmT').textContent), null, { timeout: 15000 });
     T('статус «бот подтвердил»', true);
     // администратор: тем же кодом, что в «Управлении» (T14Acct._t.sealTo)
     reqs[0].box = await p.evaluate(pub => window.T14Acct._t.sealTo(pub, new TextEncoder().encode(JSON.stringify({ login: 'max140426852', pw: 'Проба-Пароль-42' }))), reqs[0].pub);

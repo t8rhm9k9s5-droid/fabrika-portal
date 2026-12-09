@@ -20,6 +20,35 @@ parts = {'ko': json.loads(pathlib.Path('/home/claude/build/data/ko_staff.json').
          # 12.11.2026, Т. В.: «всё должно быть как на сайте по оформлению» — данные пакета (JSON), страницу рисует портал (sales_frag: orgView, kosView)
          'org': {'src': 'Пакет «Структура» (снимок 03.11 + 11.11.2026), принят Т. В. 11.11 — на проверке', 'org': json.loads(pathlib.Path(ST + 'orgstruktura.json').read_text(encoding='utf-8'))},
          'kos': {'src': 'Пакет «Структура»: коммерческий отдел — функционал, зоны, блок-схема — на проверке', 'ko': json.loads(pathlib.Path(ST + 'kommercheskiy_otdel.json').read_text(encoding='utf-8'))}}
+# 28.11.2026, Т. В.: «Контакты сотрудников / карта ID» (struct.html#sec-con) — MAX ID к людям из оргструктуры. Только в закрытой части org
+#   (видят те же, кто видит «Структуру»). Источники — то, что уже есть у портала и бота: состав рабочих групп MAX (build/data/max_ids.json)
+#   и реестр доступа Сотрудник2 (work/access_2311/table.json). Ключ — «фамилия имя» (как key() в struct.html); ФИО на странице — только из оргструктуры.
+def _mxk(s):
+    import re as _r
+    s = _r.sub(r'\(.*?\)|\bгк\s+фабрикант\b', ' ', str(s or '').lower().replace('ё', 'е').replace('ъ', 'ь'))
+    s = _r.sub(r'[^а-яa-z ]', ' ', _r.sub(r'\s+-\s+.*$', '', s))
+    return ' '.join(s.split()[:2])
+try:
+    _ids, _all = {}, []
+    def _add(k, uid, src):
+        if len(k.split()) == 2 and uid and uid not in _ids.setdefault(k, []): _ids[k].append(uid)
+    _mx = json.loads(pathlib.Path('/home/claude/build/data/max_ids.json').read_text(encoding='utf-8'))
+    for m in _mx.get('people') or []:
+        u, nm = str(m.get('uid') or ''), (m.get('name') or '').split()
+        for a, b in ((m.get('ln', ''), m.get('fn', '')), (nm[1] if len(nm) > 1 else '', nm[0] if nm else '')):
+            _add(_mxk(a + ' ' + b), u, 'группы MAX')
+        _all.append([m.get('name') or '', u, 'группы MAX'])
+    try:
+        for r in json.loads(pathlib.Path('/home/claude/fabrika/work/access_2311/table.json').read_text(encoding='utf-8')).get('rows') or []:
+            u = str(r[3] or '').strip("'")
+            if u and r[1]: _add(_mxk(r[0]), u, 'реестр доступа')
+            if u and not any(x[1] == u for x in _all): _all.append([r[0], u, 'реестр доступа'])
+    except Exception as _e: print('реестр доступа:', _e)
+    _add('машинский тимур', '140426852', 'подтверждён Т. В. 24.11')
+    parts['org']['mx'] = {'src': 'состав рабочих групп MAX ' + str(_mx.get('t', ''))[:10] + ' и реестр доступа (Сотрудник50 И. В.); совпадение по фамилии и имени, привязка к корпоративному номеру — на проверке у Сотрудник2',
+                          'ids': _ids, 'all': _all}
+    print('MAX ID для контактов:', len(_ids))
+except Exception as _e: print('MAX ID для контактов:', _e)
 x = sorted(glob.glob('/home/claude/fabrika/struktura/СИМ-карты_МТС_по_разделам_*.xlsx'))
 if x:
     import openpyxl
@@ -29,8 +58,41 @@ if x:
         rows = [list(r) for r in ws.iter_rows(values_only=True)]
         cols = cols or [str(c) for c in rows[0]]
         sheets.append({'name': ws.title, 'rows': [[('' if c is None else (int(c) if isinstance(c, float) and c.is_integer() else c)) for c in r] for r in rows[1:] if any(c not in (None, '') for c in r)]})
-    parts['sim'] = {'src': 'Список Сотрудник1 А. В. (МТС, 11.11.2026), разбит по разделам; ответ А. В. 11.11: номера уволенных — в блокировке или с переадресацией, в справочник — только Грачёв',
+    parts['sim'] = {'src': 'Список Сотрудник7 А. В. (МТС, 11.11.2026), разбит по разделам; ответ А. В. 11.11: номера уволенных — в блокировке или с переадресацией, в справочник — только Грачёв',
                     'cols': cols, 'sheets': sheets, 'note': 'На проверке у Т. В. и А. В. Номера — только здесь (закрыто), в общий справочник не вносятся.'}
+# 28.11.2026, решение Т. В.: документ «Стратегия цен 2027» (агент strategiya, №312) — «на портале, только вы и А. В.». Страница strategy.html,
+#   текст — только здесь (ключ владельца); бот отдаёт часть strat только администраторам (SecPortal.gs: владелец + «Да, это я» или role admin из sec_acl).
+_sd = pathlib.Path('/home/claude/build/strategy/strategiya_cen_2027.json')
+if _sd.exists(): parts['strat'] = {'src': 'Стратегия цен 2027 — ред. 2 от 28.11.2026 с решениями Т. В. 28.11 (заменяет ред. 1; агент strategiya, задача №312, src/ed2.py); проект прайса 2027 — на утверждение до 15.12', 'doc': json.loads(_sd.read_text(encoding='utf-8'))}
+# 08.12.2026, Т. В. (опрос): «Выгрузить актуальную структуру (ред. 08.12.2026)» на struct.html — скачивают только он и брат.
+#   Открытые файлы (fabrika/work/struct_0812/dl_plain, их делает export_site.py из out/ пакета) на сайт не идут. Каждый файл — AES-GCM
+#   своим ключом (выведен из ключа владельца и содержимого: тот же файл → тот же шифр, лишних перевыкладок нет) → OUT/<id>.bin (k/ сайта);
+#   ключи и список — только в части org (шифр ключом владельца, отдаёт бот). Ключи не печатаются. Прежние шифры выгрузки — удаляются.
+_DLS = pathlib.Path('/home/claude/fabrika/work/struct_0812/dl_plain')
+_DLIDS = pathlib.Path('/home/claude/build/data/sec_dl_ids.json')
+try:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    import mimetypes
+    _old = set(json.loads(_DLIDS.read_text(encoding='utf-8'))) if _DLIDS.exists() else set()
+    _man = json.loads((_DLS / 'files.json').read_text(encoding='utf-8')) if (_DLS / 'files.json').exists() else {'files': []}
+    _fl, _ids = [], set()
+    for _f in _man.get('files') or []:
+        _raw = (_DLS / _f['f']).read_bytes()
+        _h = hashlib.sha256(_raw).digest()
+        _k = hmac.new(KEY, b'fabrika-sec-dl-key:' + _h, hashlib.sha256).digest()
+        _iv = hmac.new(KEY, b'fabrika-sec-dl-iv:' + _h, hashlib.sha256).digest()[:12]
+        _blob = _iv + AESGCM(_k).encrypt(_iv, _raw, None)
+        _id = hashlib.sha256(b'fabrika-sec-dl:' + _blob).hexdigest()[:24]
+        pathlib.Path(os.path.join(OUT, _id + '.bin')).write_bytes(_blob); _ids.add(_id)
+        _fl.append({'f': _f['f'], 't': _f['t'], 'x': _f['x'], 'sz': len(_raw), 'id': _id, 'k': _k.hex(),
+                    'mime': mimetypes.guess_type(_f['f'])[0] or 'application/octet-stream'})
+    for _o in _old - _ids:
+        try: os.remove(os.path.join(OUT, _o + '.bin'))
+        except FileNotFoundError: pass
+    _DLIDS.write_text(json.dumps(sorted(_ids)), encoding='utf-8')
+    if _fl: parts['org']['dl'] = {'red': _man.get('red', ''), 'files': _fl}
+    print('выгрузка структуры (шифр):', len(_fl), 'файлов', sum(f['sz'] for f in _fl) // 1024, 'КБ')
+except Exception as _e: print('выгрузка структуры:', _e.__class__.__name__, _e)
 for k, v in parts.items():
     t = seal_obj(dict(v, t=__import__('datetime').datetime.now().strftime('%Y-%m-%dT%H:%M')), KEY)
     assert unseal(t, KEY) is not None

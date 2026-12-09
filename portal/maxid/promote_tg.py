@@ -4,7 +4,7 @@ def post(url, body):
     ctx = ssl.create_default_context(cafile='/root/.ccr/ca-bundle.crt')
     with urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode(), headers={'Content-Type': 'text/plain;charset=utf-8'}), context=ctx, timeout=90) as r: return json.loads(r.read().decode())
 C=json.load(open('tg_dep.json')); did=C['tg_dep']; V=int(sys.argv[1])
-url=re.search(r'"url":\s*"([^"]+)"',open('REDACTED_B64_32.html',encoding='utf-8').read()).group(1)
+url=re.search(r'"url":\s*"([^"]+)"',open('/home/claude/fabrika/work/_sp/login_live.html',encoding='utf-8').read()).group(1)
 print('promote', dep.call({'op':'promote','s':'tg','v':V,'dep':did,'desc':'25.11: вход на портал по MAX ID (MxLogin)'}).get('version'))
 ok=False; rid=secrets.token_hex(24); r={}
 for i in range(12):

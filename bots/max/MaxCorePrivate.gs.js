@@ -18,7 +18,7 @@ function mx_dialog(u, m) {
   var mm = text.match(/^\/owner(?:@\S+)?\s+(\d{6})\s*$/);
   if (mm) {
     if (p.getProperty('OWNER_CODE')) { ownerBind_(uid, mm[1]); return; }                       // код выдан ownerCode() из редактора — проверка в Relay.gs (замечание 09)
-    mx_sendUser(uid, 'Код не выдан или уже использован. Код владельца создаёт Т. В. Сотрудник1 в редакторе скрипта (ownerCode).'); return;
+    mx_sendUser(uid, 'Код не выдан или уже использован. Код владельца создаёт Т. В. Сотрудник7 в редакторе скрипта (ownerCode).'); return;
   }
   if (own && uid === own && type === 'message_created') {
     var gm = text.match(MX_OWNER_CMD);
@@ -37,7 +37,7 @@ function mx_dialog(u, m) {
   // 11.11.2026: ответ на вопрос бота по контрольным точкам в личке — в контроль сроков (TimersCtl), до зеркала и помощника
   if (type === 'message_created' && typeof tm_remCtlDmAnswer_ === 'function' && tm_remCtlDmAnswer_(uid, String(user.name || ((user.first_name || '') + ' ' + (user.last_name || ''))).trim(), text, m)) return;   // 13.11: автор контроля — срок/исполнители
   if (type === 'message_created' && typeof tm_ctlDmAnswer_ === 'function' && tm_ctlDmAnswer_(uid, String(user.name || ((user.first_name || '') + ' ' + (user.last_name || ''))).trim(), text, m)) return;
-  if (/^\/owner\b/.test(text)) { mx_sendUser(uid, own && own === uid ? 'Вы — владелец бота: пересылаю обращения к вам из групп.' : 'Код владельца выдаёт Т. В. Сотрудник1 (функция ownerCode в редакторе). Напишите: /owner 123456'); return; }
+  if (/^\/owner\b/.test(text)) { mx_sendUser(uid, own && own === uid ? 'Вы — владелец бота: пересылаю обращения к вам из групп.' : 'Код владельца выдаёт Т. В. Сотрудник7 (функция ownerCode в редакторе). Напишите: /owner 123456'); return; }
   var mirror = mx_mirrorOn();
   if (/^(\/|\/menu|\/commands|\/команды|меню|команды)$/i.test(text)) { mx_cmdMenu(uid); return; }
   if (mirror) {                                                                                  // зеркало Telegram-бота — тот же формат, что hook.php → op maxupd
@@ -93,7 +93,7 @@ function mx_dialogSelf(uid, user, text, m) {
     var mid = String(((m || {}).body || {}).mid || ''), now = uid === mx_ownerUid() || mx_isLeader(name, uid);
     // GPT A5: модуль cp_ не принял → событие в Outbox (досылка тиком) — обещание «передал» выполнимо; не записалось и туда — честно сказать человеку
     var ok = mx_pushOut({ src: 'max', who: name + ' (id ' + uid + ')', chat: String(uid), id: 'max:dm:' + (mid || Date.now()), text: text.slice(0, 3000) + (mx_attNote(m) ? '\n' + mx_attNote(m) : '') + '\n(ответ: op dm uid=' + uid + ')' }, now);
-    mx_sendUser(uid, ok ? 'Принял, передал — ответ придёт сюда.' : 'Не получилось передать сообщение — напишите, пожалуйста, ещё раз чуть позже или позвоните +7 000 000-00-14.');
+    mx_sendUser(uid, ok ? 'Принял, передал — ответ придёт сюда.' : 'Не получилось передать сообщение — напишите, пожалуйста, ещё раз чуть позже или позвоните +7 000 000-00-18.');
     return;
   }
   mx_dialogGuest(uid, user, text, m);
@@ -101,7 +101,7 @@ function mx_dialogSelf(uid, user, text, m) {
 /** Справка о компании (раз в 12 ч на человека) + письмо маркетологам при 'dialog' в mail_types — для посторонних и когда push не настроен (как на хостинге). */
 function mx_dialogGuest(uid, user, text, m) {
   if (!mx_hello(uid)) return;
-  var hc = mx_sendUser(uid, 'Здравствуйте! Это бот «Фабрикант».\n\nМебель для офиса и дома, цены и наличие: <a href="https://fabrikant.su">fabrikant.su</a>, +7 000 000-00-14.\nВаше сообщение мы получили — менеджер ответит в рабочее время.');
+  var hc = mx_sendUser(uid, 'Здравствуйте! Это бот «Фабрикант».\n\nМебель для офиса и дома, цены и наличие: <a href="https://fabrikant.su">fabrikant.su</a>, +7 000 000-00-18.\nВаше сообщение мы получили — менеджер ответит в рабочее время.');
   if (ok_(hc[0]) && (mx_set('mail_types') || []).indexOf('dialog') >= 0)
     mx_commentMail({ chat: '', post: '', mid: '', sender: user, text: text, ts: (m || {}).timestamp || 0, url: '' }, 'question', '', 'личное сообщение боту — ответ справкой');
 }
@@ -181,7 +181,7 @@ function mx_toTg(u, m, user) {
 }
 
 // 24.11.2026: запрос доступа к калькулятору мебели (см. mx_dialog). Ключ CALC_KEY подставляет выкладка (HMAC ключа бота, метка fabrika-calc-v1).
-var CALC_URL = 'https://script.google.com/macros/s/REDACTED_1/exec', CALC_KEY = 'REDACTED_HEX_14';
+var CALC_URL = 'https://script.google.com/macros/s/REDACTED_2/exec', CALC_KEY = 'REDACTED_HEX_14';
 function mx_calcClaim(uid, user, code) {
   if (!mx_dmAllowed(uid)) {
     mx_log('dm', 'калькулятор: запрос от постороннего uid ' + uid + ' — не передан');
@@ -196,8 +196,8 @@ function mx_calcClaim(uid, user, code) {
     var j = JSON.parse(r.getContentText() || '{}'); st = j && j.r && j.r.st || (j && j.error) || '';
   } catch (x) { st = 'err'; mx_log('err', 'калькулятор: ' + mx_errText(x)); }
   mx_log('dm', 'калькулятор: запрос uid ' + uid + ' → ' + st);
-  mx_sendUser(uid, st === 'sent' ? 'Сотрудник4 на доступ к калькулятору мебели передан Т. В. Сотрудник1. Как только он подтвердит — калькулятор откроется на вашем устройстве сам.'
-    : st === 'nocode' ? 'Код не найден или устарел. Нажмите «Сотрудник4 доступ» в калькуляторе ещё раз и пришлите новый код.'
+  mx_sendUser(uid, st === 'sent' ? 'Сотрудник1 на доступ к калькулятору мебели передан Т. В. Сотрудник7. Как только он подтвердит — калькулятор откроется на вашем устройстве сам.'
+    : st === 'nocode' ? 'Код не найден или устарел. Нажмите «Сотрудник1 доступ» в калькуляторе ещё раз и пришлите новый код.'
     : 'Не получилось передать запрос — попробуйте через пару минут.');
 }
 
@@ -215,10 +215,10 @@ function mx_portalClaim(uid, user, code) {
   mx_log('dm', 'портал: запрос входа uid ' + uid + ' → ' + st);
   if (st === 'sent') {
     var esc = function (s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
-    try { mx_tgOwner('Вход на портал по MAX ID: <b>' + esc(name || 'без имени') + '</b> (MAX ID ' + esc(uid) + '). Бот проверил — это наш сотрудник. Подтвердить: портал → «Управление» → «Вход по MAX ID». Сотрудник4 живёт 30 минут.', null, { id: 'mxlogin:' + code }); }
+    try { mx_tgOwner('Вход на портал по MAX ID: <b>' + esc(name || 'без имени') + '</b> (MAX ID ' + esc(uid) + '). Бот проверил — это наш сотрудник. Подтвердить: портал → «Управление» → «Вход по MAX ID». Сотрудник1 живёт 30 минут.', null, { id: 'mxlogin:' + code }); }
     catch (x2) { mx_log('err', 'портал: владельцу — ' + mx_errText(x2)); }
   }
-  mx_sendUser(uid, st === 'sent' ? 'MAX ID подтверждён. Сотрудник4 на вход передан администратору портала. Вернитесь на страницу входа и не закрывайте её — портал откроется сам, как только администратор подтвердит.'
+  mx_sendUser(uid, st === 'sent' ? 'MAX ID подтверждён. Сотрудник1 на вход передан администратору портала. Вернитесь на страницу входа и не закрывайте её — портал откроется сам, как только администратор подтвердит.'
     : st === 'nocode' ? 'Код не найден или устарел. Нажмите «Войти через MAX» на странице входа ещё раз и пришлите новый код.'
     : 'Не получилось передать запрос — попробуйте через пару минут.');
 }

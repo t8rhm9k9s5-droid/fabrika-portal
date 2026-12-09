@@ -71,7 +71,7 @@
   }
   function lastDay(SD) { var D = SD && SD.days; if (!D) return null; var ks = Object.keys(D).filter(function (k) { return D[k] && D[k].types && D[k].types.tot && D[k].types.tot[1] > 0 && D[k].types.tot[1] < 6e7; }).sort(); return ks.length ? [ks[ks.length - 1], D[ks[ks.length - 1]]] : null; }
   // 21.11.2026 (Т. В.: «продажи 73, а тут 45 — карточка некорректна»): факт месяца — из тех же продаж 1С, что «Продажи за день» (sales.bin),
-  //   план — из плана Сотрудник16; «надо на дату» — план × отработанные дни / рабочие дни месяца. Один источник факта на весь портал.
+  //   план — из плана Сотрудник10; «надо на дату» — план × отработанные дни / рабочие дни месяца. Один источник факта на весь портал.
   function planNow(P, SD) {
     if (window.T14M && T14M.plan) { var X = T14M.plan(); if (X && X.live) return X; }   // 21.11.2026: один расчёт для всех страниц — в metrics.js
     var T = P.tot || {}; if (!T.plan) return T;
@@ -102,18 +102,20 @@
     sales: function () {
       var P = ST.planm || {}, S = bin('sales.bin'), Ld = bin('leads.bin'), SD = salesDays(S), ld = lastDay(SD), NC = ST.newcl || {}, T = planNow(P, SD);
       var ops = S && S.ops ? S.ops.filter(function (o) { return o.k !== 'net'; }) : null, td = MSK(), rep = ops ? ops.filter(function (o) { return o.rep && o.rep[td]; }).length : null;
-      var SH = ST.ship || {};
-      var k = [K('План месяца', C.o, T.pct != null ? d1(T.pct) : '—', '%', T.plan ? d1(T.pct) + ' % от плана месяца: ' + mln(T.fact) + ' из ' + mln(T.plan) + ' млн ₽ · на ' + ((T.asof || P.asof) ? (T.asof || P.asof).slice(8, 10) + '.' + (T.asof || P.asof).slice(5, 7) : 'дату') + ' надо ' + mln(T.need) + (T.onDate ? ' (' + Math.round(T.onDate) + ' % на дату)' : '') + (T.live ? ' · факт по 1С' : ' · факт из плана Сотрудник16') : 'нет данных', T.pct, 'sales.html#planm'),
+      var SH = ST.ship || {}, PM = M('sales') || {};
+      var k = [K('План месяца', C.o, T.pct != null ? d1(T.pct) : '—', '%', T.plan ? d1(T.pct) + ' % от плана месяца: ' + mln(T.fact) + ' из ' + mln(T.plan) + ' млн ₽ · на ' + ((T.asof || P.asof) ? (T.asof || P.asof).slice(8, 10) + '.' + (T.asof || P.asof).slice(5, 7) : 'дату') + ' надо ' + mln(T.need) + (T.onDate ? ' (' + Math.round(T.onDate) + ' % на дату)' : '') + (T.live ? ' · факт по 1С' : ' · факт из плана Сотрудник10') : 'нет данных', T.pct, 'sales.html#planm'),
         K('Продажи за день', C.b, ld ? d1(ld[1].types.tot[1] / 1e6) : '—', 'млн ₽', ld ? dd(ld[0]) + ' · ' + n(ld[1].types.tot[0]) + ' шт' : 'данные робота ещё не пришли', null, 'sales.html#s-s1c'),
-        K('Отчёты офисов', C.g, rep != null ? rep : '—', ops ? 'из ' + ops.length : '', ops ? 'сдали вечерний отчёт сегодня' : 'данные робота ещё не пришли', ops && ops.length ? Math.round(rep / ops.length * 100) : null, 'sales.html#s-days-' + td),
+        // 02.12.2026, Т. В.: «где карточка прошлый месяц — она обязательно нужна!» (опрос: вместо «Отчёты офисов»)
+        K('Прошлый месяц', C.g, PM.prev ? mln(PM.prev.v) : '—', 'млн ₽', PM.prev ? ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'][PM.prev.m - 1] + ' · итог по 1С' : 'данные робота ещё не пришли', null, 'sales.html#s-year'),
         K('Лиды выставок', C.v, Ld && Ld.tot ? n(Ld.tot.done) : '—', Ld && Ld.tot ? 'из ' + n(Ld.tot.rows) : '', Ld && Ld.tot ? 'отмечено ' + Math.round(Ld.tot.done / Ld.tot.rows * 100) + ' %' + (Ld.t ? ' · на ' + dd(Ld.t) : '') : 'робот собирает раз в час', Ld && Ld.tot ? Ld.tot.done / Ld.tot.rows * 100 : null, 'sales.html#leads'),
-        K('Сотрудник6 клиенты', C.y, NC.n != null ? NC.n : '—', 'в 2026', NC.n != null ? 'в таблицах ' + NC.of + ' офисов' : 'нет данных', null, 'sales.html#s-cls'),
+        K('Сотрудник3 клиенты', C.y, NC.n != null ? NC.n : '—', 'в 2026', NC.n != null ? 'в таблицах ' + NC.of + ' офисов' : 'нет данных', null, 'sales.html#s-cls'),
         K('Отгрузка недели', C.r, SH.tot && SH.tot.s ? d1(SH.tot.s / 1e6) : '—', 'млн ₽', SH.from ? n(SH.tot.q) + ' шт · ' + dd(SH.from) + '–' + dd(SH.to) : 'график отгрузки 1С', null, 'sales.html#ship')];   // 13.11.2026: отгрузки — в продажах
       var D = SD && SD.days, ym = MSK().slice(0, 7), days = D ? Object.keys(D).filter(function (x) { return x.slice(0, 7) === ym && D[x].types && D[x].types.tot && D[x].types.tot[1] > 1e5 && D[x].types.tot[1] < 6e7; }).sort().slice(-12) : [];
       var b1 = ['Продажи по дням — ' + ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'][+ym.slice(5) - 1], 'млн ₽ · рассылки 1С «Продажи по номенклатурным группам»', 'bars',
         days.map(function (x) { var v = D[x].types.tot[1] / 1e6; return [dd(x), v, d1(v)]; })];
       var kk = P.wd ? P.wp / P.wd * 100 : null, old = P.asof && (Date.parse(MSK().slice(0, 10)) - Date.parse(P.asof.slice(0, 10))) / 864e5 > 2;   // 21.11.2026 (аудит): дата данных и пометка, если файлу больше 2 дней
-      var b2 = ['План и факт по менеджерам' + (P.asof ? ' — на ' + dd(P.asof) + (old ? ' (устарело, ждём новый файл)' : '') : ''), '% месячного плана · файл Сотрудник16' + (kk ? ' · черта — сколько должно быть на ' + dd(P.asof) + ' (' + Math.round(kk) + ' %)' : ''), 'hbars',
+      // 29.11.2026, решение Т. В.: карточка без данных не показывается — появится сама, когда придут данные (файл плана менеджеров)
+      var b2 = !(P.rows && P.rows.length) ? null : ['План и факт по менеджерам' + (P.asof ? ' — на ' + dd(P.asof) + (old ? ' (устарело, ждём новый файл)' : '') : ''), '% месячного плана · файл Сотрудник10' + (kk ? ' · черта — сколько должно быть на ' + dd(P.asof) + ' (' + Math.round(kk) + ' %)' : ''), 'hbars',
         (P.rows || []).slice().sort(function (a, b) { return (b[3] || 0) - (a[3] || 0); }).map(function (r) { var v = r[3] || 0; return [r[0].replace(/\s+[А-ЯЁ]\.\s*[А-ЯЁ]?\.?$/, '').replace(/^(\S+)\s+(\S)\S*.*/, '$1 $2.'), v, kk == null ? C.b : v >= kk ? C.g : v >= kk * 0.6 ? C.y : C.r, d1(v)]; }), kk];
       return [k, [b1, b2]];
     },
@@ -139,7 +141,7 @@
       var k = [K('Рекламации', C.r, R.all != null ? n(R.all) : '—', 'открыто', R.all_sum ? 'на ' + mln(R.all_sum) + ' млн ₽ · ' + (R.date ? 'на ' + dd(R.date) : '') : 'реестр 1С', null, 'sales.html#s-recl'),
         K('Старше 30 дней', C.o, R.old30 != null ? n(R.old30) : '—', 'шт', R.age_med ? 'медиана ' + R.age_med + ' дн.' : '', R.all ? R.old30 / R.all * 100 : null, 'sales.html#s-recl'),
         K('Старше 90 дней', C.r, R.old90 != null ? n(R.old90) : '—', 'шт', 'нужно закрыть в первую очередь', R.all ? R.old90 / R.all * 100 : null, 'sales.html#s-recl'),
-        K('Сотрудник6 за месяц', C.y, R.n != null ? n(R.n) : '—', 'шт', R.sum ? 'ущерб ' + n(R.sum) + ' ₽' : '', null, 'sales.html#s-recl'),
+        K('Сотрудник3 за месяц', C.y, R.n != null ? n(R.n) : '—', 'шт', R.sum ? 'ущерб ' + n(R.sum) + ' ₽' : '', null, 'sales.html#s-recl'),
         K('Отзывы — оценка', C.g, X.avg != null ? d1(X.avg) : '—', '★', X.n ? n(X.n) + ' отзывов · не обработано ' + n(X.unproc) : 'выгрузка кабинетов', X.avg ? X.avg / 5 * 100 : null, 'sales.html#rev'),
         K('Плохие без ответа', C.r, X.neg_unproc != null ? X.neg_unproc : '—', 'шт', X.neg != null ? 'плохих всего ' + X.neg + (X.oldest_neg_unproc ? ' · самый ранний ' + dd(X.oldest_neg_unproc) : '') : '', null, 'sales.html#rev')];
       var b1 = ['Рекламации по возрасту', 'шт · реестр рекламаций 1С', 'bars', R.all != null ? [['до 30 дн.', R.all - R.old30, n(R.all - R.old30)], ['30–90 дн.', R.old30 - R.old90, n(R.old30 - R.old90)], ['больше 90', R.old90, n(R.old90)]] : []];
@@ -150,7 +152,7 @@
       var A = (M('stockAll') || {}), R = M('stockRz') || {}, O = M('omts') || {};
       var t = A.tot || [], b = A.brak || [];
       var k = [K('Остатки всех складов', C.o, A.v != null ? n(A.v) : '—', 'шт', A.date ? 'на ' + dd(A.date) : 'отчёт 1С', null, 'stock.html#s-whs'),
-        K('Рязань', C.b, A.rz != null ? n(A.rz) : '—', 'шт', R.rub ? 'ГП Рязань ' + mln(R.rub) + ' млн ₽' : '', A.v ? A.rz / A.v * 100 : null, 'stock.html#s-whs'),
+        K('Рязань', C.b, A.rz != null ? n(A.rz) : '—', 'шт', R.rub ? 'ГП Рязань ' + mln(R.rub) + ' млн ₽' : '', A.v ? A.rz / A.v * 100 : null, 'stock.html#mb1'),   // 08.12.2026: «Рязань» → сам филиал Рязань (та же цифра сверху)
         K('Имя2 продаж', C.g, A.op != null ? n(A.op) : '—', 'шт', 'остатки складов офисов', A.v ? A.op / A.v * 100 : null, 'stores.html'),
         K('Брак на складах', C.r, b.length ? n(b[b.length - 1]) : '—', 'шт', b.length ? 'на начало месяца ' + n(b[0]) : '', null, 'stock.html#brak'),
         K('Минусовые остатки', C.y, R.neg ? R.neg.length : '—', 'позиций', R.neg && R.neg[0] ? R.neg[0][0] + ' ' + R.neg[0][2] : '', null, 'stock.html#s-mis'),
@@ -190,10 +192,11 @@
       var k = [K('Машин в учёте', C.b, cars.length || '—', '', G ? 'ГЛОНАСС · обновлено ' + (G.t || '').slice(11, 16) : 'нужен доступ к ГЛОНАСС', null, 'transport.html'),
         K('Пробег вчера', C.o, yd ? n(km) : '—', 'км', yd ? dd(yd) : G ? 'нет данных за вчера' : '', null, 'transport.html'),
         K('В движении вчера', C.g, yd ? moving : '—', yd ? 'из ' + rows.length : '', yd ? 'машин с пробегом больше 1 км' : G ? 'нет данных за вчера' : '', yd && rows.length ? Math.round(moving / rows.length * 100) : null, 'transport.html'),
-        K('СКУД и треки', C.r, skn != null ? skn : '—', skn != null ? 'из ' + sk.rows.length + ' с расхождениями' : '', sk ? 'турникет против треков · ' + (['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'][+String(sk.month || '').slice(5, 7) - 1] || sk.month || '') : G ? 'сверка турникета с треками ещё не пришла' : 'водители территориального транспорта — уточняем', skn != null && sk.rows.length ? skn / sk.rows.length * 100 : null, 'transport.html#skud'),
+        // 29.11.2026, решение Т. В.: «СКУД» и «Перемещение грузов» без данных не показываются; придут данные — карточка появится сама
+        skn == null ? null : K('СКУД и треки', C.r, skn != null ? skn : '—', skn != null ? 'из ' + sk.rows.length + ' с расхождениями' : '', sk ? 'турникет против треков · ' + (['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'][+String(sk.month || '').slice(5, 7) - 1] || sk.month || '') : G ? 'сверка турникета с треками ещё не пришла' : 'водители территориального транспорта — уточняем', skn != null && sk.rows.length ? skn / sk.rows.length * 100 : null, 'transport.html#skud'),
         // 14.11.2026, Т. В.: «почему карточка пустая?» — была заглушка; теперь последний месяц от логиста (ST.gsm, build/gsm/make_gsm.py)
-        K('Расход ГСМ', C.y, ST.gsm ? n(ST.gsm.out) : '—', ST.gsm ? 'л' : '', ST.gsm ? ST.gsm.name + (ST.gsm.above ? ' · выше нормы: ' + ST.gsm.above : '') + (ST.gsm.next ? ' · ' + ST.gsm.next : '') : 'отчёт логиста — до 25-го следующего месяца', null, ''),
-        K('Перемещение грузов', C.t, '—', '', 'своим транспортом между складами и офисами — готовится', null, '')];
+        K('Расход ГСМ', C.y, ST.gsm ? n(ST.gsm.out) : '—', ST.gsm ? 'л' : '', ST.gsm ? ST.gsm.name + (ST.gsm.above ? ' · выше нормы: ' + ST.gsm.above : '') + (ST.gsm.next ? ' · ' + ST.gsm.next : '') : 'отчёт логиста — до 25-го следующего месяца', null, 'transport.html#gsm'),
+        ST.move && ST.move.n != null ? K('Перемещение грузов', C.t, n(ST.move.n), ST.move.u || 'рейсов', ST.move.s || 'своим транспортом между складами и офисами', null, ST.move.href || '') : null];   // ST.move — gen_pulse.py, когда появится источник
       // 14.11.2026: по дням — история км (km), свежие вчера/сегодня — из day; без истории — как раньше, только day
       var KT = kmTot(G && G.km) || {}, dset = {}; Object.keys(KT).concat(dk).forEach(function (d) { if (/^\d{4}-\d\d-\d\d$/.test(d)) dset[d] = 1; });
       var tl = Object.keys(dset).sort().slice(-10).map(function (d) { var s = G.day && G.day[d] ? (G.day[d] || []).reduce(function (a, r) { return a + (r.km || 0); }, 0) : KT[d] || 0; return [dd(d), s, n(s)]; });
@@ -223,14 +226,14 @@
       var MN = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
       var sOk = S.v != null && (S.live || !window.T14Live);
       var k = [K('Продажи за ' + (S.m ? MN[S.m - 1] : 'месяц'), C.o, sOk ? mln(S.v) : '—', 'млн ₽', sOk ? (S.when || '') + ' · 1С' : 'обновляю данные 1С…', null, 'sales.html#s-s1c'),
-        K('Прошлый месяц', C.b, S.prev ? mln(S.prev.v) : '—', 'млн ₽', 'итог по 1С', null, 'sales.html#s-s1c'),
+        K('Прошлый месяц', C.b, S.prev ? mln(S.prev.v) : '—', 'млн ₽', 'итог по 1С', null, 'sales.html#s-year'),   // 08.12.2026: как такая же карточка «Продаж»
         K('План менеджеров', C.g, T.pct != null ? d1(T.pct) : '—', '%', T.plan ? mln(T.fact) + ' из ' + mln(T.plan) + ' млн ₽' : '', T.pct, 'sales.html#planm'),
         K('Склад Рязань, ₽', C.v, R.rub ? mln(R.rub) : '—', 'млн ₽', R.date ? 'на ' + dd(R.date) : '', null, 'stock.html'),
         K('Рекламации открыты', C.r, Q.all != null ? n(Q.all) : '—', '', Q.all ? (Q.all_sum ? 'сумма ' + mln(Q.all_sum) + ' млн ₽ указана в ' + (Q.all_sum_n || '?') + ' из ' + Q.all : 'суммы в 1С не указаны') + (Q.asof ? ' · на ' + dd(Q.asof) : '') : '', null, 'sales.html#s-recl'),   // 21.11.2026 (аудит): сумма по части документов — не итог
         K('Отгрузка недели', C.y, H.tot && H.tot.s ? d1(H.tot.s / 1e6) : '—', 'млн ₽', H.from ? dd(H.from) + '–' + dd(H.to) : '', null, 'sales.html#ship')];
       var MS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
       var b1 = ['Выручка по месяцам', 'млн ₽ · 1С «Продажи»', 'bars', (S.bars || []).map(function (b) { return [MS[b[0] - 1], b[1] / 1e6, d1(b[1] / 1e6)]; })];
-      var b2 = ['План и факт по менеджерам', '% месячного плана', 'hbars', (P.rows || []).slice().sort(function (a, b) { return (b[3] || 0) - (a[3] || 0); }).slice(0, 8).map(function (r) { return [r[0].replace(/^(\S+)\s+(\S)\S*.*/, '$1 $2.'), r[3] || 0, C.b, d1(r[3])]; }), P.wd ? P.wp / P.wd * 100 : null];
+      var b2 = !(P.rows && P.rows.length) ? null : ['План и факт по менеджерам', '% месячного плана', 'hbars', (P.rows || []).slice().sort(function (a, b) { return (b[3] || 0) - (a[3] || 0); }).slice(0, 8).map(function (r) { return [r[0].replace(/^(\S+)\s+(\S)\S*.*/, '$1 $2.'), r[3] || 0, C.b, d1(r[3])]; }), P.wd ? P.wp / P.wd * 100 : null];
       return [k, [b1, b2]];
     },
     items: function () {
@@ -262,9 +265,9 @@
     },
     docs: function () {
       var Dd = ST.docs || {}, cats = Dd.cats || [], mx = cats.length ? cats[0][1] : 1;
-      var NM = { regs: 'Регламенты', dog: 'Договоры', marketing: 'Имя4', reports: 'Отчёты и сводки', prices: 'Прайсы', catalogs: 'Каталоги', memo: 'Служебные записки', other: 'Прочее', cards: 'Карточки предприятий', hr: 'Кадры', forms: 'Бланки', econ: 'Экономика', recl: 'Рекламации', certs: 'Сертификаты', brand: 'Фирменный стиль', kp: 'КП' };
-      var k = [K('Документов', C.o, Dd.n || '—', '', 'в разделе «Документы»', null, 'library.html'),
-        K('Сотрудник6 сегодня', C.y, Dd.today != null ? Dd.today : '—', '', 'подсвечены до полуночи', null, 'library.html'),
+      var NM = { regs: 'Регламенты', dog: 'Договоры', marketing: 'Имя5', reports: 'Отчёты и сводки', prices: 'Прайсы', catalogs: 'Каталоги', memo: 'Служебные записки', other: 'Прочее', cards: 'Карточки предприятий', hr: 'Кадры', forms: 'Бланки', econ: 'Экономика', recl: 'Рекламации', certs: 'Сертификаты', brand: 'Фирменный стиль', kp: 'КП' };
+      var k = [K('Документов', C.o, Dd.n || '—', '', 'в общей картотеке', null, 'library.html'),
+        K('Сотрудник3 сегодня', C.y, Dd.today != null ? Dd.today : '—', '', 'подсвечены до полуночи', null, 'library.html'),
         K('Договоров', C.b, Dd.dog || '—', '', 'типовые и действующие', null, 'library.html#dog'),
         K('Регламентов', C.v, Dd.regs || '—', '', 'инструкции и положения', null, 'library.html#regs'),
         K('Категорий', C.g, cats.length || '—', '', 'договоры, отчёты, прайсы…', null, 'library.html'),
@@ -298,11 +301,11 @@
   }
   function draw(sec, host) {
     var f = SEC[sec]; if (!f || !host) return;
-    var x = f(), K = x[0], B = x[1];
-    var h = '<p class="pz-h">Пульс раздела</p><div class="pz-k">' + K.map(function (k, i) {
+    var x = f(), K = x[0].filter(Boolean), B = x[1].filter(Boolean);   // 29.11.2026: null — карточка без данных, не рисуется
+    var h = '<p class="pz-h">Пульс раздела</p><div class="pz-k" data-n="' + K.length + '">' + K.map(function (k, i) {
       var tg = k[6] ? 'a' : 'div';                          // нет отчёта (готовится) — карточка без ссылки
       return '<' + tg + ' class="gl" style="--c:' + k[1] + ';--gd:' + (i * 0.7).toFixed(1) + 's"' + (k[6] ? ' href="' + esc(k[6]) + '"' : '') + '><span class="t"><i></i>' + esc(k[0]) + '</span><span class="v">' + esc(k[2]) + (k[3] ? '<small>' + esc(k[3]) + '</small>' : '') + '</span><span class="s">' + esc(k[4]) + '</span>' + (k[5] != null ? '<span class="bar"><b style="width:' + Math.max(2, Math.min(100, k[5])) + '%"></b></span>' : '') + '</' + tg + '>';
-    }).join('') + '</div><div class="pz-b">' + B.map(function (b, i) {
+    }).join('') + '</div><div class="pz-b" data-n="' + B.length + '">' + B.map(function (b, i) {
       return '<div class="gl" style="--gd:' + (4.2 + i * 0.7).toFixed(1) + 's"><h3>' + esc(b[0]) + '</h3><p class="sub">' + esc(b[1]) + '</p>' + (b[2] === 'bars' ? bars(b[3], /по дням|в сутки/.test(b[0] + ' ' + b[1])) : hbars(b[3], b[4])) + '</div>';
     }).join('') + '</div><p class="pz-h">Отчёты раздела</p>';
     host.innerHTML = h;

@@ -1,19 +1,6 @@
 {
- "portal_version": "2.24.3",
- "exported_utc": "2026-11-25T21:32Z",
- "files_sha": "5ce82a42b8440030",
- "files": [
-  "bots/telegram/Visits.gs.js",
-  "bots/telegram/Код.gs.js",
-  "portal/build/acct/acct_stat.js",
-  "portal/build/admin_frag.html",
-  "portal/tidy/reports_plan.py",
-  "portal/visits/Visits.gs.js",
-  "portal/visits/acct_stat.js",
-  "portal/visits/admin_vs.js",
-  "portal/visits/build_vs.py",
-  "portal/visits/deploy_vs.py",
-  "portal/visits/vs_test_page.js",
-  "portal/visits/vs_test_server.js"
- ]
+ "portal_version": "2.41.3",
+ "exported_utc": "2026-12-09T13:58Z",
+ "files_sha": "e3b0c44298fc1c14",
+ "files": []
 }

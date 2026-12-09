@@ -85,5 +85,5 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });
   setInterval(flush, 20000);
   view();
-  window.T14UX = { flush: flush };
+  window.T14UX = { flush: flush, push: push };   // 30.11.2026: push — для сторожа нижнего меню (site.js)
 })();

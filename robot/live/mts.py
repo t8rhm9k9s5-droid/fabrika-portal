@@ -1,11 +1,11 @@
 # «Фабрика» — детализация звонков корпоративных номеров МТС (19.11.2026, Т. В.: «письма с МТС с отчётами по связи — учесть на портале
 #   по сим-картам; по переговорам, по корпоративным номерам — особый контроль; анализ звонков соединить с базой клиентов»).
-# Письма user38@example.org «МТС Рязань. Детализация разговоров по ЛС … за период с … по …» с вложением .xls (XML Spreadsheet 2003, cp1251).
-# itm_arch.py кладёт вложение в arch/files/<sha24>.xls; здесь — разбор, сводка по номерам и по дням → st/calls.bin (ключ сайта).
+# Письма user40@example.org «МТС Рязань. Детализация разговоров по ЛС … за период с … по …» с вложением .xls (XML Spreadsheet 2003, cp1251).
+# itm_arch.py кладёт вложение в arch/files/<sha24>.xls; здесь — разбор, сводка по номерам и по дням → st/calls.bin (с 05.12.2026 — ключ владельца, OWNER_BINS в live.py).
 # Сопоставление номера собеседника с клиентами 1С и сотрудниками делает страница портала (справочник телефонов — в зашифрованной сборке).
 import os, re, json, datetime
 
-FROM = 'user38@example.org'
+FROM = 'user40@example.org'
 DAYS = 45
 
 
@@ -54,6 +54,17 @@ def _rows(L, since):
     return out
 
 
+def phones(nums, path=None):
+    """05.12.2026, Т. В. (опрос): «звонки МТС (номера, ФИО) — ключом владельца». Справочник номеров (сборка: 1С Жилпромсервиса + СИМ-карты,
+    build/calls_mts/phones.json → code/mts_phones.json пакетом кода, на сайт не выкладывается) больше не вшит в страницу: робот кладёт в calls.bin
+    (файл владельца) только записи номеров из звонков. Нет справочника — None (страница покажет «не в 1С» как раньше без него)."""
+    try:
+        with open(path or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mts_phones.json'), encoding='utf-8') as f: P = json.load(f)
+    except (OSError, ValueError): return None
+    st, cl = P.get('st') or {}, P.get('cl') or {}
+    return {'src': P.get('src') or '', 'st': {n: st[n] for n in nums if n in st}, 'cl': {n: cl[n] for n in nums if n in cl}}
+
+
 def run(L, log, jload, jsave, publish, now):
     st = jload('mts.json', {}) or {}
     done = set(st.get('done') or []); calls = st.get('calls') or {}
@@ -88,7 +99,9 @@ def run(L, log, jload, jsave, publish, now):
     out = {'v': 1, 't': now.strftime('%Y-%m-%dT%H:%M'), 'days': DAYS,
            'lines': {k: {'n': x['n'], 'dur': x['dur'], 'uniq': len(x['o']), 'days': x['days']} for k, x in lines.items()},
            'calls': sorted(calls.values(), key=lambda v: (v['d'], v['t']), reverse=True)[:3000]}
-    if new or not st.get('pub'):
-        if publish('calls.bin', out): st['pub'] = out['t']
+    ph = phones({c['o'] for c in out['calls']} | set(out['lines']))
+    if ph is not None: out['ph'] = ph
+    if new or not st.get('pub') or (ph is not None and not st.get('ph')):   # 05.12: первый прогон со справочником — сразу
+        if publish('calls.bin', out): st['pub'] = out['t']; st['ph'] = ph is not None
     jsave('mts.json', st)
     return {'new': new, 'calls': len(calls), 'lines': len(lines)}

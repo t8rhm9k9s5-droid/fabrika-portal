@@ -1,0 +1,279 @@
+<title>Фабрика — склады и резервы</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+/* «Склады по городам: резервы» — 04.12.2026, Т. В.: «берём Рязань — все склады Рязани во вкладке Рязань: резерв, без резерва,
+   резерв дольше 3 суток; заходим в Краснодар — внутри склад брака, рекламаций… хоть 50 складов». Одобрено Т. В. 04.12 («страница складов устраивает»).
+   Данные — build/rezervy/data3.json (1С на 04.12.2026, считает build/rezervy/data3.py из work/sklady_0412/data.json); вшиваются при сборке.
+   Резерв = резервы по заказам в пределах остатка позиции (старые заказы закрывают остаток первыми); излишек — «резерв без товара» (ошибка 1С). */
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.back{display:inline-flex;align-items:center;gap:4px;margin:0 0 2px -4px;padding:4px;border:0;background:none;color:var(--ios-blue);font:400 17px var(--f-body);cursor:pointer;text-decoration:none}
+.back::before{content:"";width:10px;height:10px;border-left:2.6px solid currentColor;border-bottom:2.6px solid currentColor;transform:rotate(45deg);margin:0 2px 0 4px;border-radius:1px}
+#rz{--old:#e5352b;--fresh:#2f6fd6;--free:var(--ios-fill,rgba(120,120,128,.2))}
+@media (prefers-color-scheme:dark){#rz{--old:#ff5a4e;--fresh:#5b93ea}}
+:root[data-theme="dark"] #rz{--old:#ff5a4e;--fresh:#5b93ea}
+#rz .lead{color:var(--ios-2);margin:4px 0 0;font-size:15px;max-width:72ch}
+#rz .lead b{color:var(--old)}
+#rz .meta{color:var(--ios-2);font-size:13px;margin:6px 0 0}
+#rz .lg{display:flex;flex-wrap:wrap;gap:4px 16px;margin:12px 2px 0;font-size:13px;color:var(--ios-2)}
+#rz .lg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+#rz .o{background:var(--old)}#rz .r{background:var(--fresh)}#rz .f{background:var(--free)}
+#rz .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px;margin-top:14px}
+#rz .city{display:block;text-decoration:none;color:inherit;background:var(--ios-group);border-radius:16px;padding:14px 16px;box-shadow:0 0 0 .5px var(--ios-sep);transition:transform .15s ease-out}
+#rz .city:active{transform:scale(.99)}
+@media (hover:hover){#rz .city:hover{transform:translateY(-2px)}}
+#rz .city:focus-visible{outline:3px solid var(--fresh);outline-offset:2px}
+#rz .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#rz h3{margin:0;font:700 20px/1.15 var(--f-display);letter-spacing:-.02em;color:var(--ios-label)}
+#rz .n{color:var(--ios-2);font-size:13px;white-space:nowrap}
+#rz .big{font:700 28px/1.1 var(--f-display);letter-spacing:-.02em;margin:8px 0 0;font-variant-numeric:tabular-nums;color:var(--ios-label)}
+#rz .big small{font:500 14px var(--f-body);color:var(--ios-2);letter-spacing:0}
+#rz .bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--free);margin:10px 0}
+#rz .bar span{display:block;height:100%}
+#rz .kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px}
+#rz .kv div{min-width:0}
+#rz .kv b{display:block;font:600 17px var(--f-display);font-variant-numeric:tabular-nums;color:var(--ios-label)}
+#rz .kv span{font-size:12.5px;color:var(--ios-2)}
+#rz .kv .ol b{color:var(--old)}
+#rz .al{margin-top:10px;border-radius:10px;padding:8px 10px;font-size:13.5px;font-weight:500;background:color-mix(in srgb,var(--old) 12%,transparent);color:var(--old)}
+#rz .al.w{background:color-mix(in srgb,#ff9500 14%,transparent);color:#b25e00}
+#rz .ok{margin-top:10px;color:var(--ios-2);font-size:13px}
+#rz .more{margin-top:10px;font-size:14px;font-weight:600;color:var(--ios-blue)}
+#rz .sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0 4px}
+#rz .sum div{background:var(--ios-group);border-radius:14px;padding:10px 12px;box-shadow:0 0 0 .5px var(--ios-sep);min-width:0}
+#rz .sum b{display:block;font:700 22px var(--f-display);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ios-label)}
+#rz .sum span{font-size:12.5px;color:var(--ios-2)}
+#rz .sum .ol b{color:var(--old)}
+#rz .h{font:600 13px/1.3 var(--f-body);text-transform:uppercase;letter-spacing:.01em;color:var(--ios-2);margin:22px 2px 8px}
+#rz .tw{overflow-x:auto;background:var(--ios-group);border-radius:16px;box-shadow:0 0 0 .5px var(--ios-sep)}
+#rz table{border-collapse:collapse;width:100%;min-width:820px;font-size:14px}
+#rz th{font-weight:600;color:var(--ios-2);font-size:12px;text-align:right;padding:9px 10px;border-bottom:.5px solid var(--ios-sep);white-space:nowrap}
+#rz td{padding:9px 10px;border-bottom:.5px solid var(--ios-sep);text-align:right;font-variant-numeric:tabular-nums;vertical-align:middle;color:var(--ios-label)}
+#rz tbody tr:last-child td{border-bottom:.5px solid var(--ios-sep)}
+#rz th:first-child,#rz td:first-child{text-align:left}
+#rz td.nm{font-weight:600;min-width:160px}
+#rz td.nm .bar{height:7px;margin:6px 0 0;min-width:110px}
+#rz td.red{color:var(--old);font-weight:600}
+#rz td.z,#rz .z{color:var(--ios-3,var(--ios-2))}
+#rz tfoot td{font-weight:700;border-bottom:0}
+#rz .mini{display:flex;height:9px;width:140px;border-radius:3px;overflow:hidden;background:var(--free);margin-left:auto}
+#rz .mini span{height:100%}
+#rz .b0{background:#7fa6e0}#rz .b1{background:#e0a23a}#rz .b2{background:#e0703a}#rz .b3{background:#c8331e}#rz .b4{background:#7d1d10}
+#rz .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:10px;align-items:start}
+#rz .list{background:var(--ios-group);border-radius:16px;box-shadow:0 0 0 .5px var(--ios-sep);overflow:hidden}
+#rz .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:9px 12px;border-bottom:.5px solid var(--ios-sep);font-size:14px;color:var(--ios-label)}
+#rz .row:last-child{border-bottom:0}
+#rz .row small{display:block;color:var(--ios-2);font-size:12.5px}
+#rz .row b{color:var(--old);white-space:nowrap}
+#rz .note{color:var(--ios-2);font-size:13px;max-width:72ch;margin-top:20px}
+#rz .note p{margin:0 0 6px}
+/* Блок «Контроль» (05.12.2026): свод по менеджерам из tracker.json через rezctl.json; просрочка красным. Данные — rezctl.json (build/rezctl_build.py), вшиваются при сборке в блок rz-ctl. */
+#rz{--late:#b4233c;--soon:#8a4b00;--good:#17693a}
+@media (prefers-color-scheme:dark){#rz{--late:#ff6b86;--soon:#ffc266;--good:#6fdb98}}
+:root[data-theme="dark"] #rz{--late:#ff6b86;--soon:#ffc266;--good:#6fdb98}
+#rz .ctl{margin-top:14px}
+#rz .ctl .big{font-size:22px}
+#rz .ctl .big small{display:block;margin-top:2px}
+#rz .cs{display:inline-block;font:600 12px/1 var(--f-body);border-radius:999px;padding:5px 9px;white-space:nowrap;background:var(--ios-fill,rgba(120,120,128,.2));color:var(--ios-2)}
+#rz .cs.bad{background:color-mix(in srgb,var(--late) 14%,transparent);color:var(--late)}
+#rz .cs.soon{background:color-mix(in srgb,var(--soon) 14%,transparent);color:var(--soon)}
+#rz .cs.ok{background:color-mix(in srgb,var(--good) 14%,transparent);color:var(--good)}
+#rz td small{color:var(--ios-2);font-size:12px}
+#rz tr.late td{background:color-mix(in srgb,var(--late) 7%,transparent)}
+#rz tr.late td:first-child{box-shadow:inset 3px 0 0 var(--late)}
+#rz td.late,#rz td.late b{color:var(--late);font-weight:600}
+#rz .ctl-t table{min-width:720px}
+#rz .ctl-t td{white-space:nowrap}
+#rz .ctl-t td.nm{white-space:normal}
+#rz .ctl-t th.c,#rz .ctl-t td.c{text-align:center}
+#rz .ctl-t td.l,#rz .ctl-t th.l{border-left:.5px solid var(--ios-sep)}
+/* Блок «Повторные резервы за ноябрь» (07.12.2026): данные build/rezervy/repeats.json, вшиваются в rz-rep */
+#rz .rp-sum{background:var(--ios-group);border-radius:16px;box-shadow:0 0 0 .5px var(--ios-sep);padding:6px 14px;margin-top:14px}
+#rz .rp-sum p{margin:0;padding:7px 0;border-bottom:.5px solid var(--ios-sep);font-size:14px;color:var(--ios-label)}
+#rz .rp-sum p:last-child{border-bottom:0}
+#rz .rp-sum p.sub{padding-left:14px;color:var(--ios-2);font-size:13px}
+#rz .rp-sum p.first{color:var(--ios-2);font-size:13px}
+#rz .tabs{display:flex;gap:6px;overflow-x:auto;margin:16px 0 10px;padding:2px 0 4px}
+#rz .tabs button{flex:0 0 auto;font:600 13.5px var(--f-body);color:var(--ios-label);background:var(--ios-group);border:0;border-radius:999px;padding:8px 13px;box-shadow:0 0 0 .5px var(--ios-sep);cursor:pointer;white-space:nowrap}
+#rz .tabs button[aria-selected="true"]{background:var(--fresh);color:#fff;box-shadow:none}
+#rz .tabs button:focus-visible,#rz .allbtn:focus-visible{outline:3px solid var(--fresh);outline-offset:2px}
+#rz .tabs button span{font-weight:500;opacity:.8;margin-left:4px}
+#rz .rep-t table{min-width:900px}
+#rz .rep-t td,#rz .rep-t th{text-align:left;vertical-align:top}
+#rz .rep-t td.num,#rz .rep-t th.num{text-align:right;white-space:nowrap}
+#rz .rep-t td.mk{color:var(--ios-2);width:1%;white-space:nowrap}
+#rz .allbtn{display:block;margin:10px auto 0;font:600 14px var(--f-body);color:var(--ios-blue);background:var(--ios-group);border:0;border-radius:12px;padding:10px 16px;box-shadow:0 0 0 .5px var(--ios-sep);cursor:pointer}
+@media (max-width:640px){#rz .two{grid-template-columns:1fr}#rz .sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){#rz .city{transition:none}}
+</style>
+<main class="ios" id="rz">
+  <a class="back" href="stock.html">Склад</a>
+  <div id="rzView"></div>
+</main>
+<script id="rz-data" type="application/json">__REZERVY__</script>
+<script id="rz-ctl" type="application/json">__REZCTL__</script>
+<script id="rz-rep" type="application/json">__REZREP__</script>
+<script>
+(function () {
+  'use strict';
+  var D = {}; try { D = JSON.parse(document.getElementById('rz-data').textContent); } catch (e) { D = {}; }
+  var CITIES = D.cities || [], BANDS = D.bands || [];
+  var C = null; try { C = JSON.parse(document.getElementById('rz-ctl').textContent); } catch (e) { C = null; }
+  if (C && !C.mgrs) C = null;
+  var P = null; try { P = JSON.parse(document.getElementById('rz-rep').textContent); } catch (e) { P = null; }
+  if (P && !P.summary) P = null;
+  var PTAB = 'again', PALL = {};
+  /* «сейчас» по МСК; для проверки можно открыть страницу с ?now=2026-12-07T14:00 */
+  function nowMs() { var q = /[?&]now=([^&#]+)/.exec(location.search), t = q ? Date.parse(decodeURIComponent(q[1]) + (/[zZ+]|-\d\d:?\d\d$/.test(decodeURIComponent(q[1])) ? '' : '+03:00')) : NaN; return isNaN(t) ? Date.now() : t; }
+  function dl(s) { return Date.parse(String(s).replace(' ', 'T') + ':00+03:00'); }
+  var DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+  function dlMs(ms) { var d = new Date(ms + 3 * 3600000); return DOW[d.getUTCDay()] + ' ' + String(d.getUTCDate()).padStart(2, '0') + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') + ' ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
+  function dlTxt(s) { return dlMs(dl(s)); }
+  function left(ms) { var m = Math.round(ms / 60000), a = Math.abs(m), d = Math.floor(a / 1440), h = Math.floor(a % 1440 / 60), mm = a % 60; return (d ? d + ' д ' : '') + (h ? h + ' ч' : (d ? '' : mm + ' мин')); }
+  /* свод: по каждому менеджеру — просрочено / ждём / ответили / принято */
+  function ctlCalc() {
+    var now = nowMs(), R = {rows: [], n: 0, q: 0, open: 0, ans: 0, ok: 0, late: 0, lateQ: 0, next: null};
+    C.mgrs.forEach(function (m) {
+      var r = {m: m.m, b1: m.b1, b2: m.b2, late: 0, open: 0, ans: 0, ok: 0, due: null};
+      [['b1', C.deadlines.B1], ['b2', C.deadlines.B2]].forEach(function (c) {
+        var b = m[c[0]], t = dl(c[1]); r.open += b.open; r.ans += b.ans; r.ok += b.ok;
+        if (b.open > 0) { if (now > t) { r.late += b.open; if (!r.lateFrom || t < r.lateFrom) r.lateFrom = t; R.lateQ += b.q * b.open / (b.n || 1); } else if (r.due === null || t < r.due) r.due = t; }
+      });
+      r.dueTxt = r.late ? 'с ' + dlMs(r.lateFrom) : r.due ? dlMs(r.due) : '—';
+      r.n = m.b1.n + m.b2.n; r.q = m.b1.q + m.b2.q;
+      R.rows.push(r); R.n += r.n; R.q += r.q; R.open += r.open; R.ans += r.ans; R.ok += r.ok; R.late += r.late;
+      if (r.due !== null && (R.next === null || r.due < R.next)) R.next = r.due;
+    });
+    R.now = now; return R;
+  }
+  function cstat(r, now) {
+    if (r.late) return '<span class="cs bad">просрочено · ' + r.late + ' стр.</span>';
+    if (r.open) return '<span class="cs' + (r.due - now < 86400000 ? ' soon' : '') + '">ждём ответа · ' + r.open + ' стр.</span>';
+    if (r.ans) return '<span class="cs soon">ответили, проверяем · ' + r.ans + '</span>';
+    return '<span class="cs ok">принято</span>';
+  }
+  function ctlTile() {
+    if (!C) return '';
+    var R = ctlCalc(), late = R.late > 0, a = '';
+    a = late ? '<div class="al">Просрочено ' + R.late + ' стр. — ответа нет после срока</div>' : '<div class="ok">Ответов: ' + (R.ans + R.ok) + ' из ' + R.n + (R.next ? ' · ближайший срок ' + dlMs(R.next) + ' (через ' + left(R.next - R.now) + ')' : '') + '</div>';
+    return '<a class="city ctl" href="#kontrol"><div class="top"><h3>Контроль</h3><span class="n">' + C.mgrs.length + ' менеджеров</span></div><div class="big">' + n(R.q) + ' <small>шт. в ' + R.n + ' строках на контроле</small></div>' + a + '<div class="more">Свод по менеджерам →</div></a>';
+  }
+  function ctl() {
+    var R = ctlCalc(), z = C.zero || {}, now = R.now;
+    var h = '<h1>Контроль резервов</h1><p class="lead">Требования менеджерам по складским резервам: решение по резерву больше 30 дней — <b>' + dlTxt(C.deadlines.B1) + '</b>, объяснение по резерву 8–30 дней — <b>' + dlTxt(C.deadlines.B2) + '</b>. Свод обновляется из tracker.json.</p>';
+    h += '<p class="meta">Требования на ' + esc(C.created ? dt(C.created) : '') + ' · данные 1С на ' + esc(D.asof) + '</p>';
+    h += '<div class="sum"><div><b>' + R.n + '</b><span>строк в контроле</span></div><div><b>' + n(R.q) + '</b><span>шт. в этих строках</span></div><div class="' + (R.late ? 'ol' : '') + '"><b>' + R.late + '</b><span>просрочено, строк</span></div><div><b>' + (R.ans + R.ok) + ' / ' + R.n + '</b><span>ответов получено</span></div></div>';
+    h += '<p class="h">По менеджерам</p><div class="tw ctl-t"><table><thead><tr><th rowspan="2">Менеджер</th><th colspan="2" class="c l">&gt; 30 дней · до ' + dlTxt(C.deadlines.B1) + '</th><th colspan="2" class="c l">8–30 дней · до ' + dlTxt(C.deadlines.B2) + '</th><th rowspan="2" class="l">Срок</th><th rowspan="2">Статус</th></tr><tr><th class="l">строк</th><th>шт.</th><th class="l">строк</th><th>шт.</th></tr></thead><tbody>';
+    var d0 = function (v, f) { return v ? f(v) : '<span class="z">—</span>'; };
+    R.rows.forEach(function (r) {
+      h += '<tr' + (r.late ? ' class="late"' : '') + '><td class="nm">' + esc(r.m.replace('— не указан', 'Менеджер не указан')) + '</td><td class="l">' + d0(r.b1.n, String) + '</td><td>' + d0(r.b1.q, n) + '</td><td class="l">' + d0(r.b2.n, String) + '</td><td>' + d0(r.b2.q, n) + '</td><td class="l' + (r.late ? ' late' : '') + '">' + esc(r.dueTxt) + '</td><td>' + cstat(r, now) + '</td></tr>';
+    });
+    h += '</tbody><tfoot><tr><td>Всего</td><td class="l">' + C.mgrs.reduce(function (s, m) { return s + m.b1.n; }, 0) + '</td><td>' + n(C.mgrs.reduce(function (s, m) { return s + m.b1.q; }, 0)) + '</td><td class="l">' + C.mgrs.reduce(function (s, m) { return s + m.b2.n; }, 0) + '</td><td>' + n(C.mgrs.reduce(function (s, m) { return s + m.b2.q; }, 0)) + '</td><td class="l"></td><td>' + (R.late ? '<span class="cs bad">просрочено · ' + R.late + ' стр.</span>' : '<span class="cs">ждём · ' + R.open + ' стр.</span>') + '</td></tr></tfoot></table></div>';
+    if (z.n) h += '<p class="h">Резерв без остатка — программистам 1С</p><div class="list"><div class="row"><div>' + z.n + ' строк, закрыть заказы и обнулить резервы<small>срок ' + dlTxt(C.deadlines.A) + '</small></div><b>' + n(z.q) + ' шт.</b></div></div>';
+    h += '<div class="note"><p>Статус считается по строкам: нет ответа после срока — «просрочено»; есть ответ, но нет проверки — «ответили, проверяем»; проверено — «принято». Проверку и ответы вносят задачи 07.12 13:05 и ежедневный контроль. Реестр для депремирования — решение Т. В., здесь не применяется.</p></div>';
+    return h;
+  }
+  /* «Повторные резервы за ноябрь»: плитка на главной и страница #povtory с пятью вкладками */
+  var PTABS = [['again', 'Снят и поставлен снова'], ['dups', 'Дубли резерва'], ['times3', 'Ставили 3+ раз'], ['old30', 'Держат 30+ дней'], ['bymgr', 'По менеджерам']];
+  function repTile() {
+    if (!P) return '';
+    var a = P.again ? P.again.rows.length : 0, d = P.dups ? P.dups.rows.length : 0, t = P.times3 ? P.times3.rows.length : 0, o = P.old30 ? P.old30.rows.length : 0;
+    return '<a class="city ctl" href="#povtory"><div class="top"><h3>Повторные резервы</h3><span class="n">' + esc(P.period) + '</span></div><div class="big">' + n(a + d) + ' <small>случаев: снят и поставлен снова, дубли</small></div><div class="al w">Ставили 3+ раз: ' + n(t) + ' поз. · держат 30+ дней: ' + n(o) + '</div><div class="more">Что повторяется →</div></a>';
+  }
+  function repCell(v, k) {
+    if (v === null || v === undefined || v === '') return '<td class="z">—</td>';
+    if (typeof v === 'number') return '<td class="num">' + n(v) + '</td>';
+    if (/^\d{4}-\d\d-\d\d$/.test(v)) return '<td class="num">' + dt(v) + '</td>';
+    return '<td' + (k === 0 ? ' class="mk"' : '') + '>' + esc(v) + '</td>';
+  }
+  function repTable(key) {
+    var T = P[key]; if (!T) return '';
+    var all = PALL[key], rows = all ? T.rows : T.rows.slice(0, 30);
+    var h = '<div class="tw rep-t"><table><thead><tr>' + T.head.map(function (x, i) { var num = T.rows.length && typeof T.rows[0][i] === 'number'; return '<th' + (num ? ' class="num"' : '') + '>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    rows.forEach(function (r) { h += '<tr>' + r.map(function (v, i) { return repCell(v, i); }).join('') + '</tr>'; });
+    h += '</tbody></table></div>';
+    if (!all && T.rows.length > 30) h += '<button type="button" class="allbtn" data-all="' + key + '">Показать все (' + n(T.rows.length) + ')</button>';
+    else if (T.rows.length > 30) h += '<p class="meta">Показаны все ' + n(T.rows.length) + ' строк.</p>';
+    return h;
+  }
+  function repPage() {
+    var h = '<h1>Повторные резервы за ноябрь</h1><p class="lead">Что повторяется в резервах за период ' + esc(P.period) + ': снятые и поставленные снова, дубли, частые постановки и резервы старше 30 дней.</p>';
+    h += '<p class="meta">Данные 1С на ' + esc(P.asof) + ' · ' + esc(P.src) + '</p><div class="rp-sum">';
+    (P.summary || []).forEach(function (l, i) { var sub = /^\s+/.test(l); h += '<p class="' + (sub ? 'sub' : i === 0 ? 'first' : '') + '">' + esc(l.replace(/^\s+•?\s*/, sub ? '• ' : '')) + '</p>'; });
+    h += '</div><div class="tabs" role="tablist" aria-label="Повторные резервы">';
+    PTABS.forEach(function (t) { h += '<button type="button" role="tab" aria-selected="' + (t[0] === PTAB) + '" data-tab="' + t[0] + '">' + t[1] + '<span>' + (P[t[0]] ? n(P[t[0]].rows.length) : 0) + '</span></button>'; });
+    h += '</div><div role="tabpanel">' + repTable(PTAB) + '</div>';
+    return h;
+  }
+  var SLUG = {'Рязань': 'ryazan', 'Москва (Денежниково)': 'moskva', 'Краснодар': 'krasnodar', 'Сотрудник8 Имя3': 'nn', 'Самара': 'samara', 'Екатеринбург': 'ekb', 'Симферополь': 'simf'};
+  var V = document.getElementById('rzView'), BACK = document.querySelector('#rz > .back');
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function n(x) { return Math.round(+x || 0).toLocaleString('ru-RU').replace(/ /g, ' '); }
+  function pct(a, b) { return b ? Math.round(a / b * 100) : 0; }
+  function dt(s) { return s ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(2, 4) : ''; }
+  function skl(k) { return k % 10 === 1 && k % 100 !== 11 ? 'склад' : (k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 10 || k % 100 >= 20)) ? 'склада' : 'складов'; }
+  function bar(t, scale) {
+    var tot = scale || t.ost || 1, w = function (v) { return (Math.max(v, 0) / tot * 100).toFixed(2) + '%'; }, fresh = t.rez - t.old;
+    return '<div class="bar" role="img" aria-label="свободно ' + n(t.free) + ', резерв до 3 суток ' + n(fresh) + ', дольше 3 суток ' + n(t.old) + '"' +
+      (scale ? ' style="width:' + Math.max(t.ost / scale * 100, 0.5).toFixed(1) + '%"' : '') + '><span class="o" style="width:' + w(t.old) + '"></span><span class="r" style="width:' + w(fresh) + '"></span><span class="f" style="width:' + w(t.free) + '"></span></div>';
+  }
+  function legend() { return '<div class="lg"><span><i class="o"></i>в резерве дольше 3 суток</span><span><i class="r"></i>в резерве до 3 суток</span><span><i class="f"></i>свободно</span></div>'; }
+  function home() {
+    var T = {ost: 0, rez: 0, free: 0, old: 0};
+    CITIES.forEach(function (c) { for (var k in T) T[k] += c.tot[k]; });
+    var h = '<h1>Склады по городам</h1><p class="lead">В резерве ' + n(T.rez) + ' шт., из них <b>' + n(T.old) + ' шт. (' + pct(T.old, T.rez) + '%) висят дольше 3 суток</b>. На складах всего ' + n(T.ost) + ' шт., свободно ' + n(T.free) + '. Нажмите на город — внутри все его склады.</p>';
+    h += '<p class="meta">Данные 1С на ' + esc(D.asof) + ' · склады материалов не входят</p>' + ctlTile() + repTile() + legend() + '<div class="grid">';
+    CITIES.forEach(function (c) {
+      var t = c.tot;
+      h += '<a class="city" href="#' + SLUG[c.name] + '"><div class="top"><h3>' + esc(c.name) + '</h3><span class="n">' + c.whs.length + ' ' + skl(c.whs.length) + '</span></div>';
+      h += '<div class="big">' + n(t.ost) + ' <small>шт. на складах</small></div>' + bar(t);
+      h += '<div class="kv"><div><b>' + n(t.rez) + '</b><span>в резерве</span></div><div class="ol"><b>' + n(t.old) + '</b><span>резерв &gt; 3 сут</span></div><div><b>' + n(t.free) + '</b><span>свободно</span></div></div>';
+      if (t.nostock > 0) h += '<div class="al">Ещё ' + n(t.nostock) + ' шт. в резерве без товара на складе — ошибка 1С</div>';
+      else if (t.old > 0) h += '<div class="al w">' + n(t.old) + ' шт. (' + (pct(t.old, t.rez) || 'меньше 1') + '% резерва) висит дольше 3 суток</div>';
+      else h += '<div class="ok">Резервов дольше 3 суток нет</div>';
+      h += '<div class="more">Склады: ' + esc(c.name) + ' →</div></a>';
+    });
+    h += '</div><div class="note"><p>Как считали. «На складе» — сумма положительных остатков по позициям. «В резерве» — резервы по заказам в пределах остатка позиции; если заказов больше, чем товара, остаток закрывают сначала самые старые заказы, а излишек показан как «резерв без товара». «Свободно» = на складе − в резерве. Срок резерва — дни от даты заказа до ' + esc(D.asof) + '.</p>' +
+      '<p>Склады материалов (' + (D.materials || []).map(function (m) { return esc(m.name) + ' — ' + n(m.ost); }).join('; ') + ') в итоги не входят.</p></div>';
+    return h;
+  }
+  function city(c) {
+    var t = c.tot, mx = Math.max.apply(null, c.whs.map(function (w) { return w.ost; }).concat([1]));
+    var z = function (v) { return v ? n(v) : '<span class="z">—</span>'; };
+    var h = '<h1>' + esc(c.name) + '</h1><p class="lead">' + c.whs.length + ' ' + skl(c.whs.length) + '. ' + (t.old ? 'Дольше 3 суток в резерве <b>' + n(t.old) + ' шт.</b> — ' + pct(t.old, t.rez) + '% резерва.' : 'Резервов дольше 3 суток нет.') + (t.nostock ? ' Ещё ' + n(t.nostock) + ' шт. в резерве без товара на складе.' : '') + '</p>';
+    h += '<p class="meta">Данные 1С на ' + esc(D.asof) + '</p>';
+    h += '<div class="sum"><div><b>' + n(t.ost) + '</b><span>на складах, шт.</span></div><div><b>' + n(t.rez) + '</b><span>в резерве</span></div><div class="ol"><b>' + n(t.old) + '</b><span>резерв &gt; 3 суток</span></div><div><b>' + n(t.free) + '</b><span>свободно</span></div></div>' + bar(t) + legend();
+    h += '<p class="h">Склады</p><div class="tw"><table><thead><tr><th>Склад</th><th>На складе</th><th>В резерве</th><th>из них &gt; 3 сут</th><th>Свободно</th><th>Резерв по срокам, сут</th><th>Резерв без товара</th><th>Минус-остатки</th></tr></thead><tbody>';
+    c.whs.forEach(function (w) {
+      var mini = w.rez ? '<div class="mini" title="' + esc(BANDS.map(function (b, i) { return b + ': ' + n(w.bands[i]); }).join(', ')) + '">' + w.bands.map(function (v, i) { return v ? '<span class="b' + i + '" style="width:' + (v / w.rez * 100).toFixed(1) + '%"></span>' : ''; }).join('') + '</div>' : '<span class="z">—</span>';
+      h += '<tr><td class="nm">' + esc(w.name) + bar(w, mx) + '</td><td>' + n(w.ost) + '</td><td>' + z(w.rez) + '</td><td class="' + (w.old ? 'red' : 'z') + '">' + (w.old ? n(w.old) : '—') + '</td><td>' + n(w.free) + '</td><td>' + mini + '</td><td class="' + (w.nostock ? 'red' : 'z') + '">' + (w.nostock ? n(w.nostock) : '—') + '</td><td class="' + (w.minus_n ? 'red' : 'z') + '">' + (w.minus_n ? w.minus_n + ' поз. (' + n(w.minus_q) + ')' : '—') + '</td></tr>';
+    });
+    h += '</tbody><tfoot><tr><td>Итого</td><td>' + n(t.ost) + '</td><td>' + n(t.rez) + '</td><td>' + n(t.old) + '</td><td>' + n(t.free) + '</td><td></td><td>' + (t.nostock ? n(t.nostock) : '—') + '</td><td>' + (t.minus_n ? t.minus_n + ' поз.' : '—') + '</td></tr></tfoot></table></div>';
+    h += '<div class="lg">' + BANDS.map(function (b, i) { return '<span><i class="b' + i + '"></i>' + esc(b) + '</span>'; }).join('') + '</div>';
+    if (c.old_n) {
+      h += '<p class="h">Резерв дольше 3 суток: кто держит</p><div class="two"><div class="list">';
+      (c.holders || []).forEach(function (x) { h += '<div class="row"><div>' + esc(x[0]) + '<small>' + x[3] + ' ' + (x[3] === 1 ? 'заказ' : 'заказов') + ' · самый старый ' + x[2] + ' сут</small></div><b>' + n(x[1]) + ' шт.</b></div>'; });
+      h += '</div><div class="list">';
+      (c.big || []).forEach(function (x) { h += '<div class="row"><div>' + esc(x[4]) + ' <small>' + esc(x[5]) + '</small><small>' + esc(x[0]) + ' · ' + esc(x[1]) + ' от ' + dt(x[2]) + ' · склад «' + esc(x[7]) + '»</small></div><b>' + n(x[6]) + ' шт. · ' + x[3] + ' сут</b></div>'; });
+      h += '</div></div><p class="meta">Слева — держатели по сумме; справа — ' + (c.big || []).length + ' самых крупных резервов из ' + c.old_n + '.</p>';
+    }
+    return h;
+  }
+  function render(noScroll) {
+    var s = location.hash.slice(1), c = CITIES.filter(function (x) { return SLUG[x.name] === s; })[0], k = s === 'kontrol' && C, q = s === 'povtory' && P;
+    V.innerHTML = k ? ctl() : q ? repPage() : c ? city(c) : home();
+    if (BACK) { BACK.href = c || k || q ? '#' : 'stock.html'; BACK.textContent = c || k || q ? 'Все города' : 'Склад'; }
+    if (!noScroll) window.scrollTo(0, 0);
+  }
+  V.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-tab],[data-all]') : null; if (!b) return;
+    if (b.getAttribute('data-tab')) PTAB = b.getAttribute('data-tab'); else PALL[b.getAttribute('data-all')] = true;
+    var y = window.pageYOffset; render(true); window.scrollTo(0, y);
+  });
+  window.addEventListener('hashchange', function () { render(); }); render();
+  /* свежий свод без пересборки страницы: если рядом лежит rezctl.json (его кладёт задача после обновления tracker.json) — подхватываем */
+  if (C && C.live) try { fetch('rezctl.json', {cache: 'no-store'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j && j.mgrs && JSON.stringify(j) !== JSON.stringify(C)) { C = j; render(true); } }).catch(function () {}); } catch (e) {}
+})();
+</script>

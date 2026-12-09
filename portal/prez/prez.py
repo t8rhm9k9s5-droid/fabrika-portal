@@ -56,6 +56,13 @@ h1,h2,.g{font-family:Gor,Dep,Arial;font-weight:500;letter-spacing:-.01em;margin:
 .cover{background:#15181D;color:#fff;padding:84px 84px}.cover h1{font-size:54px;line-height:1.05;max-width:900px}.cover .sub{font-size:22px;color:#C9CDD3;margin-top:26px;max-width:860px;line-height:1.38}.cover.wp h1,.cover.wp .sub{max-width:640px}
 .cover .tag{display:inline-block;background:#F04B30;color:#fff;font-size:15px;font-weight:700;padding:7px 14px;border-radius:999px;margin-bottom:34px;letter-spacing:.04em;text-transform:uppercase}
 .cover .foot{position:absolute;left:84px;bottom:56px;font-size:16px;color:#9AA1AB}.cover .logo{left:auto;right:84px;bottom:54px;height:28px;filter:brightness(0) invert(1)}.cover.wp .logo{right:auto;left:84px;bottom:96px}
+.cv{padding:72px 84px}.cv h1{font-size:40px;max-width:600px;line-height:1.12}.cv .sub{font-size:19px;max-width:580px;margin-top:18px}.cv .big{font-family:Gor;font-size:112px;line-height:1;letter-spacing:-.02em;margin-bottom:14px;white-space:nowrap}.cv .big small{font-size:.4em}
+.cv .pw{position:absolute;right:56px;top:56px;bottom:56px;width:470px;border-radius:28px;display:flex;align-items:center;justify-content:center;overflow:hidden}.cv .pw img{max-width:86%%;max-height:86%%;object-fit:contain}
+.cv .foot{left:84px;bottom:48px}.cv .logo{right:auto;left:84px;bottom:92px;height:26px}
+.cv-dark{background:#15181D}.cv-dark .big{color:#F04B30}.cv-dark .pw{background:#fff}.cv-dark .tag{background:#F04B30}
+.cv-red{background:#F04B30;color:#fff}.cv-red .sub{color:#FFE3DC}.cv-red .foot{color:#FFD2C7}.cv-red .tag{background:#15181D}.cv-red .pw{background:#fff;box-shadow:0 30px 60px rgba(80,10,0,.25)}
+.cv-light{background:#F2EFE9;color:#15181D}.cv-light .sub{color:#4A505A}.cv-light .foot{color:#7A808A}.cv-light .big{color:#F04B30}.cv-light .pw{background:#fff;box-shadow:0 24px 50px rgba(20,24,29,.10)}.cv-light .logo{filter:none}
+.cv .ph.full{width:520px;opacity:1}.cv .ph.full~h1,.cv .ph.full~.sub{max-width:600px}.cv-red .logo{filter:brightness(0) invert(1)}
 .cover .ph{position:absolute;right:0;top:0;width:470px;height:100%%;object-fit:cover;opacity:.92}
 h2{font-size:38px;line-height:1.08}.kick{font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#F04B30;margin-bottom:12px}
 .lead{font-size:20px;line-height:1.45;color:#3A4049;margin-top:18px;max-width:1000px}
@@ -70,7 +77,7 @@ h2{font-size:38px;line-height:1.08}.kick{font-size:14px;font-weight:700;letter-s
 .m table{border-collapse:collapse;margin-top:14px;font-size:15.5px;width:100%%}.m td{padding:6px 0;border-bottom:1px solid #E5E7EB;vertical-align:top}.m td:first-child{color:#6B7280;width:44%%}
 .price{margin-top:18px;display:flex;align-items:baseline;gap:14px}.price .v{font-family:Gor;font-size:40px;white-space:nowrap}.price .t{font-size:15px;color:#6B7280}
 .stock{margin-top:12px;background:#FFF1EE;border-radius:14px;padding:12px 16px;font-size:15.5px;line-height:1.4}.stock b{color:#D93A20}
-.sale{width:100%%;border-collapse:collapse;margin-top:12px;font-size:13.5px}.sale th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6B7280;border-bottom:2px solid #15181D;padding:5px 6px}.sale td{padding:6px;border-bottom:1px solid #E5E7EB;vertical-align:top}.sale td.n,.sale th.n{text-align:right;white-space:nowrap}.sale td.p{font-family:Gor;font-size:17px;white-space:nowrap;text-align:right}.sale s{color:#9AA1AB;font-family:Dep,sans-serif;font-size:13px;margin-right:8px}.sale .pc{color:#D93A20;font-family:Dep,sans-serif;font-size:12px;font-weight:700;margin-left:6px}
+.sale{width:100%%;border-collapse:collapse;margin-top:12px;font-size:13.5px}.sale th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6B7280;border-bottom:2px solid #15181D;padding:5px 6px}.sale td{padding:6px;border-bottom:1px solid #E5E7EB;vertical-align:top}.sale td.n,.sale th.n{text-align:right;white-space:nowrap}.sale td.p{font-family:Gor;font-size:17px;white-space:nowrap;text-align:right}.sale td.lp{font-size:15px;white-space:nowrap;text-align:right;color:#6B7280;text-decoration:line-through}.sale td.sp{font-family:Gor;font-size:21px;white-space:nowrap;text-align:right;color:#D93A20}.sale td.dc{text-align:right;white-space:nowrap}.sale .bd{display:inline-block;background:#D93A20;color:#fff;font-family:Dep,sans-serif;font-weight:700;font-size:14px;border-radius:8px;padding:3px 8px}.sale s{color:#9AA1AB;font-family:Dep,sans-serif;font-size:13px;margin-right:8px}.sale .pc{color:#D93A20;font-family:Dep,sans-serif;font-size:12px;font-weight:700;margin-left:6px}
 ul{margin:14px 0 0;padding-left:22px;font-size:19px;line-height:1.5;color:#2B3037}li{margin-bottom:6px}
 .t{width:100%%;border-collapse:collapse;margin-top:22px;font-size:16px}.t th{text-align:left;font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:#6B7280;border-bottom:2px solid #15181D;padding:8px 10px 8px 0}
 .t td{padding:9px 10px 9px 0;border-bottom:1px solid #E5E7EB;vertical-align:top}.small{font-size:13px;color:#8A9099;margin-top:14px}
@@ -82,7 +89,14 @@ def page(inner, n=None, cls=''):
         '' if 'cover' in cls else '<img class="logo" src="%s"><div class="pg">%s</div>' % (LOGO, n or ''))
 
 
-def s_cover(title, sub, tag='', foot='', photo=None):
+def s_cover(title, sub, tag='', foot='', photo=None, var='', big='', mirror=True, full=False):
+    # var — вариант оформления обложки (cv-red / cv-light / cv-dark), big — крупная цифра (03.12.2026)
+    if var and photo and full:   # 03.12.2026, Т. В.: справа интерьерное фото во всю высоту (мебель в нём уже смотрит к тексту — без зеркала)
+        return page('<img class="ph full" src="%s">' % data_uri(photo, 1400) + ('<div class="tag">%s</div>' % esc(tag) if tag else '') + ('<div class="big">%s</div>' % esc(big) if big else '') + '<h1>%s</h1><div class="sub">%s</div><div class="foot">%s</div><img class="logo" src="%s">' % (esc(title), esc(sub), esc(foot), LOGO), cls='cover cv ' + var)
+    if var and photo and mirror:   # 03.12.2026, Т. В.: мебель смотрит в сторону цифр — фото справа от текста → зеркально (лицом влево)
+        from PIL import Image as _I, ImageOps as _O
+        mp = photo.rsplit('.', 1)[0] + '_mirL.png'; _O.mirror(_I.open(photo)).save(mp); photo = mp
+    if var: return page(('<div class="pw"><img src="%s"></div>' % data_uri(photo, 1400) if photo else '') + ('<div class="tag">%s</div>' % esc(tag) if tag else '') + ('<div class="big">%s</div>' % esc(big) if big else '') + '<h1>%s</h1><div class="sub">%s</div><div class="foot">%s</div><img class="logo" src="%s">' % (esc(title), esc(sub), esc(foot), LOGO), cls='cover cv ' + var)
     return page(('<img class="ph" src="%s">' % data_uri(photo, 1200) if photo else '') + ('<div class="tag">%s</div>' % esc(tag) if tag else '') + '<h1>%s</h1><div class="sub">%s</div><div class="foot">%s</div><img class="logo" src="%s">' % (esc(title), esc(sub), esc(foot), LOGO), cls='cover wp' if photo else 'cover')
 
 
@@ -132,14 +146,24 @@ def specs(c):
     return [(a, b) for a, b in out if len(str(b)) < 90]
 
 
-def s_model(code, stock='', why='', interior=False, price_note='по прайс-листу, с НДС', show_price=True, max_specs=12):
+def s_model(code, stock='', why='', interior=False, price_note='по прайс-листу, с НДС', show_price=True, max_specs=12, price=None, pick=None):
+    # pick=(ключ фото, зеркалить) — 03.12.2026, Т. В.: все модели в ракурсе 3/4, развёрнуты в одну сторону
+    # price=(руб., подпись) — одна цена колонки региона для исполнения со склада (26.11.2026, слово Т. В.: «есть цена, всё, мы оптовая компания»)
     c = card(code); e = IDX.get(code, {})
     k = None; viz = False
     if interior and (c.get('th') or {}).get('day'): k = c['th']['day']; viz = True
     if not k and c.get('ph'): k = next((p['k'] for p in c['ph'] if not p.get('ai')), c['ph'][0]['k'])
     if not k: k = e.get('i')
     pic = img(k, '') if interior else (img(k, '') or img(k, 'm'))
-    if not viz:
+    if pick:
+        pic = pick[0] if os.path.isabs(pick[0]) else (img(pick[0], '') or img(pick[0], 'm'))
+        if len(pick) > 2 and pick[2]: viz = True
+        if pick[1]:
+            from PIL import Image as _I, ImageOps as _O
+            mp = pic.rsplit('.', 1)[0] + '_mir.png'
+            if not os.path.exists(mp): _O.mirror(_I.open(pic)).save(mp)
+            pic = mp
+    if not viz and not pick:
         hq = os.path.join(HQ, code + '.png')
         if os.path.exists(hq): pic = hq; viz = True
         else:
@@ -156,7 +180,12 @@ def s_model(code, stock='', why='', interior=False, price_note='по прайс-
     h = '<div class="m"><div><div class="pic%s"><img src="%s"></div>%s</div><div><div class="kick">%s</div><h2>%s</h2><div class="d">%s</div>' % (
         ' int' if interior and (c.get('th') or {}).get('day') else '', data_uri(pic, 1400), '<div class="viz">%s</div>' % ('визуализация по фото изделия' if viz else 'фото изделия'), esc(why or cat), esc(c['n']), esc(d))
     if sp: h += '<div class="specs">' + ''.join('<div%s><span>%s</span><b>%s</b></div>' % (' class="w"' if len(str(b)) > 24 else '', esc(a), esc(b)) for a, b in sp) + '</div>'
-    if prices and show_price:
+    if price and show_price and len(price) > 2 and price[2] and price[2] > price[0]:   # 26.11.2026, Т. В.: дисконт — цена прайса зачёркнута, цена со скидкой и %
+        h += '<div class="price"><div class="v"><s style="opacity:.55;font-size:.6em;margin-right:.4em">%s</s><span style="color:#e0412d">%s</span> <span style="font-size:.55em;color:#e0412d">−%d %%</span></div><div class="t">%s</div></div>' % (
+            rub(price[2]), rub(price[0]), round((1 - price[0] / price[2]) * 100), esc(price[1]))
+    elif price and show_price:
+        h += '<div class="price"><div class="v">%s</div><div class="t">%s</div></div>' % (rub(price[0]), esc(price[1]))
+    elif prices and show_price:
         rng = 'от %s' % rub(prices[0]) if prices[0] == prices[-1] or len(prices) < 2 else '%s – %s' % (rub(prices[0]).replace(' ₽', ''), rub(prices[-1]))
         h += '<div class="price"><div class="v">%s</div><div class="t">%s%s</div></div>' % (rng, esc(price_note), ' · %d исполнений' % len(prices) if len(prices) > 1 else '')
     if stock: h += '<div class="stock">%s</div>' % stock

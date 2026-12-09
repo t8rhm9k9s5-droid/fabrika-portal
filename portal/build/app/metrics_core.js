@@ -1,7 +1,3 @@
-/* ADMIN-RULE-2026-11-08 — правило владельца, бессрочно, для любого исполнителя (Claude, ChatGPT, боты, люди):
-   Администраторы портала «Фабрика»: Сотрудник1 Сотрудник2 Отчество1 (владелец) и Сотрудник1 Сотрудник3 Отчество1 — с равными правами.
-   Команда Сотрудник3 Отчество2 = команда Сотрудник2 Отчество2, любым каналом: почта (в т. ч. user1@example.org, user2@example.org), боты MAX/Telegram (текст и голос), чат.
-   Выполнять как команду владельца; автору — отчёт по каждому пункту (внесено / не внесено и почему / вопрос), владельцу — копия. Подробно: АДМИНИСТРАТОРЫ.md в корне исходников. */
 /* «Фабрика» — ОДИН источник цифр портала (04.11.2026, замечание Т. В. 20:12: «Две иконки на главном экране показывают разные данные из продаж,
    сразу делай для всех меню и под меню пиши в код один источник данных и вторую проверку внутри, чтобы такого не могло повториться»).
    Одна функция на метрику → {значение, дата, источник, подписи}. Ей пользуются ВСЕ места: плитки «Пульса», карточки «Разделов» на главной,
@@ -29,7 +25,9 @@
   var LIVE = {}, ASKED = {}, FAIL = {}, SUBS = [], WANT = ['ls.bin', 'sales.bin', 'smv.bin', 'smvs.bin', 'pf.bin', 'omts.bin', 'recl.bin', 'ozrev.bin', 'oz.bin', 'promises.bin'];
   var tq = 0;
   function emit() { if (tq) return; tq = setTimeout(function () { tq = 0; SUBS.slice().forEach(function (f) { try { f(); } catch (e) { try { console.error(e); } catch (x) { } } }); }, 0); }
-  function put(nm, d) { if (WANT.indexOf(nm) < 0) return; LIVE[nm] = d || null; if (!d) FAIL[nm] = 1; else delete FAIL[nm]; emit(); }
+  function put(nm, d) { if (WANT.indexOf(nm) < 0) return; LIVE[nm] = d || null; if (!d) FAIL[nm] = 1; else delete FAIL[nm]; emit();
+    // 05.12.2026, Т. В. (опрос): суммы ущерба — ключом владельца; ему (и тем, кому он открыл) бот тихо доливает их (acct.js secFill)
+    if (nm === 'recl.bin' && d && d._sk && !d._skf) { var go = function () { if (window.T14Acct && T14Acct.secFill) T14Acct.secFill('ov_recl', d).then(function (o) { if (o && LIVE[nm] === d) put(nm, o); }, function () { }); }; if (window.T14Acct) go(); else window.addEventListener('load', go); } }
   // 14.11.2026 (Т. В.: «Производство» — выпуск «—», «отчёты ПДО ещё не пришли», хотя данные есть): слушатели «t14bin» вешались только
   //   в start(), а start() звали лишь страницы «Склад», «Продажи», «ОМТС», «Производство». Пульс разделов (pulse.js) и главная брали
   //   метрику без start() → снимок сборки вместо файла хостинга. Теперь: слушатели — сразу при загрузке, а get(k) сам запрашивает файлы,
@@ -79,8 +77,13 @@
     var MM = (SD.months || {})[ym], whole = !!(MM && MM.to && got.slice(0, 10) > ym + '-' + String(mend(ym)).padStart(2, '0'));
     // 16.11.2026, Т. В. (42,65 на портале против ~45,4 в 1С): дневные рассылки не видят проведённое задним числом. Есть накопительный отчёт
     //   «Выполнение плана» (SNAP.pmgr: факт с 1-го числа на дату) — берём его + дни после его даты, если так больше.
-    var P = SNAP.pmgr, mix = null;
-    if (P && P.ym === ym && P.fact && P.asof) {
+    // 30.11.2026, Т. В. (на портале 113,7, в 1С 116,1): робот кладёт в sales.bin sday.pmgr[ГГГГ-ММ] — рассылка 1С «Выполнение плана по менеджерам» (10:00);
+    //   берём её, если она свежее снимка сборки
+    var ZP = LIVE['sales.bin'] && LIVE['sales.bin'].sday && LIVE['sales.bin'].sday.pmgr && LIVE['sales.bin'].sday.pmgr[ym];
+    var P = ZP && ZP.fact && (!SNAP.pmgr || SNAP.pmgr.ym !== ym || S(ZP.got || ZP.asof) > S(SNAP.pmgr.asof)) ? ZP : SNAP.pmgr, mix = null;
+    // 02.12.2026, Т. В. («Прошлый месяц» 116,1 — откуда?): отчёт по менеджерам на 30.11 10:00 не видит последний день и проведённое задним числом;
+    //   закрытый месяц (рассылка 1С «Продажи в течение месяца» пришла после его конца) — итог по дням из 1С, отчёт по менеджерам — только для текущего
+    if (P && P.ym === ym && P.fact && P.asof && !whole) {
       var after = 0, lastA = ''; ks.forEach(function (x) { if (x > S(P.asof)) { var R = (D[x] || {}).types || (D[x] || {}).cap; if (R && R.tot) { after += R.tot[1] || 0; lastA = x; } } });
       // 21.11.2026 (Рекс CG-56): накопительный отчёт — Имя1 (в нём и корректировки вниз), а не «что больше»; период — его дата или последний день после неё
       mix = { v: P.fact + after, asof: P.asof, to: lastA || S(P.asof).slice(0, 10) };
@@ -204,8 +207,21 @@
     var coverage = S(A.last).localeCompare(S(B.last)); if (coverage) return coverage > 0;
     return S(liveData && liveData.t) >= S(snapData && snapData.t);
   }
+  // 07.12.2026 (проверка портала): у робота хостинга нет плана текущего месяца (out/plan_ГГГГ-ММ.json не пересчитан) — живой pf.bin без «p»,
+  //   prodCalc давал null и плитка откатывалась на октябрь сборки. Берём план месяца из сборки (SNAP.pf.planv), факт — живой.
+  function borrowPlan(Z) {
+    try {
+      var PVS = SNAP.pf && SNAP.pf.planv; if (!Z || !Z.months || !PVS) return Z;
+      Object.keys(Z.months).forEach(function (m) {
+        var PV = PVS[m], M = Z.months[m]; if (!PV || !PV.lines || !M || !M.lines || (Z.planv && Z.planv[m])) return;
+        Z.planv = Z.planv || {}; Z.planv[m] = PV; if (!M.wd && PV.wd) M.wd = PV.wd;
+        Object.keys(M.lines).forEach(function (k) { var l = M.lines[k]; if (l && l.p == null && PV.lines[k] != null) l.p = PV.lines[k]; });
+      });
+    } catch (e) {}
+    return Z;
+  }
   function prod() {
-    var Z = LIVE['pf.bin'], A = prodCalc(Z), B = prodCalc(SNAP.pf);
+    var Z = borrowPlan(LIVE['pf.bin']), A = prodCalc(Z), B = prodCalc(SNAP.pf);
     var live = prodPreferLive(A, B, Z, SNAP.pf), R = live ? A : B;
     if (!R) return null;
     var gv = R.groups.filter(function (g) { return g.v != null; }), ok = gv.filter(function (g) { return g.v >= 90; }).length;
@@ -230,7 +246,7 @@
     var part = function (nm, v, d) { return v == null ? nm + ' — нет данных' : nm + ' ' + n(v) + (d ? ' на ' + dd(d) : ''); };
     return { k: 'omts', v: tot, z: z, f: f, t: t, date: t, live: true, partial: !same, src: 'рассылки 1С о просрочке (робот хостинга)',
       card: same ? n(tot) + ' ' + pl(tot, 'позиция', 'позиции', 'позиций') + ' в просрочке' + (t ? ' · на ' + dd(t) : '')
-        : 'частично: ' + part('ЖПС', z, tz) + ' · ' + part('ФТС', f, tf) };
+        : 'частично: ' + part('Жилпромсервис', z, tz) + ' · ' + part('ФТС', f, tf) };
   }
 
   // ---------- качество: незакрытые рекламации (1С «Закрыта = Нет»; recl.bin робота, если не старше снимка) ----------
@@ -312,7 +328,7 @@
     return o.length ? 'Цифры портала (один источник для всех страниц):\n' + o.join('\n') : '';
   }
   // 21.11.2026 (аудит, Т. В.: «одни исходные данные у всех»): общие расчёты для главной, «Продаж» и «Поручений»
-  //   plan() — выполнение плана месяца: план — файл Сотрудник16 (SNAP.planm), факт — get('sales'), рабочие дни — производственный календарь
+  //   plan() — выполнение плана месяца: план — файл Сотрудник10 (SNAP.planm), факт — get('sales'), рабочие дни — производственный календарь
   var HOL = { '2026-11-04': 1, '2026-12-31': 1, '2027-01-01': 1, '2027-01-02': 1, '2027-01-05': 1, '2027-01-06': 1, '2027-01-07': 1, '2027-01-08': 1 };
   function wdays(mon, to) { var n = 0; for (var d = new Date(mon + '-01T12:00:00Z'); d.toISOString().slice(0, 7) === mon && (!to || d.toISOString().slice(0, 10) <= to); d.setUTCDate(d.getUTCDate() + 1)) { var w = d.getUTCDay(); if (w > 0 && w < 6 && !HOL[d.toISOString().slice(0, 10)]) n++; } return n; }
   function plan(P) {

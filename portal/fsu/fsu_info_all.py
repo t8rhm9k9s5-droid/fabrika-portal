@@ -26,9 +26,15 @@ want = [x for x in IDX['items'] if not x.get('d') and x.get('id') and x['p'].sta
         and x['p'].lower().endswith(('.jpg', '.jpeg', '.png', '.webp')) and '/'.join(x['p'].split('/')[:-1]) in MAP]
 
 
+sys.path.insert(0, H); import info_man as IM; MAN = IM.load()   # 07.12.2026: обработанное и удалённое — в описи
+def cached(dst, x):
+    e = MAN.get(os.path.realpath(dst)); return bool(e) and e.get('m') == x.get('m') and IM.in_cache(e['k'])
+
+
 def one(x):
     dst = os.path.join(OUT, x['p'].lstrip('/'))
     if os.path.exists(dst) and os.path.getsize(dst): return 'есть'
+    if cached(dst, x): return 'в кэше'
     for i in range(4):
         r = subprocess.run(['curl', '-s', '-f', '-m', '120', 'https://techfabrikant.ru/st/f/%s.bin' % x['id']], capture_output=True)
         if r.returncode == 0:
@@ -43,6 +49,6 @@ out = collections.defaultdict(list)
 for x in sorted(want, key=lambda x: x['p']):
     c = CODE.get(int(MAP['/'.join(x['p'].split('/')[:-1])]))
     dst = os.path.join(OUT, x['p'].lstrip('/'))
-    if c and os.path.exists(dst): out[c].append(dst)
+    if c and (os.path.exists(dst) or cached(dst, x)): out[c].append(dst)
 json.dump(out, open(os.path.join(H, 'assort', 'info_all.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
 print(json.dumps({'файлов': len(want), **res, 'карточек': len(out), 'картинок': sum(map(len, out.values()))}, ensure_ascii=False))
