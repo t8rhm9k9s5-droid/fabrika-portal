@@ -6,7 +6,7 @@ from _cg1_build_io import read_file as _cg1_read_file, read_json as _cg1_read_js
 import os
 import json, html
 B = '/home/claude/build/'
-# 03.11.2026: «Расследования» (gen_invest.py → invest_frag.html) на общий портал НЕ выкладываем: выводы и имена — только Сотрудник91
+# 03.11.2026: «Расследования» (gen_invest.py → invest_frag.html) на общий портал НЕ выкладываем: выводы и имена — только Сотрудник90
 #   (правило: «выводы о виновных — только Т. В.», по 6244/6038 никому ничего до его разбора на планёрке). Данные — build/invest/cases.json и реестр.
 #   Выложить — только по слову Т. В.: в cases.json поставить "public": true.
 try: INVEST_PUBLIC = bool(_cg1_read_json(B + 'invest/cases.json', encoding='utf-8').get('public'))
@@ -16,6 +16,7 @@ S = _cg1_read_json(B + 'site_app.json', encoding='utf-8')
 import sys as _s; _s.path.insert(0, B); import split_b43 as _SB; _SB.split(S); import split_b29 as _SB29; _SB29.split(S)   # лит. С is two areas: металлоизделия and ГКИ (23.10.2026)
 esc = lambda s: html.escape(str(s), quote=True)
 areas = A['areas']
+_SB29.fix_areas(areas, {b['k'] for b in S['buildings']})   # 10.12.2026 (ревью P4-28): привязка зданий к участкам 4 и 9 — и на этой странице (как в 3D-модели и ответах бота)
 mx = max(a['staff'] for a in areas)
 total = sum(a['staff'] for a in areas)
 masters = [a for a in areas if not a.get('free')]

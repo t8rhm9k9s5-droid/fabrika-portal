@@ -79,14 +79,14 @@ def parse(data):
         name = re.sub(r'\s+', ' ', name).strip()
         q, s = get(r, cq), get(r, cs)
         q = float(q) if isinstance(q, (int, float)) else 0.0; s = float(s) if isinstance(s, (int, float)) else 0.0
-        if name.lower() == 'итого': tot = [round(q, 3), round(s, 2)]; break
+        if name.lower() in ('итого', 'итог'): tot = [round(q, 3), round(s, 2)]; break   # 10.12.2026 (аудит): 1С пишет и «Итог» — не строка товара
         out.append([re.sub(r'^\d+\.\s*', '', name), round(q, 3), round(s, 2)])     # « 1. Стулья» → «Стулья»
     if tot is None: tot = [round(sum(x[1] for x in out), 3), round(sum(x[2] for x in out), 2)]
     return {'kind': kind, 'date': date, 'rows': out, 'tot': tot}
 
 
 def parse_month(data):
-    """30.10.2026: отчёт 1С «Продажи» за месяц по дням (В. В. Сотрудник12, «Продажи в разрезе … за месяц.xlsx»): «Период: Октябрь 2026 г.»,
+    """30.10.2026: отчёт 1С «Продажи» за месяц по дням (В. В. Сотрудник3, «Продажи в разрезе … за месяц.xlsx»): «Период: Октябрь 2026 г.»,
     группировка «По дням» → номенклатурная группа (types) или вид номенклатуры сбыт (cap); колонки «Сумма продажи в руб.», «Количество».
     → {'kind', 'month': 'ГГГГ-ММ', 'days': {дата: {'rows': [[название, шт, ₽]], 'tot': [шт, ₽]}}} или None (не этот отчёт)"""
     R = rows(data)
@@ -117,6 +117,7 @@ def parse_month(data):
             d, mo, y = name.strip().split('.')
             cur = days.setdefault('%s-%s-%s' % (y, mo, d), {'rows': [], 'tot': [round(q, 3), round(s, 2)]}); continue
         if name and name.strip().lower() == 'итого': break
+        if name and name.strip().lower() == 'итог': continue   # 10.12.2026 (аудит): итог дня — не строка товара (иначе сумма строк вдвое больше)
         if cur is None: continue
         if name is None and not (s or q): continue
         nm = re.sub(r'^\d+\.\s*', '', re.sub(r'\s+', ' ', name).strip()) if name else '(не указан)'
@@ -165,7 +166,8 @@ def main(argv):
         if a == '--got': got = next(it)
         else: files.append(a)
     try: D = _cg1_read_json(OUT, encoding='utf-8')
-    except Exception: D = {}
+    except FileNotFoundError: D = {}
+    except Exception as e: sys.exit('daily.json не читается (%s) — не перезаписываю, история продаж сохранена' % e)   # 10.12.2026 (аудит): было D = {} → вся история стиралась
     D['src'] = 'рассылки 1С «Продажи в разрезе типов товаров» и «Продажи в разрезе мощностей производства» (user2@example.org), продажи за день'
     for f in files:
         data = _cg1_read_file(f, 'rb')

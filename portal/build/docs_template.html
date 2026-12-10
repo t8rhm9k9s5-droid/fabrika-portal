@@ -51,7 +51,7 @@ h1{font-family:var(--f-narrow);font-size:1.6rem;margin:4px 0 4px;text-wrap:balan
 <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="vT">
   <div class="vbar"><span class="vt" id="vT"></span><button type="button" id="vOut" aria-label="Отдалить">−</button><button type="button" id="vIn" aria-label="Приблизить">+</button><button type="button" id="vFit">Целиком</button><a id="vDl" download>Скачать</a><button type="button" id="vX">Закрыть</button></div>
   <div class="vstage" id="vStage"><img id="vImg" alt=""></div>
-  <div class="vnote">Колесо или щипок — масштаб, перетаскивание — сдвиг, Esc — закрыть.</div>
+  <div class="vnote" id="vNote">Колесо или щипок — масштаб, перетаскивание — сдвиг, Esc — закрыть.</div>
 </div>
 <script src="assets/edits.js"></script>
 <script src="assets/site.js"></script>
@@ -74,13 +74,30 @@ function render(){
 }
 // ---- viewer ----
 const V=document.getElementById('viewer'), st=document.getElementById('vStage'), img=document.getElementById('vImg');
-let k=1,x=0,y=0,last=null;
+let k=1,x=0,y=0,last=null,pushed=false,pendBack=0;   // 10.12.2026: окно листа — шаг в истории (как pdfview.js): «Назад» закрывает лист, а не уводит из раздела
 function setT(){img.style.transform=`translate(${x}px,${y}px) scale(${k})`}
 function fit(){const r=st.getBoundingClientRect(),w=img.naturalWidth||1,h=img.naturalHeight||1;k=Math.min(r.width/w,r.height/h);x=(r.width-w*k)/2;y=(r.height-h*k)/2;setT()}
 function zoom(f,cx,cy){const nk=Math.min(6,Math.max(.05,k*f));f=nk/k;x=cx-(cx-x)*f;y=cy-(cy-y)*f;k=nk;setT()}
-function open(i){const d=DOCS.items[i];document.getElementById('vT').innerHTML=`${esc(d.title)}<span class="vs">${esc(d.src)}</span>`;img.onload=fit;img.src=src(d.img);img.alt=d.title;
-  const dl=document.getElementById('vDl');dl.href=src(d.img);dl.setAttribute('download',String(d.img||'').split('/').pop());V.hidden=false;last=document.activeElement;document.getElementById('vX').focus();}
-function close(){V.hidden=true;img.removeAttribute('src');if(last)last.focus()}
+function open(i){const d=DOCS.items[i];document.getElementById('vT').innerHTML=`${esc(d.title)}<span class="vs">${esc(d.src)}</span>`;
+  note(null);img.style.visibility='';img.onload=fit;img.onerror=()=>fail(d);img.src=src(d.img);img.alt=d.title;
+  const dl=document.getElementById('vDl');dl.href=src(d.img);dl.setAttribute('download',String(d.img||'').split('/').pop());
+  if(V.hidden)last=document.activeElement; V.hidden=false;document.getElementById('vX').focus();
+  if(!pushed){try{history.pushState({t14doc:1},'');pushed=true}catch(e){}}}
+// «Нет связи» и «файла нет» — разные сообщения: картинка сама причину не говорит, поэтому спрашиваем сервер заголовком
+function note(t){const n=document.getElementById('vNote');if(t==null){n.textContent=n.dataset.def||n.textContent;n.style.color='';return}if(!n.dataset.def)n.dataset.def=n.textContent;n.textContent=t;n.style.color='#f2b46a'}
+function fail(d){const u=src(d.img);img.style.visibility='hidden';
+  const offline=()=>note('Нет связи с сайтом. Проверьте интернет и откройте лист ещё раз.');
+  if(navigator.onLine===false){offline();return}
+  if(!window.fetch){note('Не удалось открыть лист. Попробуйте ещё раз.');return}
+  fetch(u,{method:'HEAD',cache:'no-store'}).then(r=>{
+    if(r.status===404||r.status===410)note('Файла нет на сайте: лист убрали или заменили. Сообщите об этом в отдел ИТ.');
+    else if(r.ok)note('Лист не открылся в этом браузере. Нажмите «Скачать» и откройте файл на устройстве.');
+    else note('Сайт не отдал лист (код '+r.status+'). Попробуйте позже.');
+  }).catch(offline)}
+function close(fromPop){
+  if(V.hidden)return;V.hidden=true;img.onerror=null;img.removeAttribute('src');note(null);if(last)last.focus();
+  if(!fromPop&&pushed){pushed=false;pendBack++;try{history.back()}catch(e){pendBack=0}}else pushed=false}
+window.addEventListener('popstate',()=>{if(pendBack>0){pendBack--;return}if(!V.hidden)close(true)});
 document.getElementById('vDl').addEventListener('click',e=>{
   if(!(window.claude&&typeof window.claude.use==='function')) return;      // a normal link works outside Claude
   e.preventDefault(); const a=e.currentTarget, name=a.getAttribute('download');
@@ -89,7 +106,7 @@ document.getElementById('vDl').addEventListener('click',e=>{
     fetch(a.href).then(r=>r.blob()).then(b=>dl.save({filename:name,data:b})).catch(err=>{if(!err||err.code!=='declined'){if(window.T14Site)T14Site.toast('Не удалось сохранить файл')}});
   });
 });
-document.getElementById('vX').onclick=close; document.getElementById('vFit').onclick=fit;
+document.getElementById('vX').onclick=()=>close(); document.getElementById('vFit').onclick=fit;
 document.getElementById('vIn').onclick=()=>{const r=st.getBoundingClientRect();zoom(1.5,r.width/2,r.height/2)};
 document.getElementById('vOut').onclick=()=>{const r=st.getBoundingClientRect();zoom(1/1.5,r.width/2,r.height/2)};
 document.addEventListener('keydown',e=>{if(!V.hidden&&e.key==='Escape')close()});

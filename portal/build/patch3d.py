@@ -141,7 +141,7 @@ rep("function intro(){",
 function wsPower(){const p=S.proj.power;return `<span class="lbl">Электроснабжение цеха (75/23-ИОС5.1)</span><table class="inv">
  <tr><td>Установленная мощность</td><td>${nf(p['Ру'],2)} кВт</td></tr><tr><td>Расчётная мощность</td><td>${nf(p['Рр'],2)} кВт</td></tr>
  <tr><td>Расчётный ток</td><td>${nf(p.Ip,1)} А</td></tr><tr><td>cos φ</td><td>${nf(p.cos,2)}</td></tr>
- <tr><td>Годовое потребление</td><td>${nf(p.year,1)} тыс. кВт·ч</td></tr><tr><td>Сотрудник17 по ТУ №1 от 05.06.2023</td><td>${nf(p.tu_max,0)} кВт</td></tr></table>
+ <tr><td>Годовое потребление</td><td>${nf(p.year,1)} тыс. кВт·ч</td></tr><tr><td>Сотрудник10 по ТУ №1 от 05.06.2023</td><td>${nf(p.tu_max,0)} кВт</td></tr></table>
  <p class="note">Питание 0,4 кВ от РУ-0,4 кВ существующей ТП 10/0,4 кВ кабелем ${p.cable}. Какая именно ТП, в проекте не сказано; трасса кабеля на планах проекта не показана. Категория III, аварийное освещение и пожарная сигнализация — I.</p>`}
 function intro(){""")
 
@@ -175,7 +175,7 @@ rep("document.getElementById('sub').textContent=`${nf(S.origin.lat",
  <table>
   <tr><td>Установленная / расчётная</td><td>${nf(p['Ру'],2)} / ${nf(p['Рр'],2)} кВт</td></tr>
   <tr><td>Ток, cos φ</td><td>${nf(p.Ip,0)} А, ${nf(p.cos,2)}</td></tr>
-  <tr><td>Сотрудник17 по ТУ</td><td>${nf(p.tu_max,0)} кВт</td></tr>
+  <tr><td>Сотрудник10 по ТУ</td><td>${nf(p.tu_max,0)} кВт</td></tr>
   <tr><td>Кабель от ТП</td><td>4×35, 170 м</td></tr>
   <tr><td>Щит ЩР (силовой)</td><td>34,0 / 23,8 кВт</td></tr>
   <tr><td>Щит ЩВ (вентиляция)</td><td>24,08 / 9,65 кВт</td></tr>

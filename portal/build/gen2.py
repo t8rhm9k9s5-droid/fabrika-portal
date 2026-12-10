@@ -67,7 +67,7 @@ def label_geom(pts, text, cap=6.0):
 
 SHORT = {
  'b43': 'Цех металлоизделий', 'b38': 'Мебельпромплюс', 'b30': 'Гараж', 'b26': 'Гальваника',
- 'b40': 'Трубопрокатный стан', 'b37': 'Мягкая мебель', 'b35': 'Столярный цех', 'b22': 'Имя2 мебель',
+ 'b40': 'Трубопрокатный стан', 'b37': 'Мягкая мебель', 'b35': 'Столярный цех', 'b22': 'Офисная мебель',
  'b25': 'Порошковая покраска', 'b31': 'Механический цех', 'bProd': 'Производственный цех',
  'b29': 'Участок операторских кресел', 'b18': 'Цех поролона', 'b10': 'Административное здание', 'b45': 'Склад',
  'b17': 'КН', 'b34': 'Н', 'b24': 'Склад ТПА',   # 28.11.2026 (karta2): как в модели 3D
@@ -489,10 +489,10 @@ if _os.path.exists('/home/claude/build/plans_src.json'):
         _plans[_k] = {'src': _p['src'], 'w': _p['w'], 'h': _p['h'], 'label': _p['label'], 'note': _p['note'], 'clipWith': _p.get('clipWith', []),
                       'm': [round(float(M[0, 0]), 7), round(float(M[0, 1]), 7), round(float(M[1, 0]), 7), round(float(M[1, 1]), 7), round(float(M[2, 0]), 4), round(float(M[2, 1]), 4)]}
 data['plans'] = _plans
-import sys as _scc; _scc.path.insert(0, '/home/claude/build/review'); import corr_cams_1028 as _CC; _CC.apply_plan(data)   # 28.10.2026: камеры по кадрам и скриншотам А. Сотрудник7 (+ камеры 249 со схемы 2026)
-_CB.apply_plan(data)   # 28.10.2026, второй заход: камеры по ответу А. Сотрудник7 (+ новая 250/028)
-import corr_alex_1106 as _AX; _AX.apply_plan(data)   # 09.11.2026: камера 063 по скриншоту А. В. Сотрудник7
-import corr_cams_2811 as _K28; _K28.apply_plan(data)   # 28.11.2026 (агент karta): камеры по ответу Сотрудник50 И. 27.11, IP с экрана сняты; без номера — убраны (в plan_frag.html применено 28.11)
+import sys as _scc; _scc.path.insert(0, '/home/claude/build/review'); import corr_cams_1028 as _CC; _CC.apply_plan(data)   # 28.10.2026: камеры по кадрам и скриншотам А. Сотрудник20 (+ камеры 249 со схемы 2026)
+_CB.apply_plan(data)   # 28.10.2026, второй заход: камеры по ответу А. Сотрудник20 (+ новая 250/028)
+import corr_alex_1106 as _AX; _AX.apply_plan(data)   # 09.11.2026: камера 063 по скриншоту А. В. Сотрудник20
+import corr_cams_2811 as _K28; _K28.apply_plan(data)   # 28.11.2026 (агент karta): камеры по ответу Сотрудник45 И. 27.11, IP с экрана сняты; без номера — убраны (в plan_frag.html применено 28.11)
 tpl2 = _CC.plan_tpl(_cg1_read_file('/home/claude/build/site_template_v2.html', encoding='utf-8'))   # сектор обзора по углу камеры
 out2 = (tpl2.replace('/*__DATA__*/', 'const DATA=' + json.dumps(data, ensure_ascii=False) + ';')
            .replace('<!--__STATIC__-->', svg_static).replace('__VB__', f'0 0 {W:.2f} {H:.2f}'))

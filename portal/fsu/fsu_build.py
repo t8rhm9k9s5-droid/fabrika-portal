@@ -142,6 +142,7 @@ shutil.copy2(os.path.join(HERE, 'podbor.json'), os.path.join(OUT, 'podbor.json')
 if os.path.isdir(os.path.join(HERE, 'info')):
     shutil.copytree(os.path.join(HERE, 'info'), os.path.join(OUT, 'info'), copy_function=os.link)
     shutil.copy2(os.path.join(HERE, 'info.json'), os.path.join(OUT, 'info.json'))
+import fsu_nospb; fsu_nospb.clean(OUT)   # 10.12.2026: склад Санкт-Петербурга (офиса нет) — убран из копии сайта
 rep['api'] = len(amap); rep['pages'] = len(st['seen'])
 _bad = [f for f in ('index.html', 'podbor.html', '_img.json') if not os.path.getsize(os.path.join(OUT, f))]
 if _bad or not rep['img'] or not amap: sys.exit('сборка неполная, старая оставлена: ' + json.dumps({'empty': _bad, 'img': rep['img'], 'api': len(amap)}))

@@ -60,7 +60,7 @@ def run(L, log, jload, jsave, publish, iso):
         return done[job['id']]
     try:
         t0 = int(datetime.datetime.strptime(job['from'], '%Y-%m-%d').replace(tzinfo=MC.MSK).timestamp()) * 1000
-        t1 = int(datetime.datetime.strptime(job['to'], '%Y-%m-%d').replace(tzinfo=MC.MSK).timestamp()) * 1000 + 86399999
+        t1 = int(datetime.datetime.strptime(job['to'], '%Y-%m-%d').replace(tzinfo=MC.MSK).timestamp()) * 1000 + 900000070
     except ValueError:
         done[job['id']] = dict(res, state='плохие даты'); _save(dp, done); return done[job['id']]
     msgs, seen, calls, err, to = [], set(), 0, None, min(t1, int(time.time() * 1000) + 999)

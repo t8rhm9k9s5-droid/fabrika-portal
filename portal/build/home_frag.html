@@ -6,6 +6,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
 body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.fhome .pk-v .pk-word{font-size:.62em;letter-spacing:0}   /* 10.12.2026: «Декабрь» в карточке выпуска не обрезается на ПК */
 </style>
 <!-- Главная портала (28.10.2026, утверждённые макеты Main / IPad27_Home / IOS27_Phone; пользователь: «портал — это портал фабрики, а не отдела продаж.
      Фабрика — организм: производство зависит от снабжения, снабжение — от продаж»). Шесть контрольных точек — «Пульс фабрики»; под ними — что требует
@@ -104,13 +105,14 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     var b = a.querySelector('.pk-bar'); if (b) b.remove(); b = a.querySelector('.pk-gl'); if (b) b.remove(); b = a.querySelector('.pk-x'); if (b) b.remove();
     if (extra) a.insertAdjacentHTML('beforeend', extra);
   }
-  function mark(id, M0) { var a = document.getElementById(id); if (a && M0) { a.setAttribute('data-m', M0.k); a.setAttribute('data-mv', M0.v == null ? '' : String(M0.v)); a.setAttribute('data-md', M0.date || ''); a.setAttribute('data-src', M0.src || ''); } }
+  function mark(id, M0) { var a = document.getElementById(id); if (a && M0) { var o = a.querySelector('.t14-stale'), st = M.staleTag && M0.date ? M.staleTag(M0.date, null, 1) : '', ps = a.querySelector('.pk-s'); if (o) o.remove(); if (st && ps) ps.insertAdjacentHTML('afterend', st);   /* 10.12.2026, решение Т. В.: «данные от ДД.ММ — устарели» */
+    a.setAttribute('data-m', M0.k); a.setAttribute('data-mv', M0.v == null ? '' : String(M0.v)); a.setAttribute('data-md', M0.date || ''); a.setAttribute('data-src', M0.src || ''); } }
   // сегодня
   (function () {
     var el = document.getElementById('fhSub'), wxs = '';
     function day() { var d = new Date(), w = WD[d.getDay()]; return w.charAt(0).toUpperCase() + w.slice(1) + ', ' + d.getDate() + ' ' + MG[d.getMonth()]; }
     function put() { el.textContent = day() + (wxs ? ' · ' + wxs : ''); }
-    // погода — Сотрудник13 Сотрудник29 через assets/sky0.js (02.11, Т. В.: «погоду оставить», Сотрудник13 убираем только из поиска и ИИ)
+    // погода — Яндекс Погода через assets/sky0.js (02.11, Т. В.: «погоду оставить», Яндекс убираем только из поиска и ИИ)
     window.addEventListener('t14sky', function (e) { var w = e.detail && e.detail.wx; if (!w || w.temp == null) return;
       var t = Math.round(w.temp); wxs = (t > 0 ? '+' : t < 0 ? '−' : '') + Math.abs(t) + '°' + (w.text ? ', ' + String(w.text).toLowerCase() : ''); put(); });
     put(); setInterval(put, 60e3);
@@ -119,12 +121,14 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   // ---------- 1. сумма продаж: отчёт 1С «Продажи» по дням + рассылки 1С за день (T14M sales — как страница «Продажи») ----------
   function sales() {
     var R = M.get('sales'); if (!R) { card('pkSales', '—', 'отчёт 1С «Продажи» не загружен', 'none'); return null; }
+    // 10.12.2026 (приёмка, п. 1): запасной снимок сборки старше свежих данных плана — его сумму как текущую не показываем (рядом «Пульс» уже считает по плану от 09.12)
+    if (R.old) { card('pkSales', '—', R.oldTxt + ' · к плану месяца — в «Пульсе фабрики» ниже', 'none'); mark('pkSales', R); return R; }
     var mx = Math.max.apply(null, R.bars.map(function (b) { return b[1]; })) || 1, k = R.bars.length - 1;
     var bars = '<span class="pk-bar" aria-hidden="true">' + R.bars.map(function (b, i) { return '<i class="' + (i === k ? 'cur' : '') + '" style="height:' + Math.max(12, Math.round(b[1] / mx * 100)) + '%" title="' + MS[b[0] - 1] + ': ' + mln(b[1]) + ' млн ₽"></i>'; }).join('') + '</span>';
     // 02.11.2026, Т. В.: итог прошлого месяца, текущий месяц на дату и выполнение плана; план — план офисов продаж, процент — только по факту офисов
     var PL = M.snap('plan') || {}, yy = String(R.ym).slice(0, 4), ym = function (m) { return yy + '-' + String(m).padStart(2, '0'); };
     function plt(m) { var pv = PL[ym(m)], fv = (PL.fact || {})[ym(m)]; if (!pv) return ''; return fv ? ' · офисы ' + pc(fv, pv) + '% плана' + ((PL.fact_to || {})[ym(m)] ? ' по ' + PL.fact_to[ym(m)] : '') : ' · план офисов ' + mln(pv) + ' млн, факт офисов ещё не пришёл'; }
-    card('pkSales', F.mln2(R.v) + '<small>млн ₽</small>', MN[R.m - 1] + ' ' + R.when + plt(R.m), '', bars);   // 13.11.2026, Т. В.: «карточка продажи перегружена» — без итога прошлого месяца
+    card('pkSales', F.mln2(R.v) + '<small>млн ₽</small>', MN[R.m - 1] + (R.live ? ' ' : ' · данные ') + R.when + plt(R.m), '', bars);   // 13.11.2026, Т. В.: «карточка продажи перегружена» — без итога прошлого месяца
     mark('pkSales', R); return R;
   }
   // ---------- 2. скорость поставки: просроченные позиции ОМТС (рассылки 1С) ----------
@@ -145,7 +149,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     if (R.noRep) {
       G = G.slice().sort(function (a, b) { return (b.pd || 0) - (a.pd || 0); });   // 03.11, Т. В.: в карточках сверху самый большой
       var lp = '<span class="pk-gl">' + G.map(function (g) { return '<span title="' + esc(g.n + ': план ' + (g.p ? n(g.p) : '—') + ' шт на месяц' + (g.pd ? ', ' + n(g.pd) + ' в сутки' : '')) + '"><b>' + esc(g.s) + '</b><i>' + (g.pd ? n(g.pd) : '—') + '</i></span>'; }).join('') + '</span>';
-      card('pkProd', mn.charAt(0).toUpperCase() + mn.slice(1) + '<small>шт/сут</small>', 'отчётов ПДО ещё нет', 'none', lp);
+      card('pkProd', '<span class="pk-word">' + mn.charAt(0).toUpperCase() + mn.slice(1) + '</span><small>шт/сут</small>', 'отчётов ПДО ещё нет', 'none', lp);
       document.getElementById('pkProd').title = 'Утверждённый план выпуска на ' + MNG(mn) + (R.wd ? ' (' + R.wd + ' р. д.)' : '') + '; отчётов ПДО за ' + MNG(mn) + ' ещё нет. «Шеффилд» — в «Кресла руководителя». ' + G.map(function (g) { return g.n + ' ' + (g.p ? n(g.p) : '—') + ' шт' + (g.pd ? ' (' + n(g.pd) + '/сут)' : ''); }).join('; ');
       mark('pkProd', R); return R;
     }
@@ -246,7 +250,8 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     if (!ONS || !ONS.total) { card('pkOnl', '—', 'мониторинг сайтов ещё не собран', 'none'); return; }
     // 07.12.2026 (проверка портала): поиск по сайтам старше 5 дней — карточка серая с надписью «устарело», а не зелёная/жёлтая
     var onlOld = ONS.t && (Date.now() - new Date(ONS.t + 'T12:00:00').getTime()) > 5 * 864e5;
-    card('pkOnl', n(ONS.total) + '<small>предложений</small>', (onlOld ? 'устарело: поиск на ' + dd(ONS.t) + ' · ' : '') + 'на ' + n(ONS.sites) + ' сайтах · проверено моделей ' + n(ONS.checked) + (ONS.low ? ' · ниже РРЦ — ' + n(ONS.low) : '') + (ONS.t && !onlOld ? ' · на ' + dd(ONS.t) : ''), onlOld ? 'none' : ONS.low ? 'warn' : 'ok');
+    card('pkOnl', n(ONS.total) + '<small>предложений</small>', 'на ' + n(ONS.sites) + ' сайтах · проверено моделей ' + n(ONS.checked) + (ONS.low ? ' · ниже РРЦ — ' + n(ONS.low) : '') + (ONS.t && !onlOld ? ' · на ' + dd(ONS.t) : ''), onlOld ? 'none' : ONS.low ? 'warn' : 'ok');
+    var oA = document.getElementById('pkOnl'), oS = oA && M.staleTag ? M.staleTag(ONS.t || null, null, 1) : '', oO = oA && oA.querySelector('.t14-stale'); if (oO) oO.remove(); if (oS) oA.querySelector('.pk-s').insertAdjacentHTML('afterend', oS);   // 10.12.2026: общая пометка вместо своей «устарело»
   }
   // ---------- «Пульс фабрики» (13.11.2026): три Имя1 цифры первой строкой — зелёный / оранжевый / красный ----------
   function fbSet(id, v, s, tn) { var a = document.getElementById(id); if (!a) return; a.setAttribute('data-tone', tn); a.querySelector('.fb-v').innerHTML = v; a.querySelector('.fb-s').textContent = s; }

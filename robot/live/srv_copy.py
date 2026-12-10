@@ -76,9 +76,14 @@ def make(SITE, L, job, log=None):
         else: skipped.append(['~/.fabrika_stat/' + n, 'нет файла или больше 1 МБ'])
     obj = {'v': 1, 'kind': 'srv_copy', 'id': job.get('id'), 't': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
            'site': os.path.basename(os.path.realpath(SITE)), 'root': root, 'files': files, 'skipped': skipped, 'stat': stat}
-    out = os.path.join(SITE, src); os.makedirs(os.path.dirname(out), exist_ok=True)
+    out = out_path(L, src); os.makedirs(os.path.dirname(out), exist_ok=True)   # 10.12.2026 ревью P4-45: вне корня сайта (не по предсказуемому адресу в вебе)
     tmp = '%s.%d.tmp' % (out, os.getpid())
     with open(tmp, 'w') as f: f.write(seal2(obj, key))
-    os.chmod(tmp, 0o644); os.replace(tmp, out)                 # как другие st/exp_*.bin: шифротекст, открыть может только владелец
-    if log: log('копия серверных файлов:', len(files), 'файлов →', src)
-    return {'ok': True, 'n': len(files), 'skipped': len(skipped), 'bytes': os.path.getsize(out)}
+    os.chmod(tmp, 0o600); os.replace(tmp, out)                 # шифротекст, открыть может только владелец; на Диск забирает drive_put.py
+    if log: log('копия серверных файлов:', len(files), 'файлов →', out)
+    return {'ok': True, 'n': len(files), 'skipped': len(skipped), 'bytes': os.path.getsize(out), 'path': out}
+
+
+def out_path(L, src):
+    """10.12.2026 ревью P4-45: ~/.fabrika_live/exp/<имя> — копия серверных файлов не лежит в веб-папке"""
+    return os.path.join(L, 'exp', os.path.basename(str(src)))

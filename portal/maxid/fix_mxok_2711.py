@@ -15,4 +15,4 @@ r = subprocess.run(['node', '--check', f.name], capture_output=True, text=True);
 if '--go' not in sys.argv: print('проверено'); sys.exit()
 p = dep.call({'op': 'patch', 's': 'max', 'base': g['sha'], 'put': {'MaxCorePrivate': {'type': 'SERVER_JS', 'source': src}}, 'desc': '27.11: «Пустить» ведёт на #mxok (через корень портала)'})
 print('patch', {k: v for k, v in p.items() if k != 'files'}); assert p.get('ok'), p
-print('promote', dep.call({'op': 'promote', 's': 'max', 'v': p['version'], 'dep': 'REDACTED_DEPLOYMENT_1', 'desc': '27.11: вход по MAX ID — сразу в Telegram'}))
+print('promote', dep.call({'op': 'promote', 's': 'max', 'v': p['version'], 'dep': 'REDACTED_DEPLOYMENT_2', 'desc': '27.11: вход по MAX ID — сразу в Telegram'}))

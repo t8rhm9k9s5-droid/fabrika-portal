@@ -10,19 +10,19 @@ import json, re, html, os
 B = '/home/claude/build/'
 L = _cg1_read_json('/home/claude/library/library.json', encoding='utf-8')
 esc = lambda s: html.escape(str(s), quote=True)
-CATS = [('cards', 'Карточки предприятий (реквизиты)', '#5ac8fa', 'form'), ('memo', 'Служебные записки', '#ff9500', 'form'), ('hr', 'Кадры: порядок, вакансии, программы', '#34c759', 'book'),   # 11.11.2026, Сотрудник10 К. В.: карточки ЗАО «Жилпромсервис» и ООО «ФТС»
+CATS = [('cards', 'Карточки предприятий (реквизиты)', '#5ac8fa', 'form'), ('memo', 'Служебные записки', '#ff9500', 'form'), ('hr', 'Кадры: порядок, вакансии, программы', '#34c759', 'book'),   # 11.11.2026, Сотрудник8 К. В.: карточки ЗАО «Жилпромсервис» и ООО «ФТС»
         ('certs', 'Сертификаты и декларации', '#34c759', 'cert'),
         ('legal', 'Правовые и регистрационные документы', '#5856d6', 'cert'),   # 28.11.2026 (агент znak, задача № 409): свидетельство на товарный знак — свой тип, номер ФАБ в поле fab
         ('prices', 'Прайс-листы и акции', '#ff9500', 'price'),
         ('catalogs', 'Каталоги и презентации', '#007aff', 'book'), ('brand', 'Фирменный стиль: бланки и логотип', '#ff2d55', 'form'), ('reports', 'Отчёты и сводки', '#5ac8fa', 'chart'),
-        ('marketing', 'Имя5: черновики и предложения', '#af52de', 'book'),   # 02.11.2026, Т. В.: черновики маркетинга — в «Документы», с пометкой «черновик, не утверждено»
+        ('marketing', 'Маркетинг: черновики и предложения', '#af52de', 'book'),   # 02.11.2026, Т. В.: черновики маркетинга — в «Документы», с пометкой «черновик, не утверждено»
         ('omtsreg', 'Реестр заявок ОМТС (1С, ежедневно)', '#9a5a00', 'chart'),   # 19.11.2026, Т. В.: системная информация из почты 1c@ — на портал (mail_reg.py → st/mreg.bin)
         ('opexp', 'Расходы офисов продаж: счета, акты, аренда', '#ff9500', 'price'),
         ('export', 'Экспорт: Узбекистан и Казахстан', '#30b0c7', 'folder'),
         ('mdog', 'Договоры из почты', '#5856d6', 'form'),
         ('memo_q', 'Служебные записки: качество, производство, поставки', '#ff3b30', 'form'),
         ('protocols', 'Протоколы переговоров с поставщиками', '#9a5a00', 'form'),   # 13.11.2026, Т. В.: «всему отделу МТС — протоколы переговоров с поставщиками приложить в раздел МТС»
-        # 14.11.2026: график ППР и ТО (Сотрудник7 А. В., 13.11) — «Производство → Оборудование»
+        # 14.11.2026: график ППР и ТО (Сотрудник20 А. В., 13.11) — «Производство → Оборудование»
         ('equip', 'Оборудование: графики ППР и ТО', '#ff9500', 'chart'),
         ('objects', 'Объекты и ТЗ: Фабрика торговых систем, «Вкусно — и точка»', '#30b0c7', 'form'),
         ('drawings', 'Чертежи и технические эскизы', '#5856d6', 'form'),   # 14.11.2026: ТШ-15НМ к котельной «Гефест» (obj — здание модели, obj_t — подпись)   # 14.11.2026: запросы заказчиков (ООО «Система ПБО» и др.) — разбор, план, замечания
@@ -100,10 +100,10 @@ PUB = _cg1_read_json('/home/claude/library/fabrikant_su.json', encoding='utf-8')
 #   не было адресата. Решение пользователя (опрос): адресат и срок на портале; договоры, ЭДО, акты рекламации и политика ПДн — юристу,
 #   каталог, гарантии и сертификаты (замена файлов на сайте) — маркетологу (письмо 26.10, срок 30.10, ответа нет). Служебные пометки
 #   проверки («WebFetch…») из текста убраны — сотрудникам они не нужны.
-PUB_TO = {'agreements': 'юрист Сотрудник49 Н. Я.', 'edo': 'юрист Сотрудник49 Н. Я.', 'claims': 'юрист Сотрудник49 Н. Я.', 'policy': 'юрист Сотрудник49 Н. Я.',
-          'catalogs': 'маркетолог Сотрудник33 Д. Р.', 'warranty': 'маркетолог Сотрудник33 Д. Р.', 'certs': 'маркетолог Сотрудник33 Д. Р.'}
-PUB_ST = {'маркетолог Сотрудник33 Д. Р.': 'письмо 26.10, срок был 30.10 — ответа нет',
-          'юрист Сотрудник49 Н. Я.': 'письмо 02.11, срок 05.11 12:00'}   # 02.11.2026: письмо юристу ушло 08:00; напоминание Сотрудник33 придержано (ищем её письмо с прайсом)
+PUB_TO = {'agreements': 'юрист Сотрудник38 Н. Я.', 'edo': 'юрист Сотрудник38 Н. Я.', 'claims': 'юрист Сотрудник38 Н. Я.', 'policy': 'юрист Сотрудник38 Н. Я.',
+          'catalogs': 'маркетолог Сотрудник16 Д. Р.', 'warranty': 'маркетолог Сотрудник16 Д. Р.', 'certs': 'маркетолог Сотрудник16 Д. Р.'}
+PUB_ST = {'маркетолог Сотрудник16 Д. Р.': 'письмо 26.10, срок был 30.10 — ответа нет',
+          'юрист Сотрудник38 Н. Я.': 'письмо 02.11, срок 05.11 12:00'}   # 02.11.2026: письмо юристу ушло 08:00; напоминание Сотрудник16 придержано (ищем её письмо с прайсом)
 def _pub_clean(x):
     x = re.sub(r'\s*\((?:WebFetch|бинарные данные)[^)]*\)', '', x)
     x = re.sub(r'^Файл (\.\w+) не прочитан\s*—\s*', r'Файл \1 в старом формате — ', x)
@@ -133,7 +133,7 @@ if PUB:
         _d['same'] = {'h': _h, 's': _sn, 't': _lbl, 'rel': _s.get('rel', 'same')}
         _rem.append({'t': _d['title'] + ' — копия с fabrikant.su', 'why': _s.get('how', ''), 'to': _id if _k == 'reg' else None, 'href': _h, 'lbl': _lbl})
     if REGS is not None and _rem: REGS['removed'] = list(REGS.get('removed') or []) + _rem
-# 28.10.2026: почтовый ящик → «Фамилия И.О.» из справочника компании (кто прислал прайс)
+# 28.10.2026: почтовый ящик → «Сотрудник35 И.О.» из справочника компании (кто прислал прайс)
 MBX = {}
 try:
     for _c in _cg1_read_json('/home/claude/build/admin/company_raw.json', encoding='utf-8').get('cards', []):
@@ -144,13 +144,17 @@ try:
             _p = _nm[0].split()
             for _e in _em: MBX.setdefault(_e, _p[0] + ' ' + '.'.join(x[0] for x in _p[1:]) + '.')
 except Exception as _e: print('справочник ящиков:', _e)
+# 10.12.2026: kra-2@ — Сотрудник4 М. И., glav_buh@ — должность без фамилии (прежние владельцы ящиков не работают)
+MBX['user12@example.org'] = 'Сотрудник4 М. И.'; MBX['user13@example.org'] = 'Главный бухгалтер'
 # 28.10.2026, пользователь: «при открытии файла нет кнопки назад» — у каждого Word/Excel есть PDF-копия рядом (build/docs2pdf.py, <файл>.pdf):
 # портал открывает её в своём просмотрщике, исходник — кнопкой «Word»/«Excel». VIEW: путь документа → путь PDF (только существующие)
 # 28.11.2026 (агент dokumenty2), решение Т. В.: чужие документы на портале не нужны вообще — library.json → removed: ни в списке, ни в просмотре
 _GONE = {'library/' + _f.replace('raw/', '', 1) for _r in (L.get('removed') or []) for _f in (_r.get('files') or [_r.get('file', '')])}
 VIEW = {}
-for _r, _, _fs in os.walk('/home/claude/library/raw'):
+for _r, _ds, _fs in os.walk('/home/claude/library/raw'):
+    _ds[:] = [x for x in _ds if not x.startswith('_before')]   # 10.12.2026 (аудит): прежние редакции (_before*, *.before-*) в карту «Word → PDF» не попадают
     for _f in _fs:
+        if '.before-' in _f: continue
         if _f.lower().endswith(('.doc', '.docx', '.xls', '.xlsx', '.rtf', '.odt', '.ods', '.ppt', '.pptx')) and os.path.exists(os.path.join(_r, _f + '.pdf')):
             _rel = 'library/' + os.path.relpath(os.path.join(_r, _f), '/home/claude/library/raw').replace(os.sep, '/')
             if _rel not in _GONE: VIEW[_rel] = _rel + '.pdf'
@@ -169,7 +173,13 @@ for _k, _rx in _LT.items():
 # 28.11.2026 (агент dokumenty): старые редакции реестра 28.10 и 11.11 скрыты — ссылка ведёт на редакцию 16.11 в «Цены и мощность»
 if 'reestr-fts' not in LATEST and os.path.exists('/home/claude/library/raw/econ/vit_plan.xlsx'): LATEST['reestr-fts'] = 'library/econ/vit_plan.xlsx'
 if ECON and ECON.get('sources'): ECON['sources'] = [s for s in ECON['sources'] if s.get('file') not in _OLDF]   # 28.11.2026: прежняя редакция — в «Архиве», не в «Файлах»
-data = json.dumps({'mbx': MBX, 'pub': PUB, 'cats': [{'k': k, 't': t, 'c': c, 'i': ic} for k, t, c, ic in CATS], 'int': [{'k': k, 't': t, 'c': c, 'i': ic, 'x': x} for k, t, c, ic, x in INT], 'items': [i for i in items if i['cat'] != 'regs'], 'links': links,
+# 10.12.2026 (аудит документов): документы fabrikant.su — из локальной копии /fsu/ встроенным просмотром, наружу не ведём (только PDF, у которых копия лежит в site/fsu)
+import urllib.parse as _up
+LOC = {}
+for _u in set(re.findall(r'https://fabrikant\.su/[^"\s<>]+\.pdf', json.dumps(PUB or {}, ensure_ascii=False))):
+    _pp = _up.unquote(_u[len('https://fabrikant.su/'):])
+    if os.path.isfile('/home/claude/site/fsu/' + _pp): LOC[_u] = 'fsu/' + _up.quote(_pp)
+data = json.dumps({'mbx': MBX, 'pub': PUB, 'loc': LOC, 'cats': [{'k': k, 't': t, 'c': c, 'i': ic} for k, t, c, ic in CATS], 'int': [{'k': k, 't': t, 'c': c, 'i': ic, 'x': x} for k, t, c, ic, x in INT], 'items': [i for i in items if i['cat'] != 'regs'], 'links': links,
                    'docs': n_docs, 'arch': n_arch, 'upd': L.get('updated'), 'regs': REGS, 'econ': ECON, 'dog': DOG, 'view': VIEW, 'latest': LATEST, 'old': OLD,
                    # 29.10.2026: «Перевыпуск документов» — журнал замечаний по сканам/фото/не фирменному стилю (fabrika/tools/build_inventory.py → docs_reissue.json);
                    # прогресс в % по исполнителям — пользователь: «показать прогресс в % исполнителю», контроль каждые 2 рабочих дня
@@ -316,8 +326,9 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
   // 30.10.2026, владелец: «На сайте есть дубли документов, зачем!?» — копия документа на fabrikant.su второй строкой не показывается:
   // под внутренним документом — «есть на fabrikant.su» и ссылка на копию сайта (открывается на портале, если хостинг её скачал), замечания — на сверке
   var PUBREL = {same: 'тот же файл', like: 'тот же документ', old: 'старая редакция'};
+  function pubA(u, t){ var l = D.loc && D.loc[u]; return l ? 'href="' + esc(l) + '" data-pdf data-t="' + esc(t || '') + '" data-m="копия документа с сайта компании"' : 'href="' + esc(u) + '" target="_blank" rel="noopener"'; }
   function pubLinks(P){
-    return P.map(function(p){ return '<a href="' + esc(p.u) + '" target="_blank" rel="noopener">' + esc(p.t) + '</a>' + (p.sz ? ' · ' + esc(p.sz) : ''); }).join('; ') +
+    return P.map(function(p){ return '<a ' + pubA(p.u, p.t) + '>' + esc(p.t) + '</a>' + (p.sz ? ' · ' + esc(p.sz) : ''); }).join('; ') +
       ' — ' + esc(PUBREL[P[0].rel] || PUBREL.same) + (P.some(function(p){ return p.n; }) ? ' · <a href="#pub">замечания по сверке: ' + P.reduce(function(s, p){ return s + (p.n || 0); }, 0) + '</a>' : '');
   }
   function pubAlso(P){ return P && P.length ? '<div class="pubalso"><span class="badge new">есть на fabrikant.su</span> ' + pubLinks(P) + '</div>' : ''; }
@@ -344,7 +355,7 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
     return days < 0 ? '<span class="badge bad">истёк ~' + esc(v.split('-').reverse().join('.')) + '</span>' : days <= 180 ? '<span class="badge soon">до ' + esc(v.split('-').reverse().join('.')) + '</span>' : '<span class="badge ok">до ' + esc(v.split('-').reverse().join('.')) + '</span>'; }
   function pubRow(d, color, icon){
     var sub = [d.size || '', d.date ? esc(d.date) : ''].filter(Boolean).join(' · ');
-    return '<a class="irow" href="' + esc(d.url) + '" target="_blank" rel="noopener">' + tile(color, icon) + '<span class="ic"><span class="ibody"><span class="ititle">' + esc(d.title) + '</span>' +
+    return '<a class="irow" ' + pubA(d.url, d.title) + '>' + tile(color, icon) + '<span class="ic"><span class="ibody"><span class="ititle">' + esc(d.title) + '</span>' +
       '<span class="isub">' + sub + ' ' + pubSt(d) + (d.summary ? '<br>' + esc(d.summary) : '') + '</span></span>' + EXT + '</span></a>' +
       (d.issues && d.issues.length ? '<details class="pubis"><summary>Замечания: ' + d.issues.length + (d.to ? ' · кому: ' + esc(d.to) + (d.tost ? ' · ' + esc(d.tost) : '') : '') + '</summary><ul>' + d.issues.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></details>' : '');
   }
@@ -360,11 +371,11 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
   var TYPES = [
     {k: 'dog', t: 'Договоры', c: '#5856d6', i: 'rules', x: 'Типовые договоры по юрлицам, соглашения, ЭДО'},
     {k: 'hr', t: 'Кадры: порядок, вакансии, программы', c: '#34c759', i: 'docs', x: 'Порядок табеля учёта рабочего времени, вакансии, «Приведи друга»'},   // 11.11.2026, группа «Кадры»
-    // 29.11.2026 (агент pochta): + карточка ООО «Промкомплектсервис» (письмо Сотрудник10 К. В. 28.11)
+    // 29.11.2026 (агент pochta): + карточка ООО «Промкомплектсервис» (письмо Сотрудник8 К. В. 28.11)
     {k: 'cards', t: 'Карточки предприятий', c: '#5ac8fa', i: 'form', x: 'Реквизиты ЗАО «Жилпромсервис», ООО «Фабрика торговых систем» и ООО «Промкомплектсервис» — Word, просмотр PDF'},
     // 28.11.2026, задача № 409: свидетельство на товарный знак — отдельный тип «Правовые и регистрационные»
     {k: 'legal', t: 'Правовые и регистрационные документы', c: '#5856d6', i: 'cert', x: 'Товарные знаки, свидетельства о регистрации — со сроком действия'},
-    {k: 'memo', t: 'Служебные записки', c: '#ff9500', i: 'form', x: 'Бланки служебных записок — Word, просмотр PDF'},   // 12.11.2026, Сотрудник10 К. В.: записки на возврат   // 11.11.2026, Сотрудник10 К. В.
+    {k: 'memo', t: 'Служебные записки', c: '#ff9500', i: 'form', x: 'Бланки служебных записок — Word, просмотр PDF'},   // 12.11.2026, Сотрудник8 К. В.: записки на возврат   // 11.11.2026, Сотрудник8 К. В.
     {k: 'regs', t: 'Регламенты и инструкции', c: '#5856d6', i: 'rules', x: 'По шагам работы — вместе с инструкциями по 1С; бланки шага — ссылкой'},
     {k: 'forms', t: 'Бланки, формы и шаблоны', c: '#34c759', i: 'form', x: 'Распечатать или заполнить в Word и Excel; фирменный бланк и логотип'},
     {k: 'prices', t: 'Прайс-листы и акции', c: '#ff9500', i: 'price', x: 'Действующий прайс, дополнения к нему и акции'},
@@ -377,7 +388,7 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
     {k: 'reports', t: 'Отчёты и сводки', c: '#5ac8fa', i: 'chart', x: 'Буфер заказов, клиенты, ассортимент, отчёты'},
     // 19.11.2026, Т. В.: системная информация из почты 1c@ — робот собирает сам (mail_reg.py, prot_mail.py)
     {k: 'maxrep', t: 'Отчёты из групп MAX', c: '#007aff', i: 'chart', x: 'Визиты клиентов, машины, поставки, отсутствующие, деньги UZ, объекты'},
-    {k: 'omtsreg', t: 'Реестр заявок ОМТС', c: '#9a5a00', i: 'chart', x: 'Отчество41 рассылка 1С — файлы по дням'},
+    {k: 'omtsreg', t: 'Реестр заявок ОМТС', c: '#9a5a00', i: 'chart', x: 'Отчество39 рассылка 1С — файлы по дням'},
     {k: 'protocols', t: 'Протоколы переговоров с поставщиками', c: '#9a5a00', i: 'form', x: 'Цены, условия поставки, разногласия — из почты ОМТС'},
     {k: 'opexp', t: 'Расходы офисов продаж', c: '#ff9500', i: 'price', x: 'Счета, акты, аренда, грузчики, ГСМ — по офисам'},
     {k: 'export', t: 'Экспорт: Узбекистан и Казахстан', c: '#30b0c7', i: 'folder', x: 'Перевозка, грузчики, оплаты, документы'},
@@ -430,7 +441,7 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
     h += '<p class="ihdr">По исполнителям</p><div class="igroup">' + R.by_owner.map(function(o){
       var p = Math.round((o.done || 0) / Math.max(1, o.n) * 100);
       return '<a class="irow" href="#reissue-' + encodeURIComponent(o.mail || o.owner_short) + '">' + tile(p >= 100 ? '#34c759' : p > 0 ? '#ff9500' : '#ff3b30', 'review') + '<span class="ic"><span class="ibody"><span class="ititle">' + esc(o.owner_short) + ' · ' + esc(o.dep) + '</span><span class="isub">замечаний ' + o.n + (o.ai ? ' · 🤖 ИИ подготовил ' + o.ai : '') + ' · закрыто ' + (o.done || 0) + (o.plan_ans ? ' · срок: ' + esc(PA[o.plan_ans] || o.plan_ans) : '') + '</span><div class="rbw"><i class="rbar ' + (p >= 100 ? 'ok' : '') + '" style="width:' + Math.max(1, p) + '%"></i></div></span><span class="ival">' + p + '%</span><span class="ichev"></span></span></a>'; }).join('') +
-      '</div><p class="ifoot">Замечание закрывается, когда исполнитель проверил новую версию (или прислал свою ответом на письмо, копия itm@) и документ заменён на портале. Версии ИИ-ассистента — проекты: текст и числа не менялись, их нужно проверить.</p>';
+      '</div><p class="ifoot">Замечание закрывается, когда исполнитель проверил новую версию (или прислал свою ответом на письмо на user1@example.org) и документ заменён на портале. Версии ИИ-ассистента — проекты: текст и числа не менялись, их нужно проверить.</p>';
     h += '<p class="ihdr">Замечания · ' + R.items.length + '</p><div class="igroup">' + R.items.map(function(i){
       return '<details class="rep" id="z-' + esc(i.id) + '"><summary><b>' + esc(i.id) + ' · ' + esc(i.title) + '</b><span>' + esc(i.owner_short) + ' · ' + esc((i.types || []).join(', ')) + ' · ' + (i.status === 'done' ? '✅ закрыто' : i.status === 'in_work' ? '🛠 в работе' : (aiSt(i) || 'выдано ' + dmy(i.issued))) + '</span></summary>' +
         '<div class="cpl"><div><b>Где:</b> ' + esc(i.section) + '</div><div><b>Что не так:</b> ' + esc(i.what) + '</div><div><b>Требуется:</b> ' + esc(i.required) + '</div><div><b>Ответственный:</b> ' + esc(i.owner) + ' — ' + esc(i.owner_role || '') + ', ' + esc(i.dep) + '</div><div><b>Срок:</b> ' + dmy(i.deadline) + '</div>' + (i.plan ? '<div><b>График (утв. 01.11):</b> ' + esc(i.plan.srok === '—' ? 'срок не назван' : i.plan.srok) + ' · контроль ' + esc(i.plan.cp) + ' · ' + esc(PA[i.plan.ans] || i.plan.ans) + (i.plan.note ? '<br><span style="opacity:.75">' + esc(i.plan.note) + '</span>' : '') + '</div>' : '') + aiBlock(i) + '</div></details>'; }).join('') + '</div>';
@@ -455,9 +466,9 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
     V.innerHTML = h;
   }
   function cleanSubj(s){ return String(s || '').replace(/^\\s*((re|fwd?|fw|ответ|пересл\\.?)\\s*(\\[\\d+\\])?\\s*:\\s*)+/i, '').trim() || '(без темы)'; }
-  // 02.11.2026, ночное задание пользователя: «убрать … ссылки что это прислано с моей почты» — у документа показывается автор (Фамилия И. О.
+  // 02.11.2026, ночное задание пользователя: «убрать … ссылки что это прислано с моей почты» — у документа показывается автор (Сотрудник35 И. О.
   //   по справочнику), а не почтовый адрес; адрес владельца, строки пересылки и сопроводительный текст письма ему — не выводятся
-  var OWN_RX = /(itm@fabrikant\\.su|owner@gmail\\.com|1c@techfabrikant\\.ru)/i;
+  var OWN_RX = /(user14@example\\.org|user15@example\\.org|user16@example\\.org)/i;
   function who2(e){ return OWN_RX.test(String(e || '')) ? '' : ((D.mbx && D.mbx[e]) || ''); }
   function cleanX(x){ return String(x || '').split('\\n').filter(function(l){ return !(OWN_RX.test(l) && /(^|\\s)(от|from|кому|to|отправлено|sent)(\\s|:)|пересыл|forward|wrote|пишет|написал/i.test(l)); }).join('\\n').trim(); }
   function offTxt(s){   // предложения без «почты itm@»; инициалы («Т. В.») — не конец предложения
@@ -495,7 +506,7 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
   function formsView(T){
     var R = D.regs, h = regsHead(T, 'Бланки в фирменном стиле: PDF — распечатать и заполнить от руки, Word и Excel — в карточке бланка, заполнить на компьютере. По шагам работы, фирменный бланк и логотип — внизу.');
     R.procs.forEach(function(p){
-      // 29.10.2026 (Сотрудник10, задача №23: «убрать задвоенные формы»): форма — одной строкой, Word/Excel — внутри карточки.
+      // 29.10.2026 (Сотрудник8, задача №23: «убрать задвоенные формы»): форма — одной строкой, Word/Excel — внутри карточки.
       // 30.10.2026 (владелец: «дубли документов, зачем!?»): чек-листы и памятки с шаблоном живут в «Регламентах» (их Word/Excel — в карточке там), здесь — ссылкой
       var fx = R.docs.filter(function(r){ return CUR(r) && isForm(r) && r.topic === p.t; }), tx = R.docs.filter(function(r){ return CUR(r) && r.tpl && !isForm(r) && r.topic === p.t; });
       if (!fx.length && !tx.length) return;
@@ -554,7 +565,7 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
     var tb = (x.f || []).filter(function(f){ return f.hdr && f.rows && f.rows.length; })[0], c = x.cmp;
     var fw = '';   // 02.11.2026: «Пересылалось N раз: даты и адреса» не показываем — документ и так один раз
     var nf = function(v){ return String(v).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ' '); };
-    var cm = c ? '<div class="rnote" style="margin:0 16px 10px"><b>Сравнение с действующим прайсом от ' + dmy(c.main) + '.</b> ' + (c.n - c.in ? 'Сотрудник3 позиций, которых в прайсе нет: ' + (c.n - c.in) + '. ' : '') +
+    var cm = c ? '<div class="rnote" style="margin:0 16px 10px"><b>Сравнение с действующим прайсом от ' + dmy(c.main) + '.</b> ' + (c.n - c.in ? 'Сотрудник2 позиций, которых в прайсе нет: ' + (c.n - c.in) + '. ' : '') +
       (c.in ? 'Есть в прайсе: ' + c.in + (c.same < c.in ? ', цена другая — ' + (c.in - c.same) : ', цены совпадают') + '. ' : '') + (c.n - c.same ? 'Документ не дублирует прайс — изменения нужно внести в 1С и в прайс.' : 'Всё уже есть в прайсе.') + '</div>' +
       ((c.items || []).length ? '<div class="mtbl"><table><thead><tr><th>Позиция</th><th>Цена в документе</th><th>Прайс ' + dmy(c.main).slice(0, 5) + ': кат. I … V</th><th>К кат. I</th></tr></thead><tbody>' + c.items.map(function(z){
         var d = z.cats && z.cats.length ? Math.round((z.p / z.cats[0] - 1) * 1000) / 10 : null;
@@ -658,7 +669,7 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
     }
     if (k === 'prices' && its.length) {
       // 29.10.2026: «extra» в library.json — дополнительный вариант для клиентов (PDF от 01.10), не прошлый прайс: свой блок под действующим
-      //   (решение Т. В. Сотрудник7: «Добавить PDF, Excel — действующий»); действующий и «Прошлые» — по дате среди остальных, как раньше
+      //   (решение Т. В. Сотрудник20: «Добавить PDF, Excel — действующий»); действующий и «Прошлые» — по дате среди остальных, как раньше
       var pex = its.filter(function(i){ return i.extra; }), pcur = its.filter(function(i){ return !i.extra; }); if (!pcur.length) { pcur = pex; pex = []; }
       h += '<p class="ihdr">Действующий</p><div class="igroup">' + docRow(pcur[0], c) + '</div>';
       if (pex.length) h += '<p class="ihdr">Для клиентов</p><div class="igroup">' + pex.map(function(i){ return docRow(i, c); }).join('') + '</div>';
@@ -678,7 +689,7 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
     h += how();
     V.innerHTML = h;
   }
-  // REDACTED_B64_11 «Регламенты и инструкции» (24.10.2026)
+  // REDACTED_B64_2 «Регламенты и инструкции» (24.10.2026)
   // inside the claude.ai artifact Word and Excel files can't be served — the originals are in the phone app and on the encrypted site (24.10.2026)
   var HAS_CLAUDE = !!(window.claude && typeof window.claude.use === 'function');
   var NO_ORIG = 'исходник Word/Excel — в приложении «Фабрика» на телефоне';
@@ -743,7 +754,7 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
     if (k === 'econ') return D.econ ? D.econ.sources.length : '';
     return R.issues.length;
   }
-  // REDACTED_B64_11 «Цены и мощность» (24.10.2026, docs_econ.py)
+  // REDACTED_B64_2 «Цены и мощность» (24.10.2026, docs_econ.py)
   function nfr(x, d){ return x == null ? '—' : Number(x).toLocaleString('ru-RU', {maximumFractionDigits: d == null ? 1 : d}); }
   function econ(c){
     var E = D.econ, h = '<a class="back" href="#">Документы</a><h1>' + esc(c.t) + '</h1>';
@@ -859,7 +870,7 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
       '<div class="igroup" style="margin-top:14px"><div class="rtip">' + esc(R.style.wait) + '</div></div>' +
       (D.pub ? '<div class="igroup"><a class="irow" href="#pub">' + tile('#e0262f', 'book') + '<span class="ic"><span class="ibody"><span class="ititle">Сверка документов fabrikant.su</span><span class="isub">Что не так в каталоге, договорах, сертификатах — ' + dmy(D.pub.checked) + '</span></span><span class="ival">' + D.pub.docs.length + '</span><span class="ichev"></span></span></a></div>' : '') +
       '<p class="ihdr">Итог</p><div class="igroup">' +
-      [['Документов на фирменном бланке', R.docs.filter(function(r){ return r.brand; }).length], ['Без вопросов', n('ok')], ['Есть вопросы к руководителю', n('fix')], ['Сотрудник3 регламенты — проекты', n('draft')],
+      [['Документов на фирменном бланке', R.docs.filter(function(r){ return r.brand; }).length], ['Без вопросов', n('ok')], ['Есть вопросы к руководителю', n('fix')], ['Сотрудник2 регламенты — проекты', n('draft')],
        ['Убрано дублей', (R.removed || []).length]].map(function(x){
         return '<div class="irow static"><span class="ic"><span class="ibody"><span class="ititle">' + x[0] + '</span></span><span class="ival">' + x[1] + '</span></span></div>'; }).join('') + '</div>' +
       ((R.removed || []).length ? '<p class="ihdr">Убраны как дубли</p><div class="igroup">' + R.removed.map(function(x){ var r = x.to && rById(x.to), l = r ? r.title : x.lbl || '';   // 30.10: копии с fabrikant.su — ссылка на раздел, где документ показан (x.href)
@@ -870,7 +881,7 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
       }).join('') + '</div>' +
       '<p class="ihdr">Оформление</p><div class="igroup"><ul class="rlist">' + R.style.now.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
       (R.style.brand ? '<p class="ihdr">Фирменный стиль</p><div class="igroup"><ul class="rlist">' + R.style.brand.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
-        '<p class="ifoot">Источники о логотипе: ' + R.style.brand_src.map(function(x){ return esc(x[0]) + ' (' + esc(String(x[1]).replace(/^https?:\/\//, '').split('/')[0]) + ')'; }).join(' · ') + '</p>' : '') +   // 29.10: без переходов на другие сайты
+        '<p class="ifoot">Источники о логотипе: ' + R.style.brand_src.map(function(x){ return esc(x[0]) + ' (' + esc(String(x[1]).replace(/^https?:\\/\\//, '').split('/')[0]) + ')'; }).join(' · ') + '</p>' : '') +   // 29.10: без переходов на другие сайты
       '<p class="ihdr">Что осталось</p><div class="igroup"><ul class="rlist">' + R.style.plan.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
       '<p class="ifoot">Реестр от ' + dmy(R.updated) + '.</p>';
     V.innerHTML = h;
@@ -909,6 +920,8 @@ details.pubis{padding:0 16px 8px 60px;font-size:13.5px;color:var(--ios-2)}detail
   }
   function openDoc(f, k){                                  // 13.11.2026: library.html#open=<ключ|путь> — сразу документ в просмотрщике
     var it = (D.items || []).filter(function(x){ return x.file === f; })[0], pdf = D.view && D.view[f];
+    // 10.12.2026 (ревью P3-21): Word/Excel «Этот же документ» убраны из D.items — родитель ищется по его alt[].file (категория и заголовок — его)
+    if (!it) it = (D.items || []).filter(function(x){ return (x.alt || []).some(function(a){ return a && a.file === f; }); })[0];
     if (!known(f)) { main(); return; }   // нет в данных страницы — не открываем (и не переходим по пути к файлу)
     if (!pdf && /\\.pdf$/i.test(f)) pdf = f;   // сам PDF — тоже в просмотрщике портала (с кнопкой «Назад»), а не уходом со страницы на файл
     if (!k) cat(it ? it.cat : 'reports');

@@ -1,34 +1,16 @@
-/* «Фабрика — бот MAX» (Google 1c@) — TimersMail.gs: почта 1c@ через GmailApp (шаг 3, ночь 05.11.2026).
-   1) Письма-команды на 1c@ (перенос mail_cmd.py; Т. В. 04.11 ~18:50 — «Из бота команда моментально поступает сюда… Есть команда — работаем»):
-      каждую минуту — письма от itm@ / mav@ (tm_settings → mail_cmd_from) с темами «Фабрика: команда/голос/промт/документ/заявка» (и любые с itm@,
-      кроме пересланных) → проверка подлинности по верхнему Authentication-Results от mx.google.com (dmarc / dkim / spf = pass для домена отправителя)
-      → cp_push({src:'mail', …}, true) общего модуля ClaudePush — ОДИН раз на письмо (лист tm_mail_log + ярлык «Фабрика — бот/Передано Claude»).
-      Без CLAUDE_FIRE_* (cp_enabled() = false) или без модуля — ничего не делаем. Ящик — только чтение и ярлык; письма не удаляются.
-      Квота Gmail (чтения): поиск только новее водяного знака времени — в пустую минуту один вызов GmailApp.search; sales@ — переписки
-      перечитываются только с новыми письмами, полный перебор окна раз в день.
-   2) Вопросы без ответа (перенос unans.py, задача №18 Т. В.): раз в 55 минут — обращения к Т. В. с вопросом в группах MAX без его ответа
-      и письма ему (лично / в копии) по копиям в Gmail 1c@ без ответа с itm@ / owner@ → ua.bin, grp.bin («От ботов»).
-   3) Контроль sales@ (перенос sales_ctl.py): запросы клиентов через sales@ по письмам в Gmail 1c@; 4 и 8 рабочих часов без ответа —
-      напоминание (адресаты минус руководство), 08:50 — сводка владельцу. Что в Gmail 1c@ не пересылается — боту не видно (README).
-   Тексты писем в файлах — без телефонов, почт, IP (tm_mask_). */
-
 var TM_MAIL_LABEL = 'Фабрика — бот/Передано Claude';
-var TM_ME2 = ['user5@example.org', 'user4@example.org'];
+var TM_ME2 = ['user4@example.org', 'user3@example.org'];
 var TM_OWN_DOMAINS = ['fabrikant.su', 'fabrikant.pro', 'techfabrikant.ru'];
 var TM_ROBOT_RE = /(^|[.@_-])(no-?reply|noreply|mailer-daemon|postmaster|notification|notify|robot|bot|daemon|support|news|info|sales|calendar|drive-shares|1c)([.@_-]|$)/i;
 var TM_REPORT_SUBJ = /^\s*(?:(?:re|fw|fwd|отв|пересл)\s*:\s*)*(?:отч[её]т|выгрузк|остатки|реестр|план\b|справка|ведомость|сводка|1с|1c)/i;
 var TM_FWD_SUBJ = /^\s*(?:(?:fw|fwd|пересл[а-яё]*|перес)\s*(?:\[\d+\])?\s*:)/i;
-var TM_UA_OWNER = /(?<![А-Яа-яЁё])(Сотрудник2(а|у|ом|е)?(\s+Отчество1(а|у|ем|е)?)?|Т\.\s?В\.)(?![А-Яа-яЁё])|(?<![А-Яа-яЁёA-Za-z])ТВ(?![А-Яа-яЁёA-Za-z])/;
+var TM_UA_OWNER = /(?<![А-Яа-яЁё])(Сотрудник33(а|у|ом|е)?(\s+Отчество1(а|у|ем|е)?)?|Т\.\s?В\.)(?![А-Яа-яЁё])|(?<![А-Яа-яЁёA-Za-z])ТВ(?![А-Яа-яЁёA-Za-z])/;
 var TM_UA_ASK = /\?|(?<![а-яё])(прошу|просьба|просим|подскажите|подскажи|сообщите|согласуйте|согласовать|согласуете|направьте|предоставьте|пришлите|ответьте|уточните|нужно ли|можно ли|когда (будет|сможете|можно|планируете|ждать|ответите|дадите)|как быть|дайте|подтвердите|рассмотрите|ваше решение|ваше мнение|что делать|как поступить|разрешите|одобрите|утвердите|посмотрите)(?![а-яё])/i;
 var TM_SUBJ_PFX = /^\s*((re|fw|fwd|отв|ответ|пересл|пересылка|ha)\s*(\[\d+\])?\s*:\s*)+/i;
-
-// REDACTED_B64_9 общее: адреса, заголовки, тело
-/** «Имя <адрес>» → адрес в нижнем регистре */
 function tm_addr_(s) { var m = /<([^<>\s]+@[^<>\s]+)>/.exec(String(s || '')); var a = m ? m[1] : (String(s || '').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/) || [''])[0]; return String(a).trim().toLowerCase(); }
 function tm_addrs_(s) { var out = []; String(s || '').split(',').forEach(function (x) { var a = tm_addr_(x); if (a) out.push(a); }); return out; }
 function tm_dom_(a) { a = String(a || ''); return a.indexOf('@') >= 0 ? a.split('@').pop().toLowerCase() : ''; }
 function tm_ownDom_(a) { return TM_OWN_DOMAINS.indexOf(tm_dom_(a)) >= 0; }
-/** заголовки письма из сырого MIME → [{name, value}] (строки-продолжения склеены) */
 function tm_headers_(raw) {
   var head = String(raw || '').split(/\r?\n\r?\n/)[0], lines = head.split(/\r?\n/), out = [];
   lines.forEach(function (ln) {
@@ -37,9 +19,6 @@ function tm_headers_(raw) {
   });
   return out;
 }
-/** подлинность отправителя по верхнему Authentication-Results, который поставил приёмный сервер Google → {ok, why}.
-    F4: берётся ТОЛЬКО самый верхний заголовок (его добавляет приёмный сервер Google последним; нижние могли прийти внутри письма), и его authserv-id
-    (первое слово до «;») должен быть ровно mx.google.com — не префикс (mx.google.com.evil и т. п. — отказ). */
 function tm_authentic_(raw, frm) {
   var ars = tm_headers_(raw).filter(function (h) { return h.name === 'authentication-results'; }).map(function (h) { return h.value; });
   var ar = ars[0], sid = ar ? String(ar).split(';')[0].trim().split(/\s+/)[0].toLowerCase() : '';
@@ -53,7 +32,6 @@ function tm_authentic_(raw, frm) {
   if (m && m[1] === 'pass' && m[2] === d) return { ok: true, why: 'spf=pass' };
   return { ok: false, why: 'проверка не пройдена' };
 }
-/** текст письма без цитат, подписи и пересланной части */
 function tm_mailBody_(plain) {
   var out = [], lines = String(plain || '').replace(/\r/g, '').split('\n');
   for (var i = 0; i < lines.length; i++) {
@@ -65,37 +43,29 @@ function tm_mailBody_(plain) {
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
-/** ярлык Gmail по полному имени; вложенный («Папка/Ярлык») — сначала родитель */
 function tm_label_(name) {
-  var l = GmailApp.getUserLabelByName(name); if (l) return l;
+  var l = GM.getUserLabelByName(name); if (l) return l;
   var parts = String(name).split('/'), cur = '';
-  for (var i = 0; i < parts.length; i++) { cur = cur ? cur + '/' + parts[i] : parts[i]; l = GmailApp.getUserLabelByName(cur) || GmailApp.createLabel(cur); }
+  for (var i = 0; i < parts.length; i++) { cur = cur ? cur + '/' + parts[i] : parts[i]; l = GM.getUserLabelByName(cur) || GM.createLabel(cur); }
   return l;
 }
-/** множество значений первого столбца листа (без заголовка) */
 function tm_colSet_(name) {
   var sh = tm_sheet_(name), n = sh.getLastRow(), s = {}; if (n < 2) return s;
   sh.getRange(2, 1, n - 1, 1).getValues().forEach(function (r) { if (r[0] !== '') s[String(r[0])] = 1; });
   return s;
 }
-
-// REDACTED_B64_9 1) письма-команды → cp_push (минутный тик)
-var TM_MAILCMD_FIRST_MS = 3600e3;                                        // первый запуск: письма не старше часа (старые разобрал робот хостинга — дубли Claude не нужны)
-var TM_MAILCMD_LAG_MS = 180e3;                                           // запас к водяному знаку времени (письмо могло прийти чуть «из прошлого»)
-var TM_MAILCMD_PAGE = 50, TM_MAILCMD_MAX = 400;                          // F4 C-A5: поиск постранично; больше TM_MAILCMD_MAX нитей в окне — окно времени делится пополам
-var TM_MAILCMD_SPAN_MS = 7 * 864e5, TM_MAILCMD_HOLD_MS = 6 * 3600e3;    // окно поиска; письмо, которое cp_push не принимает дольше 6 ч, снимается с удержания (журнал + техтревога)
-/** все нити поиска q постранично → [нить]; null — нитей больше TM_MAILCMD_MAX (окно надо сузить) */
+var TM_MAILCMD_FIRST_MS = 3600e3;
+var TM_MAILCMD_LAG_MS = 180e3;
+var TM_MAILCMD_PAGE = 50, TM_MAILCMD_MAX = 400;
+var TM_MAILCMD_SPAN_MS = 7 * 864e5, TM_MAILCMD_HOLD_MS = 6 * 3600e3;
 function tm_mailSearch_(q) {
   var all = [];
   for (var start = 0; start < TM_MAILCMD_MAX; start += TM_MAILCMD_PAGE) {
-    var page = GmailApp.search(q, start, TM_MAILCMD_PAGE) || []; all = all.concat(page);
+    var page = GM.search(q, start, TM_MAILCMD_PAGE) || []; all = all.concat(page);
     if (page.length < TM_MAILCMD_PAGE) return all;
   }
   return null;
 }
-/** Письма-команды на 1c@ → cp_push. F4 C-A5: курсор полного диапазона — окно [водяной знак − запас, + до 7 дней) с before:, все страницы поиска,
-    письма разрешённых отправителей по времени от СТАРЫХ к новым; водяной знак (tm/mail_cmd.json wm) — не выше самого раннего необработанного письма
-    (время вышло, cp_push не принял); разобранные id — лист tm_mail_log (повтор не дублирует). В пустую минуту — один вызов GmailApp.search. */
 function tm_mailCmd_(ctx) {
   if (typeof cp_push !== 'function') return 'нет cp_push';
   if (typeof cp_enabled === 'function' && !cp_enabled()) return 'push выключен';
@@ -104,46 +74,50 @@ function tm_mailCmd_(ctx) {
   var anyFrom = {}; String(tm_cfgGet_('mail_cmd_any', tm_def_('mail_cmd_any'))).split(/[,\s;]+/).forEach(function (a) { a = a.trim().toLowerCase(); if (a) anyFrom[a] = 1; });
   var subjRe; try { subjRe = new RegExp(tm_cfgGet_('mail_cmd_subjects', tm_def_('mail_cmd_subjects')), 'i'); } catch (e) { subjRe = /Фабрика\s*:/i; }
   var st = tm_load_('mail_cmd.json', {}), now = ctx.msk.ms, wm = Number(st.wm) || (now - TM_MAILCMD_FIRST_MS), hold = st.hold || {};
+  var ts0 = st.ts || {}, ts1 = {};
   var fromQ = '(' + Object.keys(allowed).map(function (a) { return 'from:' + a; }).join(' OR ') + ')';
   var res = { pushed: 0, rej: 0, skip: 0 }, done = null, sh = null, label = null, newWm = wm, stop = false, lo = wm - TM_MAILCMD_LAG_MS, span = TM_MAILCMD_SPAN_MS;
-  var logRow = function (id, frm, subj, status) { done[id] = 1; sh.appendRow([id, new Date(), tm_cell_(tm_mailFromMask_(frm)), tm_cell_(String(subj).slice(0, 120)), tm_cell_(status)]); };   // CHECK3 05.11 (вопрос GPT): адрес отправителя в листе — маскирован; в push к Claude (ev.who) — контракт, как есть
+  var logRow = function (id, frm, subj, status) { done[id] = 1; sh.appendRow([id, new Date(), tm_cell_(tm_mailFromMask_(frm)), tm_cell_(String(subj).slice(0, 120)), tm_cell_(status)]); };
   for (var guard = 0; guard < 16 && !stop; guard++) {
     var hi = Math.min(lo + span, now + 60000);
     var threads = tm_mailSearch_('after:' + Math.floor(lo / 1000) + ' before:' + Math.ceil(hi / 1000) + ' ' + fromQ);
-    if (threads === null) {                                                     // больше TM_MAILCMD_MAX нитей — окно пополам (старое — первым)
+    if (threads === null) {
       if (span <= 15 * 60000) { res.err = 'слишком много писем в окне'; tm_alert_('mail_cmd_many', 'Писем от отправителей команд на 1c@ больше ' + TM_MAILCMD_MAX + ' за 15 минут — разбор писем-команд остановлен на ' + tm_msk_(lo).iso.replace('T', ' ') + ' МСК.'); break; }
       span = Math.floor(span / 2); continue;
     }
     var list = [];
-    threads.forEach(function (th) { th.getMessages().forEach(function (msg) {
-      var t = msg.getDate().getTime(); if (t < lo || t >= hi) return;
-      var frm = tm_addr_(msg.getFrom()); if (!allowed[frm]) return;          // чужое письмо в той же переписке
-      list.push({ th: th, msg: msg, t: t, id: msg.getId(), frm: frm });
-    }); });
+    threads.forEach(function (th) {
+      var tid = String(th.getId()), lm = th.getLastMessageDate().getTime(), tk = lm + ':' + th.getMessageCount(), o = ts1[tid] || ts0[tid];
+      if (o && o[0] === tk && o[1] <= lo && lm < o[2]) { ts1[tid] = o; res.same = (res.same || 0) + 1; return; }
+      ts1[tid] = [tk, lo, hi];
+      th.getMessages().forEach(function (msg) {
+        var t = msg.getDate().getTime(); if (t < lo || t >= hi) return;
+        var frm = tm_addr_(msg.getFrom()); if (!allowed[frm]) return;
+        list.push({ th: th, msg: msg, t: t, id: msg.getId(), frm: frm, tid: tid });
+      });
+    });
     list.sort(function (a, b) { return a.t - b.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
     if (list.length && !done) { done = tm_colSet_('tm_mail_log'); sh = tm_sheet_('tm_mail_log'); }
-    var pend = null, lastDone = null;                                          // самое раннее необработанное письмо окна; последнее разобранное до него
+    var pend = null, lastDone = null;
     for (var i = 0; i < list.length; i++) {
       var x = list[i];
       if (done[x.id]) { if (pend === null) lastDone = x.t; continue; }
-      if (ctx.left() < 20000) { if (pend === null) pend = x.t; stop = true; break; }   // время вышло — остальное в следующую минуту
+      if (ctx.left() < 20000) { if (pend === null) pend = x.t; stop = true; for (var k2 = i; k2 < list.length; k2++) delete ts1[list[k2].tid]; break; }
       var r = tm_mailOne_(x, subjRe, anyFrom, logRow, res, hold, now);
-      if (r === 'hold') { if (pend === null) pend = x.t; continue; }
+      if (r === 'hold') { if (pend === null) pend = x.t; delete ts1[x.tid]; continue; }
       if (r === 'pushed') { try { if (!label) label = tm_label_(TM_MAIL_LABEL); x.th.addLabel(label); } catch (e2) { tm_log_('mail_cmd', 'ярлык: ' + tm_err_(e2)); } }
       if (pend === null) lastDone = x.t;
     }
     if (pend !== null) { newWm = pend; stop = true; }
-    else if (hi <= now - TM_MAILCMD_LAG_MS) { newWm = Math.max(newWm, hi); lo = hi - TM_MAILCMD_LAG_MS; span = TM_MAILCMD_SPAN_MS; }   // окно целиком в прошлом и разобрано — дальше
+    else if (hi <= now - TM_MAILCMD_LAG_MS) { newWm = Math.max(newWm, hi); lo = hi - TM_MAILCMD_LAG_MS; span = TM_MAILCMD_SPAN_MS; }
     else { if (lastDone !== null) newWm = Math.max(newWm, lastDone); stop = true; }
   }
   var hk = JSON.stringify(hold);
-  if (newWm !== st.wm || hk !== JSON.stringify(st.hold || {})) { st.wm = newWm; st.hold = hold; st.t = ctx.msk.iso; if (!tm_save_('mail_cmd.json', st)) res.err = 'водяной знак не записан'; }
+  if (newWm !== st.wm || hk !== JSON.stringify(st.hold || {}) || JSON.stringify(ts1) !== JSON.stringify(ts0)) { st.wm = newWm; st.hold = hold; st.ts = ts1; st.t = ctx.msk.iso; if (!tm_save_('mail_cmd.json', st)) res.err = 'водяной знак не записан'; }
   if (res.pushed) tm_log_('mail_cmd', 'передано Claude: ' + res.pushed);
   return res;
 }
-/** адрес отправителя для листов/журнала: первая буква ящика + *** + домен ('i***@fabrikant.su') — кто из разрешённых писал, видно; сам адрес в лист не попадает */
 function tm_mailFromMask_(a) { var m = /^([^@\s])[^@\s]*@([\w.-]+)$/.exec(String(a || '').trim().toLowerCase()); return m ? m[1] + '***@' + m[2] : (a ? '[адрес]' : ''); }
-/** одно письмо разрешённого отправителя → 'pushed' | 'rej' | 'skip' | 'dead' (разобрано, в журнал) | 'hold' (cp_push не принял — повтор, водяной знак стоит) */
 function tm_mailOne_(x, subjRe, anyFrom, logRow, res, hold, now) {
   var msg = x.msg, id = x.id, frm = x.frm, subj = String(msg.getSubject() || '').replace(/\s+/g, ' ').trim();
   var isCmd = subjRe.test(subj) || (anyFrom[frm] && !TM_FWD_SUBJ.test(subj) && !TM_REPORT_SUBJ.test(subj));
@@ -171,12 +145,8 @@ function tm_mailOne_(x, subjRe, anyFrom, logRow, res, hold, now) {
   logRow(id, frm, subj, 'pushed: ' + auth.why); res.pushed++;
   return 'pushed';
 }
-
-// REDACTED_B64_9 2) вопросы без ответа (раз в 55 минут)
-/** сегодня и n прошлых рабочих дней → ['ГГГГ-ММ-ДД', …] */
 function tm_workDays_(today, n) { var out = [today], d = today; while (out.length < n + 1) { d = tm_addDays_(d, -1); if (tm_workday_(d)) out.push(d); } return out; }
 function tm_nsubj_(s) { return String(s || '').replace(TM_SUBJ_PFX, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
-/** сами вопросы: предложения с «?» или просьбой (до 300 знаков); иначе — начало письма */
 function tm_qtext_(txt) {
   var t = String(txt || '').replace(/\s+/g, ' ').trim(), parts = t.split(/(?<=[.!?…])\s+/);
   var qs = parts.filter(function (p) { return TM_UA_ASK.test(p) && p.length > 6 && !/^(с уважением|best regards|спасибо)/i.test(p); });
@@ -187,41 +157,48 @@ function tm_uaPerson_(org, frm, fname) {
   if (o) return { fio: o[0], role: o[1] || '', dep: o[2] || '', e: frm };
   return { fio: fname || frm, role: '', dep: tm_ownDom_(frm) ? '' : 'внешний адрес', e: frm, 'new': true };
 }
-/** письма Т. В. (лично / в копии) с вопросом без ответа — по копиям в Gmail 1c@ */
 function tm_uaMail_(ctx, days) {
-  var since = days[days.length - 1], out = [], st = { threads: 0, msgs: 0 }, seen = {};
+  var since = days[days.length - 1], out = [], st = { threads: 0, msgs: 0, same: 0 }, seen = {};
   var q = '(to:' + TM_ITM + ' OR cc:' + TM_ITM + ') after:' + tm_addDays_(since, -1).replace(/-/g, '/') + ' -in:spam -in:trash';
-  var threads = GmailApp.search(q, 0, 60);
-  for (var i = 0; i < threads.length && ctx.left() > 20000; i++) {
-    var msgs = threads[i].getMessages(); st.threads++;
-    var mine = msgs.filter(function (m) { return TM_ME2.indexOf(tm_addr_(m.getFrom())) >= 0; }).map(function (m) { return m.getDate().getTime(); });
-    for (var j = 0; j < msgs.length; j++) {
-      var m = msgs[j], frm = tm_addr_(m.getFrom()); st.msgs++;
-      if (TM_ME2.indexOf(frm) >= 0) continue;
-      var t = m.getDate().getTime(), day = tm_dateOf_(t); if (days.indexOf(day) < 0) continue;
-      var to = tm_addrs_(m.getTo()), cc = tm_addrs_(m.getCc()), direct = to.indexOf(TM_ITM) >= 0, copy = cc.indexOf(TM_ITM) >= 0;
-      var subj = String(m.getSubject() || '').replace(/\s+/g, ' ').trim();
-      if (!(direct || copy) || TM_ROBOT_RE.test(frm) || TM_REPORT_SUBJ.test(subj)) continue;
-      var txt = tm_mailBody_(m.getPlainBody()).slice(0, 4000), fname = String(m.getFrom() || '').replace(/<.*$/, '').replace(/"/g, '').trim();
-      if (!TM_UA_ASK.test(subj + '\n' + txt)) continue;
-      var gm = /^\s*(?:(?:добрый день|доброе утро|добрый вечер|здравствуйте|приветствую)[,!.\s]+)?([А-ЯЁ][а-яё]+)\s*[,!]/i.exec(txt);
-      if (!direct && gm && ['тимур', 'коллеги', 'уважаемые', 'уважаемый', 'все', 'добрый', 'здравствуйте', 'спасибо', 'прошу', 'просьба', 'просим'].indexOf(gm[1].toLowerCase()) < 0) continue;
-      if (mine.some(function (x) { return x > t; })) continue;                   // в переписке есть более поздний ответ Т. В.
-      var key = frm + '|' + tm_nsubj_(subj); if (seen[key]) continue; seen[key] = 1;
-      out.push({ src: 'mail', t: tm_msk_(t).iso, day: day, f: frm, n: fname.slice(0, 80), s: subj.slice(0, 160), x: tm_qtext_(subj + '. ' + txt), d: direct });
-    }
+  var C = tm_load_('unans_mail.json', {}) || {}, dk = days.join(','), c0 = C.days === dk && C.th ? C.th : {}, c1 = {};
+  var threads = GM.search(q, 0, 60);
+  for (var i = 0; i < threads.length; i++) {
+    var th = threads[i], tid = String(th.getId()), tk = th.getLastMessageDate().getTime() + ':' + th.getMessageCount(), its;
+    if (c0[tid] && c0[tid].k === tk) { its = c0[tid].o; st.same++; }
+    else { if (ctx.left() <= 20000) continue; its = tm_uaThread_(th, days, st); }
+    st.threads++; c1[tid] = { k: tk, o: its };
+    its.forEach(function (x) { if (seen[x.key]) return; seen[x.key] = 1; var y = {}; Object.keys(x).forEach(function (f) { if (f !== 'key') y[f] = x[f]; }); out.push(y); });
   }
+  var C1 = { days: dk, th: c1 }; if (JSON.stringify(C1) !== JSON.stringify(C)) tm_save_('unans_mail.json', C1);
   st.asked = out.length; st.open = out.length; st.mail = 'ok';
   return [st, out];
 }
-/** группы MAX: обращения к Т. В. с вопросом, на которые он не ответил в группе */
+function tm_uaThread_(th, days, st) {
+  var msgs = th.getMessages(), res = [];
+  var mine = msgs.filter(function (m) { return TM_ME2.indexOf(tm_addr_(m.getFrom())) >= 0; }).map(function (m) { return m.getDate().getTime(); });
+  for (var j = 0; j < msgs.length; j++) {
+    var m = msgs[j], frm = tm_addr_(m.getFrom()); st.msgs++;
+    if (TM_ME2.indexOf(frm) >= 0) continue;
+    var t = m.getDate().getTime(), day = tm_dateOf_(t); if (days.indexOf(day) < 0) continue;
+    var to = tm_addrs_(m.getTo()), cc = tm_addrs_(m.getCc()), direct = to.indexOf(TM_ITM) >= 0, copy = cc.indexOf(TM_ITM) >= 0;
+    var subj = String(m.getSubject() || '').replace(/\s+/g, ' ').trim();
+    if (!(direct || copy) || TM_ROBOT_RE.test(frm) || TM_REPORT_SUBJ.test(subj)) continue;
+    var txt = tm_mailBody_(m.getPlainBody()).slice(0, 4000), fname = String(m.getFrom() || '').replace(/<.*$/, '').replace(/"/g, '').trim();
+    if (!TM_UA_ASK.test(subj + '\n' + txt)) continue;
+    var gm = /^\s*(?:(?:добрый день|доброе утро|добрый вечер|здравствуйте|приветствую)[,!.\s]+)?([А-ЯЁ][а-яё]+)\s*[,!]/i.exec(txt);
+    if (!direct && gm && ['тимур', 'коллеги', 'уважаемые', 'уважаемый', 'все', 'добрый', 'здравствуйте', 'спасибо', 'прошу', 'просьба', 'просим'].indexOf(gm[1].toLowerCase()) < 0) continue;
+    if (mine.some(function (x) { return x > t; })) continue;
+    res.push({ key: frm + '|' + tm_nsubj_(subj), src: 'mail', t: tm_msk_(t).iso, day: day, f: frm, n: fname.slice(0, 80), s: subj.slice(0, 160), x: tm_qtext_(subj + '. ' + txt), d: direct });
+  }
+  return res;
+}
 function tm_uaMax_(days, komCid) {
   var owner = tm_ownerUid_(), lo = tm_dateMs_(days[days.length - 1]), out = [], n = 0, cids = tm_histGroups_();
-  if (cids.indexOf(komCid) < 0 && tm_chatOk_(komCid)) cids.push(komCid);       // F4 C-A7: выключенная/удалённая группа не обрабатывается
+  if (cids.indexOf(komCid) < 0 && tm_chatOk_(komCid)) cids.push(komCid);
   cids.forEach(function (cid) {
     var H = tm_hist_(cid), msgs = tm_histList_(H), by = {}; msgs.forEach(function (m) { by[m.mid] = m; });
     var own = owner;
-    if (!own) { var cnt = {}; msgs.forEach(function (m) { if (!m.bot && m.uid && /^\s*Сотрудник2(\s|$)/.test(m.name || '')) cnt[m.uid] = (cnt[m.uid] || 0) + 1; }); var ks = Object.keys(cnt); if (ks.length) own = ks.sort(function (a, b) { return cnt[b] - cnt[a]; })[0]; }
+    if (!own) { var cnt = {}; msgs.forEach(function (m) { if (!m.bot && m.uid && /^\s*Сотрудник33(\s|$)/.test(m.name || '')) cnt[m.uid] = (cnt[m.uid] || 0) + 1; }); var ks = Object.keys(cnt); if (ks.length) own = ks.sort(function (a, b) { return cnt[b] - cnt[a]; })[0]; }
     if (!own) return;
     var mine = msgs.filter(function (m) { return String(m.uid) === String(own) && m.ts >= lo; });
     msgs.forEach(function (m) {
@@ -232,8 +209,6 @@ function tm_uaMax_(days, komCid) {
       if (!why || !TM_UA_ASK.test(txt)) return;
       n++;
       var first = (String(m.name || '').split(/\s+/)[0] || '');
-      // 12.11.2026 (Т. В.: «согласовал машину в Абхазию, а ты пишешь, что не согласована»): текст и фото уходят отдельными сообщениями
-      //   подряд — ответ Т. В. на любое сообщение той же «пачки» (тот же автор, ±3 мин) засчитывается
       var burst = {}; msgs.forEach(function (x) { if (String(x.uid) === String(m.uid) && Math.abs(x.ts - m.ts) <= 180000) burst[x.mid] = 1; });
       var ans = mine.some(function (a) { return a.ts > m.ts - 1000 && (a.rmid === m.mid || burst[a.rmid] || (a.mentions || []).indexOf(String(m.uid)) >= 0 || (first && new RegExp('^\\s*' + tm_escRe_(first) + '(?![а-яё])', 'i').test(a.text || ''))); });
       if (!ans) out.push({ src: 'max', mid: m.mid, t: tm_msk_(m.ts).iso, day: day, n: String(m.name || 'без имени').slice(0, 80), g: H.title || tm_groupTitle_(cid), why: why, x: tm_mask_(tm_sq_(txt)).slice(0, 300) });
@@ -255,7 +230,7 @@ function tm_unans_(ctx) {
   items.sort(function (a, b) { return a.t < b.t ? -1 : 1; });
   var out = { v: 1, t: ctx.msk.iso, days: days, items: items, mail: ms, max: xs, not: 'личные переписки в Telegram и MAX ботам недоступны' };
   tm_publish_('ua.bin', out);
-  if (tm_chatOk_(komCid)) try {                                                   // задача №20: сообщения «Коммерческого отдела» за эти дни → grp.bin (выключенная группа — нет; F4 C-A7)
+  if (tm_chatOk_(komCid)) try {
     var H = tm_hist_(komCid), msgs = tm_histList_(H), by = {}; msgs.forEach(function (m) { by[m.mid] = m; });
     var g = [];
     msgs.forEach(function (m) {
@@ -268,12 +243,18 @@ function tm_unans_(ctx) {
   tm_save_('unans.json', { t: ctx.msk.iso, mail: ms, max: xs, n: items.length });
   return { mail: ms.open, max: xs.open, n: items.length };
 }
-
-// REDACTED_B64_9 3) контроль sales@ (раз в 25 минут)
-var TM_SALES_DEF = { on: true, from: '2026-10-31', hours: 4, second: 8, work: ['09:00', '18:00'], window_days: 21, to: ['user10@example.org', 'user18@example.org', 'user17@example.org'],
-                     greet: 'Сотрудник17 Отчество8, Сотрудник47 Отчество11, Сотрудник58 Отчество12', owner: TM_ITM, digest_at: '08:50', skip_from: [], skip_domains: [] };
+var TM_SALES_DEF = { on: true, from: '2026-10-31', hours: 4, second: 8, work: ['09:00', '18:00'], window_days: 21,
+                     to: ['user9@example.org', 'user17@example.org', 'user23@example.org'], cc: [], leaders_too: false,
+                     names: { 'user9@example.org': ['Сотрудник10 Отчество10', 'Сотрудник4 М. И.'], 'user17@example.org': ['Сотрудник11 Отчество13', 'Сотрудник8 К. В.'],
+                              'user23@example.org': ['Сотрудник54 Отчество14', 'Сотрудник12 Ю. А.'] },
+                     greet: '', owner: TM_ITM, digest_at: '08:50', digest_tg: true, skip_from: [], skip_domains: [] };
+var TM_SALES_ROBOT_LOCAL = /^(1c|noreply|no-reply|no_reply|donotreply|do-not-reply|mailer-daemon|postmaster|notifications?|notify|robot|bounces?|news|newsletter|info-?mail)$/i;
+var TM_SALES_ROBOT_DOM = /@(e|corp|id)\.mail\.ru$/i;
+var TM_SALES_OFFER = /(?<![а-яё])(предлагаем|предлагает|предлагаю|предложить вам|приглашаем|портфолио|резюме|вебинар\S*|выставк\S*|рассылк\S*|отписаться|unsubscribe|наши услуги|наша компания (предлагает|оказывает|занимается)|услуги по|продвижени\S*|seo|раскрутк\S*|сотрудничеств\S* с вашей)/i;
+var TM_SALES_NEED = /(?<![а-яё])(просим|прошу|просьба|нужн\S*|нужен|сч[её]т|кп|стоимост\S*|купить|покупк\S*|заказ\S*)(?![а-яё])/i;
 function tm_salesCfg_() { var o = JSON.parse(JSON.stringify(TM_SALES_DEF)), over = tm_cfgJson_('sales', {}); if (over && typeof over === 'object') Object.keys(over).forEach(function (k) { o[k] = over[k]; }); return o; }
-/** рабочих минут между t0 и t1 (пн–пт, окно work, без праздников) */
+function tm_salesRobot_(a) { a = String(a || '').toLowerCase(); return TM_SALES_ROBOT_LOCAL.test(a.split('@')[0]) || TM_SALES_ROBOT_DOM.test(a); }
+function tm_salesOffer_(s) { return TM_SALES_OFFER.test(String(s || '')) && !TM_SALES_NEED.test(String(s || '')); }
 function tm_workMins_(t0, t1, cfg) {
   if (t1 <= t0) return 0;
   var a = tm_hmMin_(cfg.work[0], 9 * 60), b = tm_hmMin_(cfg.work[1], 18 * 60), total = 0, d = tm_dateOf_(t0), end = tm_dateOf_(t1);
@@ -286,11 +267,12 @@ function tm_workMins_(t0, t1, cfg) {
   }
   return Math.round(total);
 }
+function tm_salesHrs_(w) { w = Math.round(w); var h = Math.floor(w / 60), mm = w % 60; return h ? h + ' ч' + (mm ? ' ' + mm + ' мин' : '') : mm + ' мин'; }
 function tm_salesLine_(i, r, now, cfg) {
-  var w = tm_workMins_(tm_isoMs_(r.t), now, cfg), h = Math.floor(w / 60), mm = w % 60;
-  return i + ') ' + r.n + ' (' + r.dom + ') — «' + String(r.s).replace(/^\s*\[\s*sales\s*\]\s*/i, '').slice(0, 90) + '» — ' + tm_ddmm_(r.t) + ' ' + r.t.slice(11, 16) + ', без ответа ' + h + ' ч' + (mm ? ' ' + mm + ' мин' : '') + (r.fwd ? ' (переслано коллегам без клиента и sales@)' : '') + (r.x ? '. «' + r.x + '»' : '');
+  var w = tm_workMins_(tm_isoMs_(r.t), now, cfg);
+  return i + ') ' + r.n + (r.dom ? ' (' + r.dom + ')' : '') + ' — «' + String(r.s).replace(/^\s*\[\s*sales\s*\]\s*/i, '').slice(0, 90) + '» — пришло ' + tm_ddmm_(r.t) + ' в ' + r.t.slice(11, 16) +
+         ', ждёт ' + tm_salesHrs_(w) + ' рабочего времени' + (r.fwd ? '; переслано коллегам — ответа клиенту с sales@ в копии пока не видно' : '') + '.' + (r.x ? '\n   «' + r.x + '»' : '');
 }
-/** одна переписка Gmail → запросы клиентов в ней {id первого письма: {t, n, dom, s, x, ans, fwd}} (клиент — чужой домен; ответ — наше письмо клиенту или с sales@ в копии) */
 function tm_salesThread_(thread, cfg, lo) {
   var req = {}, skipFrom = (cfg.skip_from || []).map(String), skipDom = (cfg.skip_domains || []).map(String);
   var msgs = thread.getMessages().map(function (m) {
@@ -299,45 +281,110 @@ function tm_salesThread_(thread, cfg, lo) {
   }).sort(function (a, b) { return a.t - b.t; });
   var cur = null;
   msgs.forEach(function (m) {
-    var ext = !tm_ownDom_(m.frm) && !TM_ROBOT_RE.test(m.frm) && skipFrom.indexOf(m.frm) < 0 && skipDom.indexOf(tm_dom_(m.frm)) < 0;
+    var ext = !tm_ownDom_(m.frm) && !tm_salesRobot_(m.frm) && skipFrom.indexOf(m.frm) < 0 && skipDom.indexOf(tm_dom_(m.frm)) < 0;
     if (ext) {
       if (tm_dateOf_(m.t) < lo) return;
       var txt = tm_mailBody_(m.msg.getPlainBody()).slice(0, 2000);
-      if (!cur || cur.ans) {                                                     // первое письмо или новое письмо клиента после нашего ответа — с вопросом
+      if (!cur || cur.ans) {
         if (cur && cur.ans && !TM_UA_ASK.test(m.s + '\n' + txt)) return;
+        if (tm_salesOffer_(m.s + '\n' + txt)) return;
         cur = req[m.id] = { t: tm_msk_(m.t).iso, n: (m.fname || m.frm.split('@')[0]).slice(0, 60), dom: tm_dom_(m.frm), s: m.s.slice(0, 160), x: tm_mask_(tm_sq_(txt)).slice(0, 160), ans: null, fwd: null, client: m.frm };
       }
       return;
     }
     if (!cur || cur.ans || !tm_ownDom_(m.frm)) return;
-    var toClient = m.rc.indexOf(cur.client) >= 0 || m.rc.indexOf('user44@example.org') >= 0;
+    var toClient = m.rc.indexOf(cur.client) >= 0 || m.rc.indexOf('user52@example.org') >= 0;
     if (toClient) cur.ans = { t: tm_msk_(m.t).iso, n: (m.fname || m.frm.split('@')[0]).slice(0, 60) };
     else cur.fwd = { t: tm_msk_(m.t).iso, n: (m.fname || m.frm.split('@')[0]).slice(0, 60) };
   });
   Object.keys(req).forEach(function (k) { delete req[k].client; });
   return req;
 }
-/** письма через sales@ в Gmail 1c@ → запросы {id: {t, n, dom, s, x, ans, fwd}}. Экономия чтений Gmail: разобранные переписки хранятся в st.th
-    {threadId: {t, req}}; обычный прогон перечитывает только переписки с письмами новее прошлого прогона (after: в секундах), полный перебор
-    окна window_days — раз в день (st.full). */
+function tm_salesReq_(st, loIso) {
+  var req = {};
+  Object.keys(st.th || {}).forEach(function (k) { var R = st.th[k].req || {}; Object.keys(R).forEach(function (id) { if (R[id].t >= loIso) req[id] = R[id]; }); });
+  return req;
+}
 function tm_salesScan_(ctx, cfg, st) {
   var from = tm_addDays_(ctx.today, -(Number(cfg.window_days) || 21)), lo = String(cfg.from || '2026-10-31');
   if (from < tm_addDays_(lo, -7)) from = tm_addDays_(lo, -7);
   if (!st.th || typeof st.th !== 'object') st.th = {};
-  var full = st.full !== ctx.today || !st.scan_t, base = '(to:user44@example.org OR cc:user44@example.org OR subject:"[sales]") -in:spam -in:trash';
+  var loIso = from + 'T00:00';
+  var full = st.full !== ctx.today || !st.scan_t, base = '(to:user52@example.org OR cc:user52@example.org OR subject:"[sales]") -in:spam -in:trash';
   var q = full ? base + ' after:' + from.replace(/-/g, '/') : base + ' after:' + Math.floor((tm_isoMs_(st.scan_t) - 15 * 60000) / 1000);
-  var threads = GmailApp.search(q, 0, full ? 100 : 30), seen = {}, n = 0;
-  for (var i = 0; i < threads.length && ctx.left() > 20000; i++) {
-    var th = threads[i], tid = String(th.getId()), last = th.getLastMessageDate().getTime();
-    seen[tid] = 1;
-    if (!full && st.th[tid] && st.th[tid].t === last) continue;                    // переписка не менялась
-    st.th[tid] = { t: last, req: tm_salesThread_(th, cfg, lo) }; n++;
+  var threads, seen = {}, n = 0, i = 0;
+  try {
+    threads = GM.search(q, 0, full ? 100 : 30);
+    for (i = 0; i < threads.length && ctx.left() > 20000; i++) {
+      var th = threads[i], tid = String(th.getId()), last = th.getLastMessageDate().getTime();
+      seen[tid] = 1;
+      if (!full && st.th[tid] && st.th[tid].t === last) continue;
+      st.th[tid] = { t: last, req: tm_salesThread_(th, cfg, lo) }; n++;
+    }
+  } catch (e) {
+    st.mail_err = tm_err_(e); st.mail_err_t = ctx.msk.iso; tm_log_('sales', 'почта 1c@: ' + st.mail_err);
+    return { req: tm_salesReq_(st, loIso), ok: false, err: st.mail_err };
   }
-  if (full && i >= threads.length) { Object.keys(st.th).forEach(function (k) { if (!seen[k]) delete st.th[k]; }); st.full = ctx.today; }   // полный перебор дошёл до конца — лишнее забыто
-  st.scan_t = ctx.msk.iso; st.scan_n = n;
-  var req = {}, loIso = from + 'T00:00';
-  Object.keys(st.th).forEach(function (k) { var R = st.th[k].req || {}; Object.keys(R).forEach(function (id) { if (R[id].t >= loIso) req[id] = R[id]; }); });
-  return req;
+  if (full && i >= threads.length) { Object.keys(st.th).forEach(function (k) { if (!seen[k]) delete st.th[k]; }); st.full = ctx.today; }
+  st.scan_t = ctx.msk.iso; st.scan_n = n; delete st.mail_err; delete st.mail_err_t;
+  return { req: tm_salesReq_(st, loIso), ok: true, err: '' };
+}
+function tm_salesGreet_(to, cfg) {
+  var nm = cfg.names || {}, a = to.map(function (x) { return (nm[x] || [])[0] || ''; });
+  if (!a.length || a.indexOf('') >= 0) return cfg.greet || 'Коллеги';
+  return a.length === 1 ? a[0] : a.slice(0, -1).join(', ') + ' и ' + a[a.length - 1];
+}
+function tm_salesMail_(to, cc, subject, text) {
+  to = to.filter(tm_mailOk_); cc = (cc || []).map(function (a) { return String(a || '').trim().toLowerCase(); }).filter(function (a) { return a && tm_mailOk_(a) && to.indexOf(a) < 0; });
+  if (!to.length) return 'err: нет адресата';
+  if (String(tm_cfgGet_('mail_on', '1')) !== '1') return 'dry';
+  if (tm_quiet_(Date.now())) return 'quiet';
+  try {
+    if (MailApp.getRemainingDailyQuota() < 5) { tm_log_('mail', 'квота писем исчерпана'); return 'quota'; }
+    var o = { to: to.join(','), replyTo: 'user1@example.org', name: 'Фабрикант — бот', subject: String(subject).slice(0, 200), body: String(text) };
+    if (cc.length) o.cc = cc.join(',');
+    MailApp.sendEmail(o);
+    return 'ok';
+  } catch (e) { tm_log_('mail', tm_err_(e)); return 'err: ' + tm_err_(e); }
+}
+function tm_salesRemText_(to, cfg, first, second, now) {
+  var body = [], k = 0;
+  if (first.length) {
+    body.push(first.length === 1 && !second.length ? 'На user52@example.org пришло письмо клиента, где я пока не вижу нашего ответа. Посмотрите его, пожалуйста, когда будет минутка:' : 'На user52@example.org пришли письма клиентов, где я пока не вижу нашего ответа. Посмотрите их, пожалуйста, когда будет минутка:');
+    body.push(''); first.forEach(function (x) { body.push(tm_salesLine_(++k, x[1], now, cfg)); });
+  }
+  if (second.length) {
+    if (body.length) body.push('');
+    body.push(first.length ? 'И ещё раз о письмах, про которые уже было напоминание, — ответа по ним пока тоже не видно:' : (second.length === 1 ? 'Напоминаю ещё раз о письме клиента на user52@example.org — ответа пока не видно:' : 'Напоминаю ещё раз об этих письмах клиентов на user52@example.org — ответа по ним пока не видно:'));
+    body.push(''); second.forEach(function (x) { body.push(tm_salesLine_(++k, x[1], now, cfg)); });
+  }
+  return tm_salesGreet_(to, cfg) + ', добрый день!\n\n' + body.join('\n') +
+         '\n\nЕсли ответ уже ушёл — всё хорошо: перешлите его, пожалуйста, на user52@example.org, тогда я его увижу и больше напоминать не буду. ' +
+         'А в следующий раз достаточно поставить user52@example.org в копию ответа клиенту.\n\nСпасибо!\n— бот «Фабрикант» (контроль писем на sales@)';
+}
+function tm_salesDigestText_(ctx, cfg, req, st, scan, now, y, to, skipped) {
+  var ks = Object.keys(req).sort(function (x, z) { return req[x].t < req[z].t ? -1 : 1; });
+  var opn = ks.filter(function (m) { return !req[m].ans; }), newY = ks.filter(function (m) { return req[m].t.slice(0, 10) >= y && req[m].t.slice(0, 10) < ctx.today; });
+  var ansY = ks.filter(function (m) { return req[m].ans && req[m].ans.t.slice(0, 10) >= y && req[m].ans.t.slice(0, 10) < ctx.today; });
+  if (!opn.length && !newY.length && !ansY.length && scan.ok) return null;
+  var h1 = (Number(cfg.hours) || 4) * 60, nm = cfg.names || {}, lines = ['Контроль sales@ на ' + tm_ddmm_(ctx.today) + ', ' + ctx.msk.hm, ''];
+  if (!scan.ok) lines.push('Почта 1c@ сейчас не читается (' + String(scan.err || '').slice(0, 80) + ') — список по данным на ' + (st.scan_t ? tm_ddmm_(st.scan_t) + ' ' + st.scan_t.slice(11, 16) : '—') + '.', '');
+  if (opn.length) {
+    lines.push('Без ответа клиенту: ' + opn.length);
+    opn.forEach(function (m, i) { var rs = st.rem[m] || []; lines.push(tm_salesLine_(i + 1, req[m], now, cfg).split('\n')[0] + (rs.length ? ' Напоминаний: ' + rs.length + ' (' + rs.map(function (x) { return tm_ddmm_(x) + ' ' + x.slice(11, 16); }).join(', ') + ').' : '')); });
+  } else lines.push('Все запросы на sales@ отвечены.');
+  lines.push('');
+  var yy = 'Вчера (' + tm_ddmm_(y) + '): новых ' + newY.length + ', отвечено ' + ansY.length;
+  if (ansY.length) {
+    var ws = ansY.map(function (m) { return tm_workMins_(tm_isoMs_(req[m].t), tm_isoMs_(req[m].ans.t), cfg); }), late = ws.filter(function (w) { return w > h1; }).length;
+    yy += ' — в среднем за ' + tm_salesHrs_(ws.reduce(function (s, w) { return s + w; }, 0) / ws.length) + ' рабочего времени' + (late ? '; дольше ' + (h1 / 60) + ' ч — ' + late : '');
+  }
+  lines.push(yy + '.');
+  ansY.forEach(function (m) { var r = req[m]; lines.push('• ' + r.n + ' — «' + String(r.s).replace(/^\s*\[\s*sales\s*\]\s*/i, '').slice(0, 70) + '» — ответил(а) ' + r.ans.n + ' ' + tm_ddmm_(r.ans.t) + ' в ' + r.ans.t.slice(11, 16)); });
+  var who = function (a) { return (nm[a] || [])[1] || a; };
+  lines.push('', 'Напоминания (по одному письму на запрос: через ' + (h1 / 60) + ' рабочих часов, повтор раз в 2 рабочих дня, всего ' + TM_MAX_ASKS + '; 28.11 K10): ' + (to.length ? to.map(who).join(', ') : 'никому') +
+             (skipped.length ? '; не пишем — ' + skipped.map(who).join(', ') + ' (в списке руководства, решение 03.11)' : '') + '.');
+  return { text: lines.join('\n'), open: opn.length };
 }
 function tm_salesCtl_(ctx) {
   var cfg = tm_salesCfg_(); if (!cfg.on) return 'off';
@@ -346,53 +393,39 @@ function tm_salesCtl_(ctx) {
   var inWork = ctx.workday && tod >= a && tod < b, at = tm_hmMin_(cfg.digest_at, 8 * 60 + 50);
   var dueDigest = ctx.workday && tod >= at && tod < 12 * 60 && st.dg.indexOf(ctx.today) < 0;
   if (!inWork && !dueDigest) return 'вне рабочего окна';
-  var req = tm_salesScan_(ctx, cfg, st), now = ctx.msk.ms, leaders = tm_leaderMails_();
-  // напоминание: 4 и 8 рабочих часов без ответа — одно письмо по всем таким запросам
-  if (inWork && !ctx.quiet) {
-    var h1 = (Number(cfg.hours) || 4) * 60, h2 = (Number(cfg.second) || 8) * 60, first = [], second = [];
+  var scan = tm_salesScan_(ctx, cfg, st), req = scan.req, now = ctx.msk.ms, leaders = tm_leaderMails_();
+  var all = (cfg.to || []).map(function (x) { return String(x).trim().toLowerCase(); }).filter(Boolean);
+  var to = all.filter(function (x) { return cfg.leaders_too || !leaders[x]; }), skipped = all.filter(function (x) { return to.indexOf(x) < 0; });
+  if (!scan.ok) res.mail_err = scan.err;
+  if (inWork && !ctx.quiet && scan.ok) {
+    var h1 = (Number(cfg.hours) || 4) * 60, sentN = 0, errs1 = [];
     Object.keys(req).sort(function (x, y) { return req[x].t < req[y].t ? -1 : 1; }).forEach(function (mid) {
-      var r = req[mid]; if (r.ans) return;
-      var w = tm_workMins_(tm_isoMs_(r.t), now, cfg), n = (st.rem[mid] || []).length;
-      if (n === 0 && w >= h1) first.push([mid, r]); else if (n === 1 && w >= h2) second.push([mid, r]);
+      var r = req[mid]; if (r.ans || sentN >= 5) return;
+      var rs = st.rem[mid] || [], n = rs.length, lastD = n ? String(rs[n - 1]).slice(0, 10) : '';
+      if (n >= TM_MAX_ASKS) return;
+      if (n === 0 ? tm_workMins_(tm_isoMs_(r.t), now, cfg) < h1 : tm_wdBetween_(lastD, ctx.today) < TM_REP_WD) return;
+      if (!to.length) { res.rem = 'нет адресатов (все — руководство)'; return; }
+      var one = [[mid, r]], subj = n ? 'Письмо клиента на sales@ — напоминаю ещё раз' : 'Письмо клиента на sales@ — посмотрите, пожалуйста';
+      var r1 = tm_salesMail_(to, cfg.cc || [], subj, tm_salesRemText_(to, cfg, n ? [] : one, n ? one : [], now));
+      if (r1 === 'ok' || r1 === 'dry') { rs.push(ctx.msk.iso); st.rem[mid] = rs; sentN++; res.mail = r1; }
+      else errs1.push(r1);
     });
-    if (first.length || second.length) {
-      var items = first.concat(second), body = [];
-      if (first.length) { body.push('Нет ответа клиенту больше ' + (h1 / 60) + ' рабочих часов:'); first.forEach(function (x, i) { body.push(tm_salesLine_(i + 1, x[1], now, cfg)); }); }
-      if (second.length) { if (body.length) body.push(''); body.push('Повторно — нет ответа больше ' + (h2 / 60) + ' рабочих часов:'); second.forEach(function (x, i) { body.push(tm_salesLine_(first.length + i + 1, x[1], now, cfg)); }); }
-      var text = (cfg.greet || 'Коллеги') + ', добрый день.\n\nПисьма на user44@example.org — на особом контроле: ответ клиенту в течение ' + (h1 / 60) + ' рабочих часов, с user44@example.org в копии.\n\n' + body.join('\n') +
-                 '\n\nОтвечая клиенту, ставьте user44@example.org в копию — тогда запрос закроется. Если ответ уже ушёл без копии — перешлите его на user44@example.org.\n— бот «Фабрикант» (контроль sales@)';
-      var n = items.length, subj = 'sales@: ' + n + ' ' + (n === 1 ? 'запрос' : n < 5 ? 'запроса' : 'запросов') + ' без ответа клиенту';
-      var to = (cfg.to || []).map(function (x) { return String(x).toLowerCase(); }).filter(function (x) { return !leaders[x]; });   // руководству напоминаний нет
-      if (to.length) {
-        var r1 = tm_mail_(to, [], subj, text, false);
-        if (r1 === 'ok' || r1 === 'dry') { items.forEach(function (x) { (st.rem[x[0]] = st.rem[x[0]] || []).push(ctx.msk.iso); }); res.rem = items.length; res.mail = r1; }
-        else res.err = r1;
-      } else res.rem = 'нет адресатов (все — руководство)';
-    }
+    if (sentN) res.rem = sentN;
+    if (errs1.length) res.err = errs1[0];
   }
-  // сводка владельцу в digest_at рабочего дня
   if (dueDigest) {
     var y = ctx.today; for (var k = 0; k < 15; k++) { y = tm_addDays_(y, -1); if (tm_workday_(y)) break; }
-    var ks = Object.keys(req).sort(function (x, z) { return req[x].t < req[z].t ? -1 : 1; });
-    var opn = ks.filter(function (m) { return !req[m].ans; }), newY = ks.filter(function (m) { return req[m].t.slice(0, 10) >= y && req[m].t.slice(0, 10) < ctx.today; });
-    var ansY = ks.filter(function (m) { return req[m].ans && req[m].ans.t.slice(0, 10) >= y && req[m].ans.t.slice(0, 10) < ctx.today; });
-    if (opn.length || newY.length || ansY.length) {
-      var h1d = (Number(cfg.hours) || 4) * 60, lines = [];
-      if (opn.length) { lines.push('Без ответа клиенту (в копии sales@ ответа нет): ' + opn.length); opn.forEach(function (m, i) { var rs = st.rem[m] || []; lines.push(tm_salesLine_(i + 1, req[m], now, cfg) + (rs.length ? ' Напоминаний: ' + rs.length + ' (' + rs.map(function (x) { return tm_ddmm_(x) + ' ' + x.slice(11, 16); }).join(', ') + ').' : '')); }); }
-      else lines.push('Все запросы на sales@ отвечены.');
-      if (ansY.length) {
-        var ws = ansY.map(function (m) { return tm_workMins_(tm_isoMs_(req[m].t), tm_isoMs_(req[m].ans.t), cfg); }), late = ws.filter(function (w) { return w > h1d; }).length, avg = ws.reduce(function (s, w) { return s + w; }, 0) / ws.length;
-        lines.push(''); lines.push('За ' + tm_ddmm_(y) + ' отвечено: ' + ansY.length + ', в среднем за ' + Math.floor(avg / 60) + ' ч ' + Math.round(avg % 60) + ' мин рабочего времени' + (late ? '; позже ' + (h1d / 60) + ' ч — ' + late : '') + '.');
-        ansY.forEach(function (m) { var r = req[m]; lines.push('  • ' + r.n + ' — «' + String(r.s).replace(/^\s*\[\s*sales\s*\]\s*/i, '').slice(0, 90) + '» — ответил(а) ' + r.ans.n + ' в ' + tm_ddmm_(r.ans.t) + ' ' + r.ans.t.slice(11, 16)); });
-      }
-      lines.push(''); lines.push('Сотрудник6 запросов за ' + tm_ddmm_(y) + ': ' + newY.length + '.');
-      var txt = 'Контроль писем на user44@example.org на ' + tm_ddmm_(ctx.today) + ' ' + ctx.msk.hm + '.\n\n' + lines.join('\n') + '\n\nНапоминания уходят через ' + (h1d / 60) + ' и ' + (Number(cfg.second) || 8) + ' рабочих часов без ответа.\n— бот «Фабрикант» (контроль sales@)';
-      var r2 = tm_mail_([cfg.owner || TM_ITM], [], 'sales@ на ' + tm_ddmm_(ctx.today) + ': без ответа — ' + opn.length, txt, true);
-      if (r2 === 'ok' || r2 === 'dry') { res.digest = opn.length; st.dg.push(ctx.today); st.dg = st.dg.slice(-30); } else res.err = r2;
-    } else { st.dg.push(ctx.today); st.dg = st.dg.slice(-30); }
+    var dg = tm_salesDigestText_(ctx, cfg, req, st, scan, now, y, to, skipped), done = true;
+    if (dg) {
+      var dsubj = 'sales@ на ' + tm_ddmm_(ctx.today) + ': без ответа — ' + dg.open, r2 = null;
+      r2 = tm_obSend_('tm:sales_dg:' + ctx.today, 'tm_owner', 'owner', { text: dg.text, subj: dsubj, note: { why: 'сводка sales@', g: 'Контроль sales@', id: 'sales_dg_' + ctx.today } });
+      done = !!(r2 && (r2.ok || r2.queued));
+      if (done) res.digest = dg.open; else res.err = 'сводка не поставлена: ' + String((r2 && (r2.err || r2.status)) || '').slice(0, 80);
+    }
+    if (done) { st.dg.push(ctx.today); st.dg = st.dg.slice(-30); }
   }
-  delete st.req;                                                                   // запросы теперь в st.th по перепискам
-  Object.keys(st.rem).forEach(function (k) { if (!req[k]) delete st.rem[k]; });
+  delete st.req;
+  if (scan.ok) Object.keys(st.rem).forEach(function (k) { if (!req[k]) delete st.rem[k]; });
   st.open = Object.keys(req).filter(function (k) { return !req[k].ans; }).length; st.t = ctx.msk.iso;
   tm_save_('sales_ctl.json', st);
   res.open = st.open; res.req = Object.keys(req).length;

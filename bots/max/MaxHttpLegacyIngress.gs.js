@@ -1,4 +1,3 @@
-/* OFFLINE legacy MAX import candidate. No hooks, triggers, initialization or sends. */
 function mhl_importOne_(item,d) {
   if(!item||item.namespace!==d.namespace||!/^[a-f0-9]{64}$/.test(item.id)||!/^[a-f0-9]{64}$/.test(item.sha256))throw Error('envelope');
   var raw=d.decodeStrictUtf8Base64(item.raw_b64);
@@ -23,9 +22,7 @@ function mhl_importOne_(item,d) {
     }finally{d.releaseLock(lock);}
   }
   if(!verify(true)){
-    // Legacy st_bodyStore can overwrite orphan originals. Do not invoke it.
     if(raw.length>49000)return {state:'held_large_body'};
-    // inPut_ owns its own ScriptLock. NEVER call it under our lock.
     var put=d.inPut(key,u.update_type,raw);
     if(!put||put.ok!==true)return {state:'enqueue_unknown'};
     verify(false);
@@ -69,11 +66,6 @@ function mhl_dependencies_(c) {
     ackImported:function(proof){return lmhi_request_(c,'/consumer/imported',proof,'MAX_HTTP_INGRESS_ACK_KEY');}
   };
 }
-
-/* OFFLINE ONLY. Standalone legacy consumer, disabled without explicit config.
- * Install only after global symbol review. No CGI dependency.
- * Secret properties are set outside code via an approved secure setup.
- */
 function lmhi_hex_(bytes) { return bytes.map(function(b){return ('0'+(b&255).toString(16)).slice(-2);}).join(''); }
 function lmhi_sha_(text) { return lmhi_hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,text,Utilities.Charset.UTF_8)); }
 function lmhi_utf8Strict_(b64) {
@@ -98,8 +90,7 @@ function lmhi_request_(c,path,body,keyName) {
   if(typeof key!=='string'||! /^[A-Za-z0-9_-]{32,256}$/.test(key))throw Error('ingress key unavailable');
   var raw=JSON.stringify(body),ts=String(Math.floor(Date.now()/1000));
   var signature=lmhi_hex_(Utilities.computeHmacSha256Signature('POST\n'+path+'\n'+ts+'\n'+lmhi_sha_(raw),key,Utilities.Charset.UTF_8));
-  // Never retry internally, never follow redirects or log response/error/URL/key.
-  var response=UrlFetchApp.fetch(c.endpoint+path,{method:'post',contentType:'application/json',payload:raw,
+  var response=fm_fetch_(c.endpoint+path,{method:'post',contentType:'application/json',payload:raw,
     followRedirects:false,muteHttpExceptions:true,validateHttpsCertificates:true,
     headers:{'X-Ingress-Time':ts,'X-Ingress-Signature':signature}});
   if(response.getResponseCode()!==200)throw Error('ingress response unavailable');

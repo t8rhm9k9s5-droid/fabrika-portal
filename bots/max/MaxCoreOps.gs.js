@@ -1,22 +1,8 @@
-/* «Фабрика — бот MAX» — MaxCoreOps.gs (05.11.2026): подписанные команды Claude и Telegram-скрипта, опросы, зеркало Telegram → MAX (op tgcall), импорт состояния.
-   Подпись (как post.php и Relay.gs cmd_): POST t=<unix>&d=<JSON>&s=<hex HMAC-SHA256(K_CMD, "mx:" + t + ":" + sha256hex(d))>, окно 10 минут, d ≤ 12 000 знаков.
-   d.op: ping | chats | read {g|cid, n} | hist {g|cid, since, n} | post {g|cid|price, text, id, mid?} (reply — тот же post с mid; price — id запроса цены
-         из листа mx_price: группа и mid берутся оттуда; poll — {g, poll:{…}}) | dm {uid|name, text, id} | delete {mids:[…]} | group {cid, on} |
-         settings {k, v} | price {id} | tgcall {method, params} | import {id}.
-   Замечание 05: публикация — проверка группы → резерв id (лист post_ids: pending) → отправка → sent / failed (failed можно повторить тем же id).
-   Замечание 10: dm по имени — все совпадения во всех группах без повторов user_id, отправка только при одном. Замечание 12: удаление — только своё
-   сообщение (точный user_id бота из /me) и только в известной группе. op tgcall (вместо max/relay.php): {op:'tgcall', key:<общий ключ>, method, params}
-   в виде Telegram → MAX Bot API → ответ в виде Telegram {ok, result}; принимается и как JSON-тело (формат relay.php), и внутри подписанного d. */
-
-// 14.11.2026: второй ключ команд — Рекса (ChatGPT). Выводится из K_CMD (свойство не нужно): HMAC(K_CMD, 'fabrika-rex-cmd-v1').
-//   Отозвать — сменить метку v1 → v2 и выложить. Рексу — то же, что Claude, кроме настроек: удаления, групп, settings, import, ownercheck.
 var MX_ACTOR = 'claude';
 var MX_REX_OPS = { ping: 1, chats: 1, read: 1, hist: 1, post: 1, dm: 1, price: 1, tgcall: 1 };
 function mx_rexKey_(k) { return hmacHex_(k, 'fabrika-rex-cmd-v1'); }
 function mx_actorName_() { return MX_ACTOR === 'rex' ? 'Рекс' : 'Claude'; }
-
 var MX_POLL_Q_MIN = 5, MX_POLL_Q_MAX = 7, MX_POLL_OPTS = 3;
-
 function mx_cmd(e) {
   var k = kcmd_(); if (!k) return { ok: false, error: 'ключ команд не установлен' };
   var t = Number(e.parameter.t || 0), d = String(e.parameter.d || ''), s = String(e.parameter.s || '').toLowerCase();
@@ -26,13 +12,13 @@ function mx_cmd(e) {
   var q; try { q = JSON.parse(d); } catch (x) { return { ok: false, error: 'bad' }; }
   if (!q || typeof q !== 'object') return { ok: false, error: 'bad' };
   MX_ACTOR = who;
-  if (who === 'rex') {   // 14.11.2026, Т. В.: «зеркальный доступ GPT к ботам» — Рекс пишет в группы и лично, как Claude, без одобрения на каждое сообщение
+  if (who === 'rex') {
     var rop = String(q.op || 'post');
     if (!MX_REX_OPS[rop]) return { ok: false, error: 'ключу Рекса доступны: ' + Object.keys(MX_REX_OPS).join(', ') };
     if (rop === 'tgcall' && !/^(sendMessage|sendPhoto|sendDocument)$/.test(String(q.method || ''))) return { ok: false, error: 'Рексу в Telegram: sendMessage, sendPhoto, sendDocument' };
     mx_log('rex', 'Рекс: ' + rop + ' ' + String(q.g || q.cid || q.uid || q.name || q.method || '').slice(0, 60));
   }
-  var ca = CacheService.getScriptCache(), nk = 'mxs' + s.slice(0, 32);                           // одна подпись — один раз (повтор запроса без id)
+  var ca = CacheService.getScriptCache(), nk = 'mxs' + s.slice(0, 32);
   if (ca.get(nk)) {
     if (q.op === 'tgcall' && q.params && q.params._g4fx && /^(sendMessage|sendPhoto|sendDocument)$/.test(String(q.method)))
       return mx_tgcallDo(String(q.method), q.params);
@@ -45,17 +31,20 @@ function mx_cmd(e) {
     if (op === 'ping') return { ok: true, pong: true, mode: 'google', key: true, groups: Object.keys(mx_groups()).length, push: mx_pushOn(), tg: !!P_().getProperty('TG_APP_URL') };
     if (op === 'chats') { var G = mx_groups(); return { ok: true, chats: Object.keys(G).map(function (c) { return { id: c, title: G[c].title, on: mx_groupOn(G[c]), channel: G[c].channel }; }) }; }
     if (op === 'read') return mx_opRead(q);
-    if (op === 'hist') { var fh = mx_opGroup(q); if (!fh.ok) return fh; return { ok: true, title: fh.title, msgs: mx_histRead(fh.cid, q.since, q.n) }; }
-    if (op === 'post') return q.poll ? mx_opPoll(q) : mx_opPost(q);
+    if (op === 'cq') { var csh = sheet_('mx_claude_q'), cl = csh.getLastRow(); if (cl < 2) return { ok: true, msgs: [] }; var cv = csh.getRange(2, 1, cl - 1, 5).getValues(), since = Number(q.since) || 0;   // 04.12: очередь режима Claude
+      return { ok: true, msgs: cv.filter(function (r) { return Number(r[0]) > since; }).map(function (r) { return { ts: Number(r[0]), uid: String(r[1]), name: r[2], mid: r[3], text: r[4] }; }) }; }
+    if (op === 'hist') { var fh = mx_opGroup(q); if (!fh.ok) return fh; var hi = {}, hm = mx_histRead(fh.cid, q.since, q.n, hi); return { ok: true, title: fh.title, msgs: hm, more: !!hi.more, next_since: hi.next || 0, oldest: hi.oldest || 0, partial: !!hi.partial, note: hi.note || '' }; }
+    if (op === 'post') { if (mx_postQuietBlock_(q)) return mx_postQuietRes_(q); return q.poll ? mx_opPoll(q) : mx_opPost(q); }
     if (op === 'dm') return mx_opDm(q);
     if (op === 'members') return mx_opMembers(q);
     if (op === 'pin') return mx_opPin(q);
     if (op === 'edit') return mx_opEdit(q);
-    if (op === 'mtload') return mt_load_(q);         // 16.11.2026: поручения совещания (MeetTasks.gs)
+    if (op === 'mtload') return mt_load_(q);
     if (op === 'mtsend') return mt_send_(q);
     if (op === 'mtday') return mt_day_();
     if (op === 'mtredraw') return mt_redrawAll_();
-    if (op === 'subrep') return mx_subRep_();        // 16.11.2026: кто в группах подписан на бота лично (MaxSubRep.gs)          // 16.11.2026, Т. В.: «поручение по протечкам убери — выполнено» — правка своего сообщения в группе            // 16.11.2026, Т. В.: «закрепи поручения в группах по совещанию»
+    if (op === 'pprrem') return typeof ppr_op_ === 'function' ? ppr_op_(q) : { ok: false, error: 'нет PprRemind.gs' };
+    if (op === 'subrep') return mx_subRep_();
     if (op === 'delete') return mx_opDelete(q);
     if (op === 'group') { if (!/^-?\d{1,20}$/.test(String(q.cid || '')) || !mx_groupGet(String(q.cid))) return { ok: false, error: 'нет такой группы' }; mx_groupSave(String(q.cid), { on: !!q.on, appr: !!q.on }); mx_log('admin', 'группа ' + q.cid + ' — пересылка ' + (q.on ? 'включена' : 'выключена')); return { ok: true }; }
     if (op === 'settings') { if (!q.k || !/^[a-z_]{2,30}$/.test(String(q.k))) return { ok: false, error: 'k' }; mx_setPut(String(q.k), q.v); return { ok: true }; }
@@ -65,13 +54,11 @@ function mx_cmd(e) {
     return { ok: false, error: 'неизвестная команда' };
   } catch (x) { mx_log('err', 'команда ' + op + ': ' + mx_errText(x)); return { ok: false, error: 'ошибка: ' + mx_errText(x) }; }
 }
-/** Вызов Telegram-скрипта JSON-телом (формат relay.php): {op:'tgcall', key, method, params}. Ключ — общий (mx_maxKey). */
 function mx_tgcallJson(u) {
   if (!mx_keyOk(String(u.key || ''))) return { ok: false, error_code: 403, description: 'нет доступа' };
   try { return mx_tgcallDo(String(u.method || ''), (u.params && typeof u.params === 'object') ? u.params : {}); }
   catch (x) { mx_log('err', 'tgcall ' + u.method + ': ' + mx_errText(x)); return { ok: false, error_code: 500, description: 'ошибка' }; }
 }
-/** Группа из запроса: q.cid (точный id) или q.g (часть названия). → {ok, cid, title} | {ok:false, error}. */
 function mx_opGroup(q) {
   if (q.cid !== undefined && q.cid !== '') { var g = mx_groupGet(String(q.cid)); return g ? { ok: true, cid: String(q.cid), title: g.title } : { ok: false, error: 'нет группы бота с таким id' }; }
   var f = mx_findGroup(q.g);
@@ -81,37 +68,52 @@ function mx_opGroup(q) {
 }
 function mx_opRead(q) {
   var f = mx_opGroup(q); if (!f.ok) return f;
-  var prm = { chat_id: f.cid, count: Math.min(100, Number(q.n) || 50) }; if (Number(q.to) > 0) prm.to = Number(q.to); if (Number(q.from) > 0) prm.from = Number(q.from);   // 10.11: листание истории назад (to — до этого времени, мс)
+  var prm = { chat_id: f.cid, count: Math.min(100, Number(q.n) || 50) }; if (Number(q.to) > 0) prm.to = Number(q.to); if (Number(q.from) > 0) prm.from = Number(q.from);
   var r = api_('GET', '/messages', prm);
   if (!ok_(r[0])) return { ok: false, error: 'MAX ' + r[0] };
   return { ok: true, title: f.title, msgs: (r[1].messages || []).map(function (m) { return mx_normMsg(m, m.recipient || { chat_id: f.cid }); }) };
 }
-/** Публикация в группе (замечание 05); mid — ответ на сообщение. */
 function mx_opPost(q) {
   var id = String(q.id || '').replace(/[^\w.-]+/g, '_').slice(0, 80), text = String(q.text || '').trim();
   if (!id) return { ok: false, error: 'нет метки id' }; if (!text) return { ok: false, error: 'нет текста' };
-  if (q.price) {                                                                        // ответ по кнопке запроса цены (Telegram-скрипт): группа и сообщение — из листа mx_price
+  if (q.price) {
     var pr = mx_findRow('mx_price', String(q.price), 1); if (!pr) return { ok: false, error: 'нет такого запроса цены' };
     q.cid = String(pr.vals[1]); if (q.mid === undefined) q.mid = String(pr.vals[3] || '');
   }
   var f = mx_opGroup(q); if (!f.ok) return f;
-  var rs = postReserve_(id, f.cid, f.title);
-  if (rs === 'dup') return { ok: false, error: 'уже отправлено (id)', title: f.title };
-  if (rs !== 'ok') return { ok: false, error: 'не удалось зарезервировать id (замок/таблица)' };
+  var rs = postReserveRetry_(id, f.cid, f.title);
+  if (rs === 'dup') return postDupErr_({ title: f.title });
+  if (rs !== 'ok') return { ok: false, error: 'не удалось зарезервировать id (замок/таблица)', why: (ST_RES_INFO || {}).why || '' };
   var extra = {}; if (q.mid) extra.link = { type: 'reply', mid: String(q.mid) };
-  if (q.img) {                                                                          // 20.11.2026: картинка с Диска 1c@ (id файла) — инфографика к инструкции
+  if (q.img) {
     var att = mx_opImgAtt_(String(q.img)); if (!att.ok) { postMark_(id, 'failed', '', att.error); return { ok: false, error: att.error, title: f.title }; }
     extra.attachments = [att.att];
   }
+  if (q.file) {                                                                         // 03.12.2026, Т. В.: «PDF выложи в группу» — файл с Диска 1c@ (id) вложением
+    var fa = mx_opFileAtt_(String(q.file)); if (!fa.ok) { postMark_(id, 'failed', '', fa.error); return { ok: false, error: fa.error, title: f.title }; }
+    extra.attachments = (extra.attachments || []).concat([fa.att]);
+  }
   var r = mx_opSendRetry_(f.cid, text, extra);
-  if (!ok_(r[0]) && q.mid && r[0] === 400) { delete extra.link; r = mx_opSendRetry_(f.cid, text, extra); }   // сообщение для ответа уже удалено — без ссылки
+  if (!ok_(r[0]) && q.mid && r[0] === 400) { delete extra.link; r = mx_opSendRetry_(f.cid, text, extra); }
   if (!ok_(r[0])) { postMark_(id, 'failed', '', 'MAX ' + r[0]); return { ok: false, error: 'MAX ' + r[0], title: f.title }; }
   var mid = String((((r[1] || {}).message || {}).body || {}).mid || '');
   if (!postMark_(id, 'sent', mid)) mx_log('err', 'post_ids: метка ' + id + ' не записана');
   mx_log('post', mx_actorName_() + ' → группа «' + f.title + '» (' + id + ')' + (q.mid ? ' ответ' : ''));
+  if (q.pin && mid) { var pn = { ok: false }; try { pn = mx_opPin({ cid: f.cid, mid: mid }); } catch (xp) { pn = { ok: false, error: mx_errText(xp) }; }   // 10.12.2026 (аудит): pin в op post раньше молча пропускался
+    return { ok: true, title: f.title, mid: mid, pinned: !!pn.ok, pin_err: pn.ok ? '' : String(pn.error || ('MAX ' + (pn.code || '?'))) }; }
   return { ok: true, title: f.title, mid: mid };
 }
-/** 20.11.2026: вложение-картинка из файла Диска 1c@ (id) → {ok, att}. Токен кэшируется на 6 ч по id файла. */
+function mx_opFileAtt_(fid) {                                                          // 03.12.2026: файл (PDF и др.) с Диска 1c@ → вложение MAX
+  if (!/^[\w-]{20,80}$/.test(fid)) return { ok: false, error: 'file: неверный id файла' };
+  var ca = CacheService.getScriptCache(), ck = 'mx_file:' + fid, c = ca.get(ck);
+  if (c) { try { return { ok: true, att: { type: 'file', payload: JSON.parse(c) } }; } catch (x) {} }
+  var bl; try { bl = DriveApp.getFileById(fid).getBlob(); } catch (e) { return { ok: false, error: 'file: файл не открыт: ' + mx_errText(e) }; }
+  if (bl.getBytes().length > 20 * 1024 * 1024) return { ok: false, error: 'file: больше 20 МБ' };
+  var pl = mx_tgUpload('file', bl.getName() || 'file.pdf', bl.getBytes());
+  if (!pl) return { ok: false, error: 'file: MAX не принял файл' };
+  try { ca.put(ck, JSON.stringify(pl), 21600); } catch (x) {}
+  return { ok: true, att: { type: 'file', payload: pl } };
+}
 function mx_opImgAtt_(fid) {
   if (!/^[\w-]{20,80}$/.test(fid)) return { ok: false, error: 'img: неверный id файла' };
   var ca = CacheService.getScriptCache(), ck = 'mx_img:' + fid, c = ca.get(ck);
@@ -122,13 +124,11 @@ function mx_opImgAtt_(fid) {
   try { ca.put(ck, JSON.stringify(pl), 21600); } catch (x) {}
   return { ok: true, att: { type: 'image', payload: pl } };
 }
-/** отправка с повтором, пока вложение обрабатывается (attachment.not.ready) */
 function mx_opSendRetry_(cid, text, extra) {
   var r = mx_sendChat(cid, text, extra);
   for (var i = 0; i < 4 && extra && extra.attachments && r[0] === 400 && /not\.ready/.test(JSON.stringify(r[1] || {})); i++) { Utilities.sleep(1500 + 1500 * i); r = mx_sendChat(cid, text, extra); }
   return r;
 }
-/** 20.11.2026: участники группы для проверки профилей — uid, имя, фамилия, есть ли «О себе» и фото (без телефонов). */
 function mx_opMembers(q) {
   var f = mx_opGroup(q); if (!f.ok) return f;
   var out = [], marker = null;
@@ -144,7 +144,6 @@ function mx_opMembers(q) {
   }
   return { ok: true, title: f.title, members: out };
 }
-/** Личное сообщение по uid или имени (замечание 10). */
 function mx_opDm(q) {
   var id = String(q.id || '').replace(/[^\w.-]+/g, '_').slice(0, 80), text = String(q.text || '').trim();
   if (!id) return { ok: false, error: 'нет метки id' }; if (!text) return { ok: false, error: 'нет текста' };
@@ -159,23 +158,72 @@ function mx_opDm(q) {
         if (want.every(function (w) { return nm.indexOf(w) >= 0; })) { if (!cand[u]) cand[u] = { uid: Number(u), name: M[u], groups: [] }; cand[u].groups.push(G[c].title || c); }
       });
     });
-    var ck = Object.keys(cand);
-    if (ck.length > 1) return { ok: false, error: 'несколько людей с таким именем — уточните (uid)', options: ck.map(function (k) { return cand[k]; }) };
+    var ck = Object.keys(cand), DL = mx_dlgGet_();
+    ck.forEach(function (k) { cand[k].dialog = DL[k] ? DL[k].s : ''; });
+    if (ck.length > 1) {                                                                // 10.12.2026: два аккаунта с одним именем (Сотрудник12, Сотрудник9) — берём тот, с которым есть диалог
+      var withDlg = ck.filter(function (k) { return DL[k] && DL[k].s === 'ok'; });
+      if (withDlg.length === 1) ck = withDlg;
+      else return { ok: false, error: 'несколько людей с таким именем — уточните (uid)', options: ck.map(function (k) { return cand[k]; }) };
+    }
     if (ck.length === 1) { uid = cand[ck[0]].uid; who = cand[ck[0]].name; }
   }
   if (!uid) return { ok: false, error: 'человек не найден среди участников групп бота' };
-  if (mx_isBanned(who)) return { ok: false, error: 'этому человеку лично бот не пишет (правило 04.11)' };
-  var gate = mx_dmGate_(uid, who); if (gate) return { ok: false, blocked: true, error: 'нельзя лично: ' + gate };   // 16.11.2026, Т. В. (DmGate.gs)
-  var rs = postReserve_(id, 'u' + uid, who);
-  if (rs === 'dup') return { ok: false, error: 'уже отправлено (id)' };
-  if (rs !== 'ok') return { ok: false, error: 'не удалось зарезервировать id' };
-  var r = mx_sendUser(uid, text);
-  if (!ok_(r[0])) { postMark_(id, 'failed', '', 'MAX ' + r[0]); return { ok: false, error: 'MAX ' + r[0] }; }
+  if (mx_dmQuietBlock_(uid, q)) { mx_log('dm', 'тихие часы: личное ' + (who || uid) + ' (' + id + ') не отправлено'); return { ok: false, quiet: true, reason: 'quiet', error: 'тихие часы 19:00–07:00 — личные сообщения сотрудникам не отправляются' }; }
+  if (typeof mx_dmBanned_ === 'function' ? mx_dmBanned_(uid, who) : mx_isBanned(who)) return { ok: false, reason: 'ban', error: 'этому человеку лично бот не пишет (правило 04.11, запрет по списку)' };   // 10.12.2026 ревью: и по uid (имя — из списка групп), и список «не писать»
+  var gate = mx_dmGate_(uid, who); if (gate) return { ok: false, blocked: true, reason: 'gate', error: 'нельзя лично: ' + gate };
+  var rs = postReserveRetry_(id, 'u' + uid, who);
+  if (rs === 'dup') return postDupErr_({ uid: uid });
+  if (rs !== 'ok') return { ok: false, error: 'не удалось зарезервировать id (замок/таблица)', why: (ST_RES_INFO || {}).why || '' };
+  var dx = null;                                                                        // 04.12.2026 (dm: файл): PDF с Диска 1c@ вложением в личное
+  if (q.file) { var dfa = mx_opFileAtt_(String(q.file)); if (!dfa.ok) { postMark_(id, 'failed', '', dfa.error); return { ok: false, error: dfa.error }; } dx = { attachments: [dfa.att] }; }
+  var r = mx_sendUser(uid, text, dx);
+  for (var di = 0; di < 4 && dx && r[0] === 400 && /not\.ready/.test(JSON.stringify(r[1] || {})); di++) { Utilities.sleep(1500 + 1500 * di); r = mx_sendUser(uid, text, dx); }
+  if (!ok_(r[0])) {
+    postMark_(id, 'failed', '', 'MAX ' + r[0]); mx_dlgPut_(uid, String(r[0]));
+    var fo = { ok: false, error: 'MAX ' + r[0], uid: uid, fallback: 'mail' };
+    if (r[0] === 404) fo.reason = 'у бота нет диалога с этим аккаунтом MAX: человек не открыл бота «Фабрикант» (кнопка «Начать») или пользуется другим аккаунтом — отправьте письмом с просьбой подключить бота' + (q.name ? '' : '; если аккаунтов с таким именем два — попробуйте второй uid (поиск по name покажет оба)');
+    else if (r[0] === 403) fo.reason = 'человек запретил боту писать (заблокировал бота) — только письмом';
+    else fo.reason = 'MAX не принял сообщение — повторите позже или письмом';
+    return fo;
+  }
+  mx_dlgPut_(uid, 'ok');
   postMark_(id, 'sent', String((((r[1] || {}).message || {}).body || {}).mid || ''));
   mx_log('post', mx_actorName_() + ' → личное ' + (who || uid) + ' (' + id + ')');
   return { ok: true, uid: uid, who: who };
 }
-/** Удаление сообщений бота (замечание 12): без точного user_id бота — ничего; только своё и только в известной группе. */
+// 10.12.2026 (аудит): память «есть ли у бота диалог с uid» — по итогам личных отправок (ok / 404 / 403); до 300 записей в свойстве скрипта.
+// 10.12.2026 (решение Т. В., опрос ~21:10): с 19:00 до 07:00 МСК личные сообщения сотрудникам не идут. Посты в группы — можно.
+// Обход — только прямое поручение Т. В. (tv:1 в подписанной команде Claude); личное самому Т. В. не запрещается.
+var MX_TV_UID = 900000082;
+function mx_quietNow_() { var h = Number(mx_msk('H')); return h >= 19 || h < 7; }
+function mx_dmQuietBlock_(uid, q) {
+  if (!mx_quietNow_()) return false;
+  var u = Number(uid) || 0; if (u === MX_TV_UID || (mx_ownerUid() && u === mx_ownerUid())) return false;
+  if ((q.tv === 1 || q.tv === true || q.tv === '1') && MX_ACTOR !== 'rex') return false;
+  return true;
+}
+// 10.12.2026 (решение Т. В., опрос: «Да, кроме моих поручений»): с 19:00 до 07:00 МСК посты в группы по команде (op post, в т. ч. опросы) тоже не уходят.
+// Обход — только прямое поручение Т. В. (tv:1, не ключ Рекса). Тревоги робота владельцу и охране идут мимо op post — их это не касается.
+function mx_postQuietBlock_(q) {
+  if (!mx_quietNow_()) return false;
+  if ((q.tv === 1 || q.tv === true || q.tv === '1') && MX_ACTOR !== 'rex') return false;
+  return true;
+}
+function mx_postQuietRes_(q) {                                                       // id не резервируем — утром та же отправка пройдёт; уже отправленный id — как раньше «уже отправлено»
+  var id = String(q.poll ? 'poll_' + ((q.poll && q.poll.id) || '') : (q.id || '')).replace(/[^\w.-]+/g, '_').slice(0, 80);
+  try { var r = id ? findRow_('post_ids', id) : null;
+    if (r && (r.vals[2] === 'sent' || r.vals[2] === 'pending')) { ST_RES_INFO = { st: String(r.vals[2]), t: r.vals[1] instanceof Date ? r.vals[1].getTime() : 0, mid: String(r.vals[5] || '') }; return postDupErr_({}); } } catch (x) { }
+  mx_log('post', 'тихие часы: пост в группу (' + id + ') не отправлен');
+  return { ok: false, quiet: true, error: 'тихие часы 19:00–07:00 МСК — посты в группы не отправляются; поставьте отправку на утро (после 07:00) или прямое поручение Т. В. (tv:1)' };
+}
+function mx_dlgGet_() { try { return JSON.parse(P_().getProperty('mx_dlg') || '{}') || {}; } catch (x) { return {}; } }
+function mx_dlgPut_(uid, s) {
+  try {
+    var D = mx_dlgGet_(), k = String(uid); if (D[k] && D[k].s === s) return; D[k] = { s: s, t: mx_msk('dd.MM.yyyy') };
+    var ks = Object.keys(D); if (ks.length > 300) ks.slice(0, ks.length - 300).forEach(function (x) { delete D[x]; });
+    P_().setProperty('mx_dlg', JSON.stringify(D));
+  } catch (x) { }
+}
 function mx_opDelete(q) {
   var mids = Array.isArray(q.mids) ? q.mids : (q.mid ? [q.mid] : []); if (!mids.length) return { ok: false, error: 'нет mids' };
   var me = mx_botUid(); if (!me) return { ok: false, error: 'не удалось определить бота (/me) — удаление остановлено' };
@@ -192,12 +240,9 @@ function mx_opDelete(q) {
   mx_log('admin', 'удаление: ' + out.filter(function (x) { return x.ok; }).length + ' из ' + out.length);
   return { ok: true, res: out };
 }
-
-// REDACTED_B64_9 опросы в группах (перенос lib.php: mx_poll_*; файлы «Фабрика — боты/MAX/polls/<id>.json»)
 function mx_pollId(s) { s = String(s || ''); return /^[A-Za-z0-9_.-]{1,32}$/.test(s) ? s : ''; }
 function mx_pollGet(id) { id = mx_pollId(id); if (!id) return null; var p = jget_('polls', id + '.json', null); return p && p.id ? p : null; }
 function mx_pollMsk(t) { return mx_msk('dd.MM HH:mm', new Date(Number(t) * 1000)); }
-/** Проверка опроса: [опрос, ''] или [null, 'что не так']. Срок: deadline_iso, иначе через 24 ч; не раньше чем через 10 минут, не позже 14 дней. */
 function mx_pollCheck(p) {
   if (!p || typeof p !== 'object') return [null, 'нет опроса'];
   var id = mx_pollId(p.id); if (!id) return [null, 'id: латиница, цифры, _ . - (до 32)'];
@@ -220,7 +265,6 @@ function mx_pollCheck(p) {
   return [{ id: id, title: title, intro: intro, deadline: dl, q: Q }, ''];
 }
 function mx_pollKb(id, qi, opts) { return { attachments: [{ type: 'inline_keyboard', payload: { buttons: opts.map(function (o, oi) { return [{ type: 'callback', text: o, payload: 'poll:' + id + ':' + qi + ':' + oi }]; }) } }] }; }
-/** Публикация опроса (или продолжение после сбоя): вступление и по сообщению на вопрос. → {ok, sent, n, err}. */
 function mx_pollPublish(cid, title, P) {
   var name = P.id + '.json', cur = jget_('polls', name, null);
   if (!cur) {
@@ -232,7 +276,7 @@ function mx_pollPublish(cid, title, P) {
   var sent = 0, err = '';
   if (!cur.intro_mid) {
     var txt = '<b>Опрос: ' + h_(cur.title) + '</b>' + (cur.intro ? '\n' + h_(cur.intro) : '') + '\n\nВопросов: ' + cur.q.length + '. Под каждым — три варианта, нажмите один; передумали — нажмите другой.' +
-              '\nОтветы с именами видит только Сотрудник2 Отчество1 — в группе их не видит никто.\nОтвечать до ' + mx_pollMsk(cur.deadline) + ' МСК.';
+              '\nОтветы с именами видит только Сотрудник33 Отчество1 — в группе их не видит никто.\nОтвечать до ' + mx_pollMsk(cur.deadline) + ' МСК.';
     var r0 = mx_sendChat(cid, txt); if (!ok_(r0[0])) return { ok: false, sent: 0, n: cur.q.length, err: 'MAX ' + r0[0] };
     var im = String((((r0[1] || {}).message || {}).body || {}).mid || '-');
     jrmw_('polls', name, null, function (x) { x.intro_mid = im; return x; });
@@ -248,7 +292,6 @@ function mx_pollPublish(cid, title, P) {
   }
   return { ok: !err, sent: sent, n: cur.q.length, err: err };
 }
-/** op post с poll (как post.php mx_post_poll): тот же id ещё раз — опубликован целиком → отказ; оборвался — допубликуются оставшиеся вопросы. */
 function mx_opPoll(q) {
   var ck = mx_pollCheck(q.poll), P = ck[0]; if (!P) return { ok: false, error: 'опрос: ' + ck[1] };
   var f = mx_opGroup(q); if (!f.ok) return f;
@@ -262,7 +305,6 @@ function mx_opPoll(q) {
   if (!r.ok) return { ok: false, error: r.err, title: f.title, sent: r.sent, n: r.n };
   return { ok: true, title: f.title, sent: r.sent, n: r.n, deadline: mx_pollMsk((mx_pollGet(P.id) || {}).deadline || 0) + ' МСК' };
 }
-/** Нажатие кнопки опроса: ответ записывается (повтор заменяет прежний), человеку — «Ответ принят». Имена — только в файле опроса. */
 function mx_pollAnswer(u) {
   var cb = u.callback || {}, cbid = String(cb.callback_id || ''), m = String(cb.payload || '').match(/^poll:([A-Za-z0-9_.-]{1,32}):(\d{1,2}):(\d)$/);
   if (!m) return mx_answerCb(cbid, 'Опрос не найден.');
@@ -282,10 +324,9 @@ function mx_pollAnswer(u) {
   if (r === false) return mx_answerCb(cbid, 'Не получилось записать ответ — нажмите ещё раз.');
   if (res === 'nf') return mx_answerCb(cbid, 'Опрос не найден.');
   if (res === 'closed') return mx_answerCb(cbid, 'Опрос завершён — ответы больше не принимаются.');
-  mx_log('poll', 'опрос ' + id + ': ответ на вопрос ' + (qi + 1) + (res === 'changed' ? ' (изменён)' : ''));   // без имени и варианта
+  mx_log('poll', 'опрос ' + id + ': ответ на вопрос ' + (qi + 1) + (res === 'changed' ? ' (изменён)' : ''));
   mx_answerCb(cbid, (res === 'changed' ? 'Ответ изменён: ' : 'Ответ принят: ') + opt);
 }
-/** Итоги для владельца (HTML MAX): по каждому вопросу — сколько за каждый вариант и кто как ответил. */
 function mx_pollSummary(p) {
   var a = p.a || {}, all = {};
   Object.keys(a).forEach(function (k) { Object.keys(a[k] || {}).forEach(function (u) { all[u] = (a[k][u] || {}).n || u; }); });
@@ -299,13 +340,12 @@ function mx_pollSummary(p) {
   });
   return L.join('\n');
 }
-
-// REDACTED_B64_9 op tgcall: Telegram-скрипт → MAX (перенос relay.php: mx_relay и помощники)
-function mx_tgErr(d) { return { ok: false, error_code: 400, description: String(d) }; }
+function mx_tgErr(d, why) { var o = { ok: false, error_code: 400, description: String(d) }; if (why) o.reason = String(why); return o; }   // 10.12.2026 ревью (tg4): reason — причина отказа словом для бота Telegram
+// 10.12.2026 ревью (tg4): причина отказа личного сообщения словом — quiet (тихие часы, Telegram отложит до утра), ban (запрет по списку),
+//   leader (руководству напоминаний нет), gate (нет допуска / не в группе); бот Telegram по ней решает: отложить или не повторять.
+function mx_dmWhy_(t) { t = String(t || ''); return /тихие часы/.test(t) ? 'quiet' : /запрет по списку|не пишет/.test(t) ? 'ban' : /руководств/.test(t) ? 'leader' : 'gate'; }
 function mx_tgUid(chat) { var c = Number(chat) || 0; return c >= MX_ID_BASE ? c - MX_ID_BASE : 0; }
-/** HTML Telegram → HTML MAX: теги, которых в MAX нет, убираем, текст оставляем. */
 function mx_tgHtml(s) { return String(s || '').replace(/<\/?(tg-spoiler|blockquote|span)[^>]*>/gi, ''); }
-/** Кнопки Telegram → inline_keyboard MAX; обычная клавиатура → кнопки «message»; [] — без кнопок; null — разметки нет. */
 function mx_tgKb(rm) {
   if (!rm || typeof rm !== 'object') return null;
   var rows = [];
@@ -333,7 +373,6 @@ function mx_tgBody(p, textKey) {
   if (p.reply_to_message_id) b.link = { type: 'reply', mid: String(p.reply_to_message_id) };
   return b;
 }
-/** Тексты отправленных зеркалом сообщений (лист mx_sent): чтобы снять кнопки, MAX нужен текст целиком. */
 function mx_tgRemember(mid, body) {
   if (!mid) return;
   try {
@@ -345,22 +384,31 @@ function mx_tgMsgResult(j, chat) {
   var m = (j || {}).message || j || {}, mid = String(((m.body || {}).mid) || '');
   return { message_id: mid, chat: { id: Number(chat), type: 'private' }, date: Math.floor(Number(m.timestamp || Date.now()) / 1000), text: String((m.body || {}).text || '') };
 }
+// 10.12.2026 ревью TG-9: tgcall (sendMessage/sendPhoto/sendDocument) шёл в личку MAX мимо правил op dm. Теперь: человек сам писал боту за 6 ч
+//   (отметка mxin_ в mx_dialog) — это ответ, можно; иначе — допуск mx_dmGate_ (группа + утверждение), а для ключа Рекса ещё и тихие часы 19:00–07:00.
+function mx_tgSendGate_(uid) {
+  var own = mx_ownerUid(); if (own && Number(uid) === own) return null;
+  var asked = false; try { asked = !!CacheService.getScriptCache().get('mxin_' + uid); } catch (x) { asked = false; }
+  if (asked && MX_ACTOR !== 'rex') return null;
+  var rule = typeof mx_dmRules_ === 'function' ? mx_dmRules_(uid, '', {}) : (mx_dmQuietBlock_(uid, {}) ? 'тихие часы 19:00–07:00' : null); if (rule) return rule;   // 10.12.2026 ревью: тихие часы — для всех (не только Рекса), запрет по списку
+  return mx_dmGate_(uid, typeof mx_staffName_ === 'function' ? mx_staffName_(uid) : '');
+}
 function mx_tgSend(chat, body, p) {
   var uid = mx_tgUid(chat); if (!uid) return mx_tgErr('чат не из MAX');
+  var gate = mx_tgSendGate_(uid); if (gate) { mx_log('dm', 'tgcall: личное ' + uid + ' не отправлено — ' + gate); return mx_tgErr('MAX 403: нельзя лично: ' + gate, mx_dmWhy_(gate)); }   // «MAX 403» — отказ окончательный: квитанция снимается, а не висит сутки «неизвестно»
   var qs = { user_id: uid }; if (p.disable_web_page_preview || (p.link_preview_options && p.link_preview_options.is_disabled)) qs.disable_link_preview = 'true';
   var r = api_('POST', '/messages', qs, body);
   if (r[0] === 400 && body.format) { var b2 = {}; Object.keys(body).forEach(function (k) { b2[k] = body[k]; }); b2.text = String(body.text).replace(/<[^>]+>/g, ''); delete b2.format; r = api_('POST', '/messages', qs, b2); }
   if (!ok_(r[0])) return mx_tgErr('MAX ' + r[0] + ': ' + String((r[1] || {}).message || (r[1] || {}).code || ''));
   var res = mx_tgMsgResult(r[1], chat); mx_tgRemember(res.message_id, body); return { ok: true, result: res };
 }
-/** Загрузка файла в MAX: адрес загрузки → файл → токен вложения. */
 function mx_tgUpload(kind, name, bytes) {
   var r = api_('POST', '/uploads', { type: kind }); if (!ok_(r[0]) || !(r[1] || {}).url) return null;
-  var up = UrlFetchApp.fetch(String(r[1].url), { method: 'post', muteHttpExceptions: true, payload: { data: Utilities.newBlob(bytes, 'application/octet-stream', name) } });
+  var up = fm_fetch_(String(r[1].url), { method: 'post', muteHttpExceptions: true, payload: { data: Utilities.newBlob(bytes, 'application/octet-stream', name) } });
   var hc = up.getResponseCode(), u = null; try { u = JSON.parse(up.getContentText()); } catch (x) { u = null; }
   if (hc < 200 || hc >= 300) return null;
-  if (r[1].token) return { token: r[1].token };                       // видео и аудио: токен выдан заранее
-  if (u && typeof u === 'object') return u.token ? { token: u.token } : u;   // фото: {photos:{…}} — как есть
+  if (r[1].token) return { token: r[1].token };
+  if (u && typeof u === 'object') return u.token ? { token: u.token } : u;
   return null;
 }
 function mx_tgSendMedia(p, kind, field) {
@@ -371,14 +419,13 @@ function mx_tgSendMedia(p, kind, field) {
   if (!att) { body.text = (body.text + '\n' + (kind === 'image' ? '(фото — в Telegram-боте)' : '(файл — в Telegram-боте)')).trim(); return mx_tgSend(chat, body, p); }
   body.attachments = [att].concat(body.attachments || []);
   var res = null;
-  for (var i = 0; i < 4; i++) {                                        // файл ещё обрабатывается — MAX просит подождать
+  for (var i = 0; i < 4; i++) {
     res = mx_tgSend(chat, body, p);
     if (res.ok || String(res.description || '').indexOf('not.ready') < 0) return res;
     Utilities.sleep(2000);
   }
   return res;
 }
-/** Метод Telegram → MAX Bot API (перенос mx_relay). */
 function mx_tgcallRaw(method, p) {
   switch (method) {
     case 'sendMessage': return mx_tgSend(p.chat_id || 0, mx_tgBody(p), p);
@@ -390,7 +437,7 @@ function mx_tgcallRaw(method, p) {
     }
     case 'editMessageReplyMarkup': {
       var mid2 = String(p.message_id || ''), s = mid2 ? mx_findRow('mx_sent', mid2, 1) : null;
-      if (!s) return { ok: true, result: true };                        // текста не знаем — кнопки оставляем (правка без текста стёрла бы его)
+      if (!s) return { ok: true, result: true };
       var b2 = { text: String(s.vals[1] || ''), attachments: mx_tgKb(p.reply_markup || {}) || [] }; if (s.vals[2]) b2.format = String(s.vals[2]);
       var r2 = api_('PUT', '/messages', { message_id: mid2 }, b2);
       return ok_(r2[0]) ? { ok: true, result: true } : mx_tgErr('MAX ' + r2[0]);
@@ -416,10 +463,6 @@ function mx_tgcallRaw(method, p) {
   }
   return mx_tgErr('метод ' + method + ' в MAX не поддерживается');
 }
-
-// REDACTED_B64_9 импорт состояния с хостинга (шаг 0 → Google). НЕ запускать до переключения.
-/** Копия «Фабрика — портал/Перенос MAX <id>» (max_move.py) → листы и файлы этого проекта: группы, настройки, владелец, зеркало, опросы, справка,
-    журнал обращений, история групп (hist/<cid>.json и history_all.json → Диск «история»). Повторный запуск ничего не дублирует. → {ok, done:[…], skipped:[…]}. */
 function mx_importState(id) {
   id = String(id || 'max-2026-11-04'); if (!/^[\w.-]{3,40}$/.test(id)) return { ok: false, error: 'id' };
   var t0 = Date.now(), mv = moveImport_(id); if (!mv.ok && !mv.done) return { ok: false, error: 'копия не принята: ' + (mv.err || (mv.bad || []).join('; ')) };
@@ -427,16 +470,13 @@ function mx_importState(id) {
   var done = [], skipped = [], key = kcmdBytes_(), man = null;
   try { var mi = folder_(MOVE_PARENT + '/Перенос MAX ' + id).getFilesByName('manifest.bin'); man = mi.hasNext() && key ? JSON.parse(t14open_(key, mi.next().getBlob().getDataAsString()) || 'null') : null; } catch (x) { man = null; }
   var files = ((man || {}).files || []).map(function (f) { return String(f.name || ''); });
-  // GPT B4 (05.11): контрольная точка по id копии (файл move/_state.json: applied[id][раздел]) — повтор того же импорта разделы groups/owner/mirror/
-  // settings/hello/polls/grp_owner не применяет второй раз (настройки и включённость групп, изменённые после переключения, не затираются),
-  // продолжается только история (она идемпотентна по mid). Новая копия (другой id) применяет всё — это новое состояние с хостинга.
   var ck = jget_('move', '_state.json', { applied: {} }); ck.applied = ck.applied || {}; var ap = ck.applied[id] = ck.applied[id] || {};
   function once(sec, fn) { if (ap[sec]) { skipped.push(sec + ': уже применено из ' + id); return; } fn(); ap[sec] = new Date().toISOString(); jput_('move', '_state.json', ck); }
   function J(name) { var t = st_moveText(name); if (t === null) return null; try { return JSON.parse(t); } catch (x) { skipped.push(name + ': не JSON'); return null; } }
-  var g = J('max/groups.json');                                        // группы: on/appr/channel/title
+  var g = J('max/groups.json');
   if (g) once('groups', function () { Object.keys(g).forEach(function (cid) { var e = g[cid] || {}; if (!/^-?\d+$/.test(cid)) return; var appr = !('appr' in e) || !!e.appr, on = appr && (!('on' in e) || !!e.on);
     mx_groupSave(cid, { title: String(e.title || ''), on: on, appr: appr, channel: !!e.channel }); }); done.push('groups: ' + Object.keys(g).length); });
-  var cfg = J('max/config.json');                                      // владелец (OWNER_UID, если ещё не привязан), зеркало, настройки фраз/адресатов (секретов в копии нет)
+  var cfg = J('max/config.json');
   if (cfg) once('config', function () {
     var ou = Number((cfg.owner || {}).user_id || 0);
     if (ou && !mx_ownerUid()) { P_().setProperty('OWNER_UID', String(ou)); done.push('owner'); } else if (ou) skipped.push('owner: уже привязан в Google — не заменён');
@@ -445,23 +485,23 @@ function mx_importState(id) {
     Object.keys(st).forEach(function (k) { if (k in d) { mx_setPut(k, st[k]); ns++; } });
     done.push('settings: ' + ns);
   });
-  var hello = J('max/hello.json');                                     // справка раз в 12 ч — последние 300
+  var hello = J('max/hello.json');
   if (hello) once('hello', function () { var H = Object.keys(hello).sort(function (a, b) { return hello[b] - hello[a]; }).slice(0, 300); H.forEach(function (u) { if (!mx_findRow('mx_hello', String(u), 1)) mx_appendObj('mx_hello', { uid: String(u), t: new Date(Number(hello[u]) * 1000) }); }); done.push('hello: ' + H.length); });
-  var np = 0;                                                          // опросы — файлы max/polls/<id>.json (имена — из manifest)
+  var np = 0;
   files.forEach(function (nm) { if (nm.indexOf('max/polls/') !== 0) return; var p = J(nm); if (p && p.id && !mx_pollGet(p.id)) { jput_('polls', mx_pollId(p.id) + '.json', p); np++; } }); if (np) done.push('polls: ' + np);
-  var go = st_moveText('max/grp_owner.jsonl');                         // журнал обращений к владельцу — последние 1000 строк, без дублей по (k, ts, cid, mid, uid)
+  var go = st_moveText('max/grp_owner.jsonl');
   if (go !== null) once('grp_owner', function () {
     var have = {}; mx_rows('mx_grp_owner').forEach(function (r) { have[mx_grpKey(r)] = 1; });
     var L = go.split('\n').filter(Boolean).slice(-1000), n = 0;
     L.forEach(function (line) { try { var o = JSON.parse(line); if (o && o.k && !have[mx_grpKey(o)]) { have[mx_grpKey(o)] = 1; mx_grpLog(o); n++; } } catch (x) {} });
     done.push('grp_owner: ' + n);
   });
-  var nh = 0, late = false;                                            // история: hist/<cid>.json ({title, msgs:{mid: norm_msg}}) и history_all.json → Диск «история» помесячно
+  var nh = 0, late = false;
   files.forEach(function (nm) {
     if (!/^max\/hist\/-?\d+\.json$/.test(nm) && nm !== 'max/history_all.json') return;
-    if (Date.now() - t0 > 270000) { late = true; return; }           // не влезаем в 6 минут — остальное при повторном запуске (повтор ничего не дублирует)
+    if (Date.now() - t0 > 270000) { late = true; return; }
     var h = J(nm); if (!h || !h.msgs) return;
-    var cid = nm === 'max/history_all.json' ? String(h.cid || '-100000000004') : nm.replace(/^max\/hist\/|\.json$/g, ''), title = String(h.title || mx_groupTitle(cid));
+    var cid = nm === 'max/history_all.json' ? String(h.cid || '-900000083') : nm.replace(/^max\/hist\/|\.json$/g, ''), title = String(h.title || mx_groupTitle(cid));
     nh += mx_histImport(cid, title, Object.keys(h.msgs).map(function (k) { return h.msgs[k]; }), key);
   });
   if (nh) done.push('history: ' + nh);
@@ -469,10 +509,7 @@ function mx_importState(id) {
   mx_log('import', 'импорт ' + id + ': ' + done.join(', ') + (skipped.length ? '; пропущено: ' + skipped.join('; ') : ''));
   return { ok: true, done: done, skipped: skipped };
 }
-/** Стабильный ключ записи журнала обращений (строка листа или запись grp_owner.jsonl): k | ts | cid | mid | uid. */
 function mx_grpKey(o) { return [o.k, Number(o.ts) || 0, String(o.cid || ''), String(o.mid || ''), String(o.uid || '')].join('|'); }
-/** Записи norm_msg хостинга → файлы «история/<группа>/<ГГГГ-ММ>.bin» (пакет на месяц; в уже существующий файл дописываются только записи
-    с новыми mid — hist/<cid>.json и history_all.json пересекаются, повторный импорт ничего не дублирует). → сколько записей добавлено. */
 function mx_histImport(cid, title, msgs, key) {
   if (!key) return 0;
   var by = {}, n = 0;
@@ -495,9 +532,6 @@ function mx_histImport(cid, title, msgs, key) {
   });
   return n;
 }
-
-// Durable send receipt: pending means unknown, never permission to send again.
-// No ScriptLock is held while calling MAX API.
 function mx_tgcallDo(method, p) {
   p = p || {};
   var id = String(p._g4fx || '');
@@ -533,7 +567,6 @@ function mx_tgcallDo(method, p) {
     }
     ps.setProperty(key, JSON.stringify({ hash: hash, until: now + 86400000 }));
   } catch (e) {
-    // No MAX request has been started. A later attempt must obtain a receipt first.
     console.log('mxsend receipt_store_retry ' + key.slice(-12));
     return retry('receipt_store_unavailable');
   } finally { lock.releaseLock(); }
@@ -545,7 +578,6 @@ function mx_tgcallDo(method, p) {
   if (lock.tryLock(1000)) {
     try {
       if (r && r.ok) {
-        // Store identifiers only. Whole reply text can exhaust ScriptProperties.
         var result = r.result || {}, packed = { ok: true, result: {
           message_id: String(result.message_id || ''), chat: { id: Number(p.chat_id) },
           date: Number(result.date) || 0
@@ -556,15 +588,10 @@ function mx_tgcallDo(method, p) {
     } catch (e) { console.log('mxsend receipt_finish_failed ' + key.slice(-12)); }
     finally { lock.releaseLock(); }
   } else { console.log('mxsend receipt_finish_busy ' + key.slice(-12)); }
-  // A successful API response remains successful even if persisting it failed.
-  // Its pending receipt still prevents an automatic duplicate after response loss.
   if (r && r.ok) return r;
   if (rejected && Number(match[1]) === 429 && cleared) return retry('max_rate_limit', 429);
   return rejected && cleared ? r : uncertain();
 }
-
-/** 16.11.2026, Т. В.: «Закрепи поручения в группах». {op:'pin', g|cid, mid, notify?} — закрепить сообщение бота в шапке группы
- *  (прежнее закреплённое MAX заменяет само). {op:'pin', g|cid, off:true} — снять закреп. */
 function mx_opPin(q) {
   var f = mx_opGroup(q); if (!f.ok) return f;
   if (q.off) { var d = api_('DELETE', '/chats/' + f.cid + '/pin'); mx_log('post', mx_actorName_() + ' → снят закреп в «' + f.title + '»'); return { ok: ok_(d[0]), code: d[0], title: f.title }; }
@@ -573,8 +600,6 @@ function mx_opPin(q) {
   mx_log('post', mx_actorName_() + ' → закреп в «' + f.title + '» (' + mid.slice(0, 20) + '…) ' + r[0]);
   return { ok: ok_(r[0]), code: r[0], title: f.title };
 }
-
-/** {op:'edit', g|cid, mid, text} — заменить текст сообщения бота в группе (HTML, как post). Только своё сообщение (чужое MAX не даст). */
 function mx_opEdit(q) {
   var f = mx_opGroup(q); if (!f.ok) return f;
   var mid = String(q.mid || ''), text = String(q.text || '').trim();

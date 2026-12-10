@@ -41,7 +41,11 @@ ivkey = hmac.new(master, b'iv-derivation', hashlib.sha256).digest()
 aes = AESGCM(master)
 # 15.11.2026: доступ по группам (access.py, build/access_map.json) — страницы групп шифруются ключом набора групп, а не ключом сайта
 import access as ACC
-AMAP = ACC.load_map(); ACC_ON = ACC.is_on(AMAP)
+# 10.12.2026 (ревью SITE-5): нет карты доступа (новая среда) — сборка без групп; включены группы (T14_ACCESS=1), а карты нет — остановка с понятной причиной
+AMAP = ACC.load_map() if os.path.exists(ACC.MAP) else {}
+if not AMAP and os.environ.get('T14_ACCESS') == '1': sys.exit('STOP: T14_ACCESS=1, а карты доступа нет (' + ACC.MAP + ')')
+if not AMAP: print('карта доступа не найдена (' + ACC.MAP + ') — сборка без групп')
+ACC_ON = ACC.is_on(AMAP) if AMAP else False
 if ACC_ON and ACC.ensure_secret(S): ACCT.save_enc_secret(S, SECRET)
 SETK = {}
 def set_aes(sid):
@@ -78,11 +82,12 @@ for root, _, names in os.walk(SRC):
     for n in names:
         rel = os.path.relpath(os.path.join(root, n), SRC).replace(os.sep, '/')
         if rel in SKIP or rel.startswith(PUBLIC_DIRS): continue
-        if re.search(r'\.before[-_]|\.(bak|orig)$', n) or n.startswith('_mock'): continue   # 21.11.2026 (аудит): резервные копии и макеты не публикуются
+        if re.search(r'\.before[-_]|\.(bak|orig)$|\.(html|js|css|json)\.(?!gz$|br$)\w+$', n) or n.startswith('_mock') or re.search(r'(^|/)_before', rel): continue   # 10.12.2026 (аудит): и «_before0812.html», папки «_before_…/»   # 21.11.2026 (аудит): резервные копии и макеты не публикуются
         data = pathlib.Path(os.path.join(root, n)).read_bytes()
         if not data: continue   # пустой файл — не публикуем
         if n.endswith('.html') and b'applink.js' not in data:   # 21.11.2026 (аудит): строка «Приложение для Android» — при сборке, а не в Service Worker на каждом переходе
             _i = data.rfind(b'</body>'); _tag = b'<script src="applink.js?v=20261025" defer></script>'
+            if _i >= 0 and data.rfind(b'<script', 0, _i) > data.rfind(b'</script', 0, _i): _i = -1   # 10.12.2026: «</body>» внутри кода скрипта (t/b3d) — вставка ломала скрипт; тогда в конец
             data = data[:_i] + _tag + data[_i:] if _i >= 0 else data + _tag
         sid = ACC.set_of(rel, AMAP) if ACC_ON else None
         fa, fiv = set_aes(sid) if sid else (aes, ivkey)
@@ -92,7 +97,7 @@ for root, _, names in os.walk(SRC):
         pathlib.Path(f'{OUT}/b/{name}').write_bytes(blob)
         files[rel] = [name, mime(rel), len(data)] + ([sid] if sid else [])
         # 29.11.2026 (агент skorost, Т. В.: «на 1–2 Мбит/с должно летать»): рядом — сжатая копия (gzip, mtime 0 — то же содержимое даёт тот же блок).
-        #   Зашифрованное хостинг не сжимает: sales.html 1,3 МБ → 0,23 МБ, весь сайт для телефона ~16 → ~4 МБ текста. Сотрудник3 Service Worker берёт
+        #   Зашифрованное хостинг не сжимает: sales.html 1,3 МБ → 0,23 МБ, весь сайт для телефона ~16 → ~4 МБ текста. Сотрудник2 Service Worker берёт
         #   сжатый блок (map.z), прежний — как раньше f[0]. Выключить: FABRIKA_GZ=0.
         if GZ_ON and len(data) > 1024 and os.path.splitext(n)[1].lower() in GZ_EXT:
             zd = gzip.compress(data, compresslevel=9, mtime=0)
@@ -172,20 +177,44 @@ _core = pathlib.Path('/home/claude/build/acct/acct_core.js').read_text(encoding=
 if '__ACCT' in login or '</script' in _core.lower(): raise SystemExit('build_enc: в странице входа остался __ACCT или </script в acct_core.js')
 _ALLF = list(files.values()) + [v for _d in _pm.values() for v in _d.values()]
 _SETS = sorted({f[3] for f in _ALLF if len(f) > 3}); _PG = ACC.people_groups(KR) if ACC_ON else {}
+# 10.12.2026 (ревью P3-22): Service Worker принимает id набора только вида «sales», «prod+sales» (validSetId в enc_sw.js) — иное он молча отбросит
+_BADSET = [x for x in _SETS if not re.fullmatch(r'[a-z0-9_]+(\+[a-z0-9_]+)*', x) or len(x) > 120]
+if _BADSET: sys.exit('STOP: имена групп в карте доступа — только латиница a-z, цифры и «_» (иначе телефоны не откроют разделы): ' + ', '.join(_BADSET))
 nk = ACCT.write_keyring(OUT, master, KR, (lambda uid: ACC.payload(master, _PG.get(uid), _SETS, S, AMAP)) if ACC_ON else None) if ACFG else 0
 if ACC_ON: print('group sets:', _SETS, '| people with groups:', len(_PG))
 print('personal keys k/*.bin:', nk)
 login = login.replace('<head>\n', f'<head>\n<base href="{BASE}">\n', 1)
 for n in ('index.html', 'login.html', '404.html'): pathlib.Path(f'{OUT}/{n}').write_text(login, encoding='utf-8')
 # 27.11.2026: действующая страница входа (вход через MAX, личные входы) — app_build/public_live; полная сборка её не затирает (26.11 затёрла)
+# 10.12.2026 (ревью P3-18): только в настоящей сборке (не стенд, base «/», личные входы включены) — стенды и сборки с другим base получают
+#   собранную страницу (свой пароль, свой base). В живую страницу заново вставляются текущие acct_core.js, соль и настройки входа —
+#   правки входа доходят до неё сами (раньше копия жила своей жизнью). Якорь не нашёлся — копия как раньше и предупреждение.
 _PL = pathlib.Path('/home/claude/app_build/public_live')
+def _live_login(L):
+    _c0 = '/* «Фабрика» — личные входы на телефоне (22.10.2026)'; _c1 = '})(window);'
+    if L.count(_c0) != 1 or not _core.startswith(_c0) or _core.count(_c1) != 1: return None
+    i = L.index(_c0); j = L.index(_c1, i) + len(_c1); L = L[:i] + _core.rstrip() + L[j:]
+    L, n1 = re.subn(r"var SALT = '[0-9a-f]+', ITER = \d+,", lambda m: "var SALT = '%s', ITER = %d," % (S['salt'], int(S['iter'])), L)
+    L, n2 = re.subn(r'<script>window\.T14_ACCT_CFG = \{.*?\};</script>', lambda m: '<script>window.T14_ACCT_CFG = ' + json.dumps(ACFG) + ';</script>', L)
+    L, n3 = re.subn(r'<base href="[^"]*">', lambda m: '<base href="%s">' % BASE, L, count=1)
+    return L if (n1, n2, n3) == (1, 1, 1) else None
 if (_PL / 'login.html').is_file() and b'mxreq' in (_PL / 'login.html').read_bytes():
-    for n in ('index.html', 'login.html', '404.html'): shutil.copy2(_PL / 'login.html', f'{OUT}/{n}')
-    print('страница входа: из public_live (вход через MAX)')
+    # 10.12.2026 (контроль сайта): личные входы в этой сборке выключены (build_host.sh: сервер входов не ответил на pull → нет T14_ACCT_URL) —
+    #   живая страница копируется КАК ЕСТЬ (в ней свои настройки личных входов и вход через MAX); собранная без ACFG оставила бы людей без входа
+    _LL = _live_login(pathlib.Path(_PL / 'login.html').read_text(encoding='utf-8')) if (not STAND and BASE == '/' and ACFG) else None
+    if _LL:
+        for n in ('index.html', 'login.html', '404.html'): pathlib.Path(f'{OUT}/{n}').write_text(_LL, encoding='utf-8')
+        print('страница входа: из public_live (вход через MAX), acct_core.js и настройки входа — текущие')
+    elif not STAND and BASE == '/':
+        for n in ('index.html', 'login.html', '404.html'): shutil.copy2(_PL / 'login.html', f'{OUT}/{n}')
+        print(('ВНИМАНИЕ: в public_live/login.html не нашлись якоря' if ACFG else 'личные входы в этой сборке выключены (нет связи с сервером входов)')
+              + ' — страница входа из public_live скопирована как есть (acct_core.js в ней может быть старым)')
+    else: print('страница входа: собранная (стенд или base ' + BASE + ') — public_live не подставляется')
 # 09.12.2026: «Загрузить на устройство» — общий кусок sw_offline.js (как в pwa_sw.js) и размер полной загрузки (всё, кроме fsu/; данные st/ — ещё ≈5 МБ)
 _OP = [v for k, v in list(files.items()) + [(k, v) for _d in _pm.values() for k, v in _d.items()] if not k.startswith('fsu/')]
 OFFPLAN = json.dumps({'n': len(_OP), 'mb': round(sum(v[2] for v in _OP) / 1e6)})
-pathlib.Path(f'{OUT}/sw.js').write_text(pathlib.Path(f'{ENC}/enc_sw.js').read_text(encoding='utf-8').replace('/*__OFFLINE__*/', pathlib.Path(f'{B}/sw_offline.js').read_text(encoding='utf-8')).replace('__OFFPLAN__', OFFPLAN).replace('__VERSION__', VERSION), encoding='utf-8')
+import sw_render as _SWR   # 10.12.2026 (ревью P4-50): метки sw.js подставляет общая функция — её же зовёт tools/live_patch.py
+pathlib.Path(f'{OUT}/sw.js').write_text(_SWR.render_sw(pathlib.Path(f'{ENC}/enc_sw.js').read_text(encoding='utf-8'), VERSION, OFFPLAN, pathlib.Path(f'{B}/sw_offline.js').read_text(encoding='utf-8')), encoding='utf-8')
 shutil.copy(f'{SRC}/manifest.webmanifest', f'{OUT}/manifest.webmanifest')
 shutil.copytree(f'{SRC}/icons', f'{OUT}/icons')
 pathlib.Path(f'{OUT}/.nojekyll').write_text('')

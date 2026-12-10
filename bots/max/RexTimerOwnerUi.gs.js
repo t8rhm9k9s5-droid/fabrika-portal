@@ -1,13 +1,9 @@
-/* OFFLINE CANDIDATE. Only scheduled MAX handler entry gates; no global bot stop.
- * A single bounded property commits pause state and operation receipt together.
- * Private helpers end in _. Existing rxb_owner_ must check active AND effective owner.
- */
 var RCOT_KEY_ = 'REX_TIMER_OWNER_V1';
 function rcot_fail_() { throw new Error('Timer control rejected'); }
 function rcot_exact_(o, keys) { return o && typeof o==='object' && !Array.isArray(o) && Object.keys(o).sort().join('|')===keys.slice().sort().join('|'); }
 function rcot_id_(s) { return typeof s==='string' && /^[a-f0-9-]{36}$/.test(s); }
 function rcot_int_(n) { return Number.isSafeInteger(n) && n>=0; }
-function rcot_preview_(o) { return JSON.stringify({version:1,id:o.id,expected_revision:o.base,paused:o.paused,issued_at:o.at,expires_at:o.until,scope:'tm_tick + tm_tickMinute; только новые запуски',consequence:o.paused?'Сотрудник6 плановые запуски пропускаются; вебхуки и начатые процессы продолжаются.':'Очередь может продолжить отправки; возможна накопившаяся работа, пропущенные запуски и дубли не исключены.'}); }
+function rcot_preview_(o) { return JSON.stringify({version:1,id:o.id,expected_revision:o.base,paused:o.paused,issued_at:o.at,expires_at:o.until,scope:'tm_tick + tm_tickMinute; только новые запуски',consequence:o.paused?'Сотрудник2 плановые запуски пропускаются; вебхуки и начатые процессы продолжаются.':'Очередь может продолжить отправки; возможна накопившаяся работа, пропущенные запуски и дубли не исключены.'}); }
 function rcot_validOp_(o) {
   return rcot_exact_(o,['id','base','paused','at','until','approved']) && rcot_id_(o.id) && rcot_int_(o.base) &&
     typeof o.paused==='boolean' && typeof o.approved==='boolean' && rcot_int_(o.at) && rcot_int_(o.until) && o.until-o.at===120000;
@@ -33,7 +29,6 @@ function rcot_read_() {
 function rcot_locked_(f) { var lock=LockService.getScriptLock(); if(!lock.tryLock(5000)) rcot_fail_(); try{return f();}finally{lock.releaseLock();} }
 function rcot_write_(s) {
   var raw=JSON.stringify(s); if(raw.length>7500) rcot_fail_();
-  // Never retry a write with unknown outcome. Caller must read status.
   try { PropertiesService.getScriptProperties().setProperty(RCOT_KEY_,raw); }
   catch(e) { return {state:'unknown',automatic_retry:false}; }
   try { if(PropertiesService.getScriptProperties().getProperty(RCOT_KEY_)===raw) return {state:'confirmed'}; }catch(e){}
@@ -84,8 +79,6 @@ function rcot_operationStatus(id) {
     return {state:'unknown_or_evicted',id:id,automatic_retry:false};
   }catch(e){return {state:'unknown',id:id,automatic_retry:false};}
 }
-// FIRST executable statement in both timer handlers. Missing state retains behavior.
-// Does not require a browser session. Corrupt/unreadable state stops new ticks safely.
 function rcot_timersPaused_(){try{return rcot_read_().paused;}catch(e){return true;}}
 function rcot_render_(){
   rxb_owner_();
@@ -100,7 +93,7 @@ function rcot_html_(){return `<!doctype html><html lang="ru"><meta charset="utf-
 let op=null,busy=false;const el=id=>document.getElementById(id);
 function controls(){['refresh','pause','resume'].forEach(id=>el(id).disabled=busy);el('approve').disabled=busy||!op||op.state!=='prepared';el('apply').disabled=busy||!op||op.state!=='approved';el('check').disabled=busy||!op;}
 function call(name,args,done){if(busy)return;busy=true;controls();google.script.run.withSuccessHandler(r=>{busy=false;done(r);controls();}).withFailureHandler(()=>{busy=false;if(op)op.state='unknown';el('result').textContent='Исход неизвестен или запрос отклонён. Автоповтора нет. Проверьте исход операции и статус.';controls();})[name](...args);}
-function status(){call('rcot_status',[],r=>{el('status').textContent=r.valid?('Сохранённая настройка новых плановых запусков: '+(r.paused?'ПАУЗА':'РАЗРЕШЕНЫ')+'; версия '+r.revision):'Состояние недоступно или повреждено. Сотрудник6 запуски блокируются.';if(!op&&r.pending){op={id:r.pending.id,preview:r.pending.preview,state:'unknown'};el('preview').textContent=op.preview;el('result').textContent='Найдена предыдущая операция. Проверьте её исход.';}});}
+function status(){call('rcot_status',[],r=>{el('status').textContent=r.valid?('Сохранённая настройка новых плановых запусков: '+(r.paused?'ПАУЗА':'РАЗРЕШЕНЫ')+'; версия '+r.revision):'Состояние недоступно или повреждено. Сотрудник2 запуски блокируются.';if(!op&&r.pending){op={id:r.pending.id,preview:r.pending.preview,state:'unknown'};el('preview').textContent=op.preview;el('result').textContent='Найдена предыдущая операция. Проверьте её исход.';}});}
 function prepare(paused){call('rcot_prepare',[paused],r=>{op=r;el('preview').textContent=r.preview;el('result').textContent=r.state==='prepared'?'Проверьте изменение и последствия выше. Затем отдельно одобрите и примените.':'Исход подготовки неизвестен. Проверьте операцию.';});}
 el('refresh').onclick=status;el('pause').onclick=()=>prepare(true);el('resume').onclick=()=>prepare(false);
 el('approve').onclick=()=>call('rcot_approve',[op.id,op.preview],r=>{op.state=r.state;el('result').textContent=r.state==='approved'?'Одобрено, но ещё не применено.':'Исход неизвестен. Проверьте операцию.';});

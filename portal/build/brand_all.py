@@ -99,7 +99,7 @@ def pretty(rel):
 
 def entity(rel, title):
     s = (rel + ' ' + title).lower()
-    if re.search(r'\bfts\b|_fts|fts_|фтс|фабрика торговых', s): return 'fts', 'ООО «ФТС»'
+    if re.search(r'\bfts\b|_fts|fts_|фтс|фабрика торговых', s): return 'fts', 'ООО «Фабрика торговых систем»'   # 10.12.2026 (ревью P4-28): полное название в подвале, как в docs2pdf.brand_dog
     if re.search(r'zhps|_zps|zps_|_jps|jps_|жпс|жилпромсервис', s): return 'zps', 'ЗАО «Жилпромсервис»'
     return 'fab', 'ГК «Фабрикант»'
 
@@ -194,7 +194,7 @@ def no800_pdf(path):
     return n
 
 
-# REDACTED_B64_10 PDF
+# REDACTED_B64_1 PDF
 def brand_pdf(src, dst, title, ent, external, fab=None):
     import pymupdf
     S = pymupdf.open(src)
@@ -258,7 +258,7 @@ def brand_pdf(src, dst, title, ent, external, fab=None):
     return n
 
 
-# REDACTED_B64_10 Word
+# REDACTED_B64_1 Word
 def brand_docx(src, dst, title, ent, fab=None):
     from docx import Document
     from docx.shared import Mm, Pt, RGBColor
@@ -363,13 +363,13 @@ def brand_docx(src, dst, title, ent, fab=None):
     d.save(dst)
 
 
-# REDACTED_B64_10 Excel (LibreOffice UNO)
+# REDACTED_B64_1 Excel (LibreOffice UNO)
 class LO:
     def __init__(self):
         self.prof = tempfile.mkdtemp(prefix='lo_brand_')
         self.port = 2017
         self.proc = subprocess.Popen(['soffice', '-env:UserInstallation=file://' + self.prof, '--headless', '--invisible', '--norestore',
-                                      '--nologo', '--accept=socket,host=10.0.0.6,port=%d;urp;' % self.port],
+                                      '--nologo', '--accept=socket,host=127.0.0.1,port=%d;urp;' % self.port],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         import uno
         self.uno = uno
@@ -377,7 +377,7 @@ class LO:
         res = local.ServiceManager.createInstanceWithContext('com.sun.star.bridge.UnoUrlResolver', local)
         for _ in range(60):
             try:
-                self.ctx = res.resolve('uno:socket,host=10.0.0.6,port=%d;urp;StarOffice.ComponentContext' % self.port); break
+                self.ctx = res.resolve('uno:socket,host=127.0.0.1,port=%d;urp;StarOffice.ComponentContext' % self.port); break
             except Exception: time.sleep(0.5)
         else: raise RuntimeError('LibreOffice не запустился')
         self.desk = self.ctx.ServiceManager.createInstanceWithContext('com.sun.star.frame.Desktop', self.ctx)
@@ -434,9 +434,9 @@ def brand_sheet(lo, src, dst, title, ent, fab=None):
             line = BorderLine2(); line.OuterLineWidth = 50; line.LineWidth = 50; line.Color = 0x8C8C8C
             sh.getCellRangeByPosition(0, 2, last, 2).BottomBorder = line
             c = sh.getCellByPosition(0, 1); c.setString(title); c.CharHeight = 12; c.CharWeight = 150; c.CharColor = 0x1C1C1E
-            c.VertJustify = 2
+            c.VertJustify = 2; c.HoriJustify = 1   # 10.12.2026: заголовок PDF-копии обрезан слева — выравнивание влево
             c = sh.getCellByPosition(0, 2); c.setString(ent[1] + '  ·  ' + CONTACTS + (('  ·  ' + fab) if fab else '')); c.CharHeight = 8; c.CharColor = 0x6E6E73
-            c.VertJustify = 1
+            c.VertJustify = 1; c.HoriJustify = 1
             c = sh.getCellByPosition(last, 0); c.setString('fabrikant.su'); c.CharHeight = 8; c.CharColor = 0x6E6E73; c.HoriJustify = 3; c.VertJustify = 2
             # логотип
             g = gp.queryGraphic((lo.P('URL', lo.uno.systemPathToFileUrl(BR + 'logo-h.png')),))
@@ -498,7 +498,7 @@ def has_mark(p):
     except Exception: return False
 
 
-# REDACTED_B64_10 main
+# REDACTED_B64_1 main
 def plan():
     T = titles()
     todo = []

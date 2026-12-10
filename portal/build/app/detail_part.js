@@ -165,7 +165,7 @@ function buildDet(b){
     root.traverse(o => { if (o.isMesh) pickables.push(o); }); bMeshes[b.k] = root; return;
   }
   const D = b.det, P = b.poly, n = P.length, g0 = gy(b.base - (b.stack || 0)) + (b.stack || 0), R = D.roof || {t:'flat'};
-  const PR = (R.rect && R.rect.length === 4) ? R.rect : P;   // 09.12.2026: R.rect — 4 угла кровли, когда контур стен не четырёхугольник (стены идут по b.poly)
+  const PR = (R.rect && R.rect.length === 4) ? (typeof hEditXf === 'function' ? R.rect.map(hEditXf(b).f) : R.rect) : P;   // 09.12.2026: R.rect — 4 угла кровли, когда контур стен не четырёхугольник (стены идут по b.poly); 10.12.2026 (ревью, 3dplan2): углы кровли едут за правкой «сдвиг/поворот», как контур (b43)
   const prof = R.t === 'basilica' || R.t === 'prof', PF = prof ? dProf(b, R, P) : null;   // 09.12.2026: кровля по поперечному профилю (dProf)
   const pitched = prof || ((R.t === 'gable' || R.t === 'arch' || R.t === 'shed' || R.t === 'hip' || R.t === 'multi') && PR.length === 4);   // 09.12.2026: + shed (односкатная), hip (вальмовая)
   const H = b.h, eave = prof ? PF.zmin : pitched ? Math.min(R.eave || H - 1.5, H) : H;

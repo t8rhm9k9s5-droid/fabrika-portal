@@ -4,7 +4,7 @@ sys.path.insert(0, '/home/claude/fabrika/tools'); import live_get as g
 B = os.path.realpath('/home/claude/build/fsu'); fm = g.fmap()
 codes = sorted({os.path.basename(f)[:-5] for d in glob.glob('/home/claude/app_build/patch/2511*/plain/fsu/n/d/p') for f in glob.glob(d + '/*.json')})
 lose = []; same = 0
-def keys(c): return {x.get('k') for x in (c.get('ph') or [])} | {v for v in (c.get('th') or {}).values() if isinstance(v, str)} | {v for v in (c.get('th2') or {}).values() if isinstance(v, str)} | ({c['in']} if isinstance(c.get('in'), str) else set())
+def keys(c): return {x.get('k') for x in (c.get('ph') or [])} | {v for v in (c.get('th') or {}).values() if isinstance(v, str)} | {v for v in (c.get('th2') or {}).values() if isinstance(v, str)} | ({c['in']} if isinstance(c.get('in'), str) else set()) | {x.get('k') for x in (c.get('in') or []) if isinstance(x, dict)}   # ревью 10.12 (P3-34): интерьеры — список {k:…}
 for c in codes:
     L = json.loads(g.read('fsu/n/d/p/%s.json' % c)); p = os.path.join(B, 'n/d/p/%s.json' % c)
     if not os.path.exists(p): lose.append((c, 'карточки нет в сборке')); continue

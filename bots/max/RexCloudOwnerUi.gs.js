@@ -1,7 +1,3 @@
-/* OFFLINE CANDIDATE. Owner Google session only. No new keys, scopes or schedulers.
- * This page controls only the Rex/Claude operator gate, not business automation.
- * Add one doGet branch on a NEW owner-only deployment of this same GAS project.
- */
 function rcow_gate_(c, bot, target) {
   return rcj_withLock_(c.journal, function(s) { return rcq_read_(s, bot, target); });
 }
@@ -101,7 +97,7 @@ function rcow_render_() {
 <p><b>Пауза новых отправок и ответов Рекса и Claude в выбранном чате.</b> Чтение и проверка состояния остаются доступны. Она не выключает бизнес-бота, расписания, пересылки или обработку групп. Уже начатые операции могут завершиться. Эта страница не отправляет сообщения и не выкладывает код.</p>
 <label>Исполнитель <select id="actor"><option value="rex">Рекс</option><option value="claude">Claude</option></select></label>
 <label>Бот <select id="bot"><option value="max">MAX</option><option value="telegram">Telegram</option></select></label>
-<label>ID разрешённого чата <input id="target" value="678987782" inputmode="numeric" autocomplete="off"></label>
+<label>ID разрешённого чата <input id="target" value="900000092" inputmode="numeric" autocomplete="off"></label>
 <button id="statusBtn">Проверить состояние команд помощника</button>
 <label>Изменение <select id="action"><option value="queue.pause">Приостановить команды помощника</option><option value="queue.resume">Разрешить команды помощника</option></select></label>
 <button id="prepare">1. Проверить изменение</button><button id="approve" disabled>2. Одобрить изменение</button><button id="execute" disabled>3. Выполнить изменение</button>

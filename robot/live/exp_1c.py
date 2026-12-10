@@ -154,14 +154,21 @@ def run(L, SITE, CFG, log, jload, jsave, publish, budget=BUDGET):
             full = set(k for k, h in st['hdr'].items() if not ROBOT.match(h['fr'] or ''))
             for g in groups.values():
                 for h in sorted(g, key=lambda h: h['t'])[-2:]: full.add(str(h['u']))
-            want = sorted((int(k) for k in st['hdr'] if k not in st['msgs']), reverse=True)
+            uset = set(str(u) for u in uids)                 # 10.12.2026 ревью NEW-7: письма, которых уже нет в ящике (нет в поиске), не ждём
+            want = sorted((int(k) for k in st['hdr'] if k not in st['msgs'] and k in uset and k not in st.get('gone', {})), reverse=True)
+            bmiss = st.setdefault('bmiss', {})
             for u in want:
                 if time.time() - t0 > budget: pending = True; break
                 h = st['hdr'][str(u)]
                 if str(u) in full and h['sz'] < MAX_MSG: typ, d = M.uid('FETCH', str(u), '(BODY.PEEK[])')
                 else: typ, d = M.uid('FETCH', str(u), '(BODY.PEEK[TEXT]<0.20000>)')
                 got = next((x[1] for x in d or [] if isinstance(x, tuple)), None)
-                if typ != 'OK' or got is None: pending = True; continue   # F4-06: письмо не пришло — не записываем пустым, повтор позже
+                if typ != 'OK' or got is None:                # F4-06: письмо не пришло — не записываем пустым, повтор позже
+                    bmiss[str(u)] = bmiss.get(str(u), 0) + 1      # 10.12.2026 ревью NEW-7: как на шаге 1 — после 3 промахов письмо считается исчезнувшим
+                    if bmiss[str(u)] >= 3: st.setdefault('gone', {})[str(u)] = res['t']; bmiss.pop(str(u), None)
+                    else: pending = True
+                    continue
+                bmiss.pop(str(u), None)
                 body = got or b''
                 row = dict(h, a=[], full=str(u) in full)
                 if str(u) in full and h['sz'] < MAX_MSG:
@@ -191,7 +198,8 @@ def run(L, SITE, CFG, log, jload, jsave, publish, budget=BUDGET):
                 st['msgs'][str(u)] = row
             # 16.11.2026 (R5-03): «собрано» — только если каждый найденный поиском UID есть в заголовках (или признан исчезнувшим) и у каждого заголовка есть письмо
             want_all = set(str(u) for u in uids) - set(st.get('gone', {}))
-            if not pending and want_all <= set(st['hdr']) and set(st['hdr']) <= set(st['msgs']): st['fetched'] = res['t']
+            need = (set(st['hdr']) & want_all)                # 10.12.2026 ревью NEW-7: тело нужно только для писем, которые ещё есть в ящике
+            if not pending and want_all <= set(st['hdr']) and need <= set(st['msgs']): st['fetched'] = res['t']
             elif not pending: pending = True
         res['state'] = 'идёт' if pending else 'письма собраны'
     except imaplib.IMAP4.error as e:

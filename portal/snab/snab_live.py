@@ -5,11 +5,12 @@
 #   python3 snab_live.py skip mid1 mid2 ...  — фото без документа (или страница уже учтённого) — отметить разобранным
 #   python3 snab_live.py ask '<текст>' mid…  — вопрос в группу (не хватает листа / не читается / нет суммы); mids — к каким фото
 #   python3 snab_live.py docs                — список документов дня (для реестра 17:20: D в формате data_ДДММ.py)
+#   python3 snab_live.py sg <snab_gpt_день.json> — перенести выложенные ботом SnabGpt документы в live/<день>.json (10.12.2026)
 import sys, os, json, ssl, urllib.request, time
 from datetime import datetime, timezone, timedelta
 sys.path.insert(0, '/home/claude/fabrika/tools')   # 30.11.2026: mxcall и др. — из tools (scratchpad очищается)
 import mxcall
-TZ = timezone(timedelta(hours=3)); CID = '-100000000003'; G = 'Снабжение _Производство'
+TZ = timezone(timedelta(hours=3)); CID = '-900000081'; G = 'Снабжение _Производство'
 CA = ssl.create_default_context(cafile='/root/.ccr/ca-bundle.crt')
 TODAY = datetime.now(TZ).strftime('%Y-%m-%d')
 # 30.11.2026, Т. В.: «исправляй скрипты» — добор прошлого дня: --day ГГГГ-ММ-ДД (new/add/skip/ask/docs работают с этим днём; пост в группу — снизу, с датой дня)
@@ -77,17 +78,31 @@ def post(text, pid):
     r = json.loads(mxcall.call({'op': 'post', 'g': G, 'id': pid, 'text': text}))
     if not r.get('ok') and 'уже отправлено' not in str(r.get('error', '')): raise SystemExit('post: ' + str(r))
     return r.get('mid', '')
+def doc_key(x):
+    """(поставщик, ИНН, полный номер, год). «ТОРГ-12 № 345» и «№ 512», «12/345» и «12/377», один номер в разные годы — разные документы."""
+    import re as _re
+    doc = str(x.get('doc', '')); head, _, tail = doc.partition(' от ')
+    head = _re.sub(r'(?i)торг[\s-]*12', ' ', head); head = _re.sub(r'\d{1,2}[./]\d{1,2}[./]\d{2,4}', ' ', head)
+    num = '/'.join(g.lstrip('0') or '0' for g in _re.findall(r'\d+', head))
+    y = _re.search(r'\d{1,2}[./]\d{1,2}[./](\d{2,4})', tail); y = y.group(1)[-2:] if y else ''
+    sup = _re.sub(r'^(ооо|ип|ао|пао|зао)', '', _re.sub(r'[^0-9а-яa-z]', '', str(x.get('s', '')).lower()))[:12]
+    return sup, str(x.get('inn') or ''), num, y
+def same_doc(a, b):
+    ka, kb = doc_key(a), doc_key(b)
+    if not ka[2] or ka[2] != kb[2]: return False
+    if ka[3] and kb[3] and ka[3] != kb[3]: return False      # разные годы
+    return ka[1] == kb[1] if ka[1] and kb[1] else ka[0] == kb[0]
 def cmd_add(js):
     d = json.loads(js); st = load()
     s = round(sum(x[4] for x in d['L']), 2)
     bad = [x for x in d['L'] if abs(x[1] * x[3] - x[4]) > max(1.0, 0.01 * x[4])]
     if abs(s - d['t']) > 0.011 or bad: raise SystemExit(f'проверь: сумма строк {s} ≠ итог {d["t"]} или строки кол×цена≠сумма: {bad}')
     import glob, re as _re                                  # 04.12.2026: тот же УПД (поставщик + номер) уже разобран — не дублировать в реестре
-    _num = lambda x: (_re.sub(r'[^0-9а-яa-z]', '', str(x.get('s', '')).lower().replace('ооо', ''))[:12], (_re.findall(r'\d+', _re.sub(r'\d{1,2}[./]\d{1,2}[./]\d{2,4}', ' ', str(x.get('doc', '')).split(' от ')[0])) or [''])[0].lstrip('0'))   # 08.12: номер — до «от», без дат (раньше брался год 2026 → ложный дубль УПД № 92 и № 90)
+    force = '--force' in sys.argv                          # ревью 10.12 (P4-60): ключ — поставщик (ИНН, если есть у обоих) + ПОЛНЫЙ номер + год документа; --force — добавить, даже если похоже на дубль
     for _f in glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'live', '20??-??-??.json')):
         for _d in json.load(open(_f, encoding='utf-8')).get('docs', []):
-            if not _d.get('dup') and _num(_d) == _num(d) and _num(d)[1]:
-                raise SystemExit('дубль: %s уже в реестре (%s, %s) — повторно не добавляю; ответить в группе «уже разобран»' % (d.get('doc'), _d.get('pid'), os.path.basename(_f)[:10]))
+            if not force and not _d.get('dup') and same_doc(_d, d):
+                raise SystemExit('дубль: %s уже в реестре (%s, %s) — повторно не добавляю; ответить в группе «уже разобран» (если это другой документ — add ... --force)' % (d.get('doc'), _d.get('pid'), os.path.basename(_f)[:10]))
     n = len(st['docs']) + 1; pid = f"snab-doc-{TODAY}-{n}"
     d['posted'] = post(render(d), pid); d['pid'] = pid
     st['docs'].append(d); st['done'] = sorted(set(st['done']) | set(d.get('mids', []))); save(st); print('ok', pid, d['posted'])
@@ -102,10 +117,32 @@ def cmd_ask(text, mids):
     st['asks'].append({'text': text, 'mids': mids, 'pid': pid, 'mid': mid}); save(st); print('ok', pid)
 def cmd_docs():
     st = load(); print(json.dumps([[d['s'], d['doc'], d['t'], d['L'], d.get('need', '')] for d in st['docs']], ensure_ascii=False, indent=1))
+def cmd_sg(path):
+    # 10.12.2026 (большая проверка): документы, выложенные ботом SnabGpt (snab_gpt_<день>.json из «От ботов»), не попадали в live/ —
+    # их не видели утренняя сводка, реестр, база цен и проверка дублей. Переносим выложенные ботом (posted, без dup/claude) в live/<день>.json.
+    import re as _re
+    o = json.load(open(path, encoding='utf-8')); day = o.get('day') or TODAY; sp = f'{D0}/{day}.json'
+    try: st = json.load(open(sp))
+    except Exception: st = {'done': [], 'docs': [], 'asks': []}
+    num = lambda doc: ((_re.findall(r'\d+', _re.sub(r'\d{1,2}[./]\d{1,2}[./]\d{2,4}', ' ', _re.sub(r'(?i)торг[\s-]*12', ' ', str(doc or '').split(' от ')[0]))) or [''])[0].lstrip('0'))
+    sk = lambda x: _re.sub(r'[^0-9а-яa-z]', '', str(x or '').lower().replace('ооо', '').replace('ип', ''))[:10]
+    have = {d.get('pid') for d in st['docs']}; added = dup = 0
+    for R in o.get('docs', []):
+        if not R.get('posted') or R.get('dup') or R.get('claude') or R.get('pid') in have: continue
+        d = {'s': R.get('s', ''), 'doc': R.get('doc', ''), 't': R.get('total'), 'L': R.get('L', []), 'need': R.get('need') or '', 'mids': R.get('mids', []),
+             'pid': R.get('pid'), 'posted': R.get('posted'), 'src': 'SnabGpt', 'inn': R.get('inn', '')}
+        n = num(d['doc'])
+        if n and any(not x.get('dup') and num(x.get('doc')) == n and (sk(x.get('s')) == sk(d['s']) or abs(float(x.get('t') or 0) - float(d['t'] or 0)) < 0.02) for x in st['docs']):
+            d['dup'] = True; dup += 1                      # тот же документ уже разобран Claude — в реестр и цены второй раз не идёт
+        st['docs'].append(d); st['done'] = sorted(set(st['done']) | set(d['mids'])); added += 1
+    for x in o.get('skipped', []):
+        if not x.get('claude'): st['done'] = sorted(set(st['done']) | set(x.get('mids', [])))
+    json.dump(st, open(sp, 'w'), ensure_ascii=False, indent=1); print('ok', day, 'перенесено', added, 'из них дублей', dup)
 if __name__ == '__main__':
     c = sys.argv[1]
+    if c == 'sg': cmd_sg(sys.argv[2]); sys.exit(0)
     if c == 'new': cmd_new()
-    elif c == 'add': cmd_add(sys.argv[2])
+    elif c == 'add': cmd_add(sys.argv[2])   # add '<json>' [--force]
     elif c == 'skip': cmd_skip(sys.argv[2:])
     elif c == 'ask': cmd_ask(sys.argv[2], sys.argv[3:])
     elif c == 'docs': cmd_docs()

@@ -159,7 +159,8 @@ def run(L, CFG, log, jload, jsave):
             if M is not None: M.logout()
         except Exception: pass                               # выход из ящика — не критично
         lk.close()
-    if not res.get('late') or mode == 'plan': st.setdefault('done_ids', []).append(cid)
+    failed = str(res.get('state') or '').startswith('ошибка')          # 10.12.2026 ревью NEW-6: сбой — команда не помечается выполненной (повтор)
+    if (not res.get('late') or mode == 'plan') and not failed: st.setdefault('done_ids', []).append(cid)
     st['done_ids'] = st.get('done_ids', [])[-20:]; st['last'] = res; jsave('itm_unportal.json', st)
     log('  itm@ папки «Портал»: %s' % res.get('state'))
     return res

@@ -126,28 +126,33 @@
     st.batches = batches; st.items = items;
   }
   // a pass a few times a second: new or changed layers go «hot» (drawn as before), quiet ones are glued
-  let lastPass = 0;
+  // 10.12.2026 (аудит скорости): в полном покое (давно ни нажатий, ни изменений) проход раз в 2 с, а не 2 раза в секунду — обход ~7 000 объектов
+  //   съедал ~3 % процессора, пока модель просто стоит; после нажатия, правки или изменения слоя — снова каждые 0,5 с
+  let lastPass = 0, lastChange = 0;
   window.__t14batch = function(now, moving){
-    if (now - lastPass < (moving ? 1500 : 500)) return false; lastPass = now;
+    let ku = 0; try { ku = kickUntil; } catch (e) {}
+    const calm = !moving && now - lastChange > 5000 && performance.now() > ku + 2000;
+    if (now - lastPass < (moving ? 1500 : calm ? 2000 : 500)) return false; lastPass = now;
     let did = false, budget = G.size < 3 ? 6 : 3;          // at most two layers glued in one pass: no long freezes
     for (const top of scene.children){
       if (!top.isGroup || SKIP.has(top.name) || !top.visible) continue;
       let st = G.get(top); if (!st){ st = {sig: '', batches: [], hotUntil: 0, items: null}; G.set(top, st); }
       const {list, sig} = collect(top);
       if (list.length < 6) continue;
-      if (sig !== st.sig){ st.sig = sig; if (st.items) { unbatch(top, st); did = true; } st.hotUntil = now + 2000; continue; }
-      if (!st.items && now > st.hotUntil && budget > 0){ build(top, st, list); budget--; did = true; }
+      if (sig !== st.sig){ st.sig = sig; lastChange = now; if (st.items) { unbatch(top, st); did = true; } st.hotUntil = now + 2000; continue; }
+      if (!st.items && now > st.hotUntil && budget > 0){ build(top, st, list); budget--; did = true; lastChange = now; }
+      else if (!st.items) lastChange = now;   // ещё не склеен — проходы почаще
     }
     return did;
   };
   // selecting a building or a camera: its layer is redrawn as before at once (the highlight shows), then glued again with it
-  if (typeof highlight === 'function'){
-    const h0 = highlight;
-    highlight = function(k){ const r = h0.apply(this, arguments); const top = scene.getObjectByName('buildings'), st = top && G.get(top); if (st && st.items){ unbatch(top, st); st.sig = ''; st.hotUntil = performance.now() + 2000; } kick(600); return r; };
+  if (typeof highlightRaw === 'function'){
+    const h0 = highlightRaw;
+    hlHook = function(k){ const r = h0.apply(this, arguments); const top = scene.getObjectByName('buildings'), st = top && G.get(top); if (st && st.items){ unbatch(top, st); st.sig = ''; st.hotUntil = performance.now() + 2000; } kick(600); return r; };
   }
-  if (typeof camVisual === 'function'){
-    const c0 = camVisual;
-    camVisual = function(){ const r = c0.apply(this, arguments); for (const nm of ['cams', 'fov']){ const top = scene.getObjectByName(nm), st = top && G.get(top); if (st && st.items){ unbatch(top, st); st.sig = ''; st.hotUntil = performance.now() + 2000; } } kick(600); return r; };
+  if (typeof camVisualRaw === 'function'){
+    const c0 = camVisualRaw;
+    camHook = function(){ const r = c0.apply(this, arguments); for (const nm of ['cams', 'fov']){ const top = scene.getObjectByName(nm), st = top && G.get(top); if (st && st.items){ unbatch(top, st); st.sig = ''; st.hotUntil = performance.now() + 2000; } } kick(600); return r; };
   }
 
   // ---- 60 frames: the sharpness follows the phone (measured while the model moves) ----

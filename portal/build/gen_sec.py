@@ -22,7 +22,7 @@ parts = {'ko': json.loads(pathlib.Path('/home/claude/build/data/ko_staff.json').
          'kos': {'src': 'Пакет «Структура»: коммерческий отдел — функционал, зоны, блок-схема — на проверке', 'ko': json.loads(pathlib.Path(ST + 'kommercheskiy_otdel.json').read_text(encoding='utf-8'))}}
 # 28.11.2026, Т. В.: «Контакты сотрудников / карта ID» (struct.html#sec-con) — MAX ID к людям из оргструктуры. Только в закрытой части org
 #   (видят те же, кто видит «Структуру»). Источники — то, что уже есть у портала и бота: состав рабочих групп MAX (build/data/max_ids.json)
-#   и реестр доступа Сотрудник2 (work/access_2311/table.json). Ключ — «фамилия имя» (как key() в struct.html); ФИО на странице — только из оргструктуры.
+#   и реестр доступа Сотрудник1 (work/access_2311/table.json). Ключ — «фамилия имя» (как key() в struct.html); ФИО на странице — только из оргструктуры.
 def _mxk(s):
     import re as _r
     s = _r.sub(r'\(.*?\)|\bгк\s+фабрикант\b', ' ', str(s or '').lower().replace('ё', 'е').replace('ъ', 'ь'))
@@ -44,8 +44,11 @@ try:
             if u and r[1]: _add(_mxk(r[0]), u, 'реестр доступа')
             if u and not any(x[1] == u for x in _all): _all.append([r[0], u, 'реестр доступа'])
     except Exception as _e: print('реестр доступа:', _e)
-    _add('машинский тимур', '140426852', 'подтверждён Т. В. 24.11')
-    parts['org']['mx'] = {'src': 'состав рабочих групп MAX ' + str(_mx.get('t', ''))[:10] + ' и реестр доступа (Сотрудник50 И. В.); совпадение по фамилии и имени, привязка к корпоративному номеру — на проверке у Сотрудник2',
+    # 10.12.2026 (ревью P3-23): подтверждённые вручную MAX ID — в данных (build/data/sec_mx_extra.json), не в коде
+    try:
+        for _k, _u, _src in json.loads(pathlib.Path('/home/claude/build/data/sec_mx_extra.json').read_text(encoding='utf-8')).get('ids') or []: _add(_k, str(_u), _src)
+    except FileNotFoundError: pass
+    parts['org']['mx'] = {'src': 'состав рабочих групп MAX ' + str(_mx.get('t', ''))[:10] + ' и реестр доступа (Сотрудник45 И. В.); совпадение по фамилии и имени, привязка к корпоративному номеру — на проверке у Сотрудник1',
                           'ids': _ids, 'all': _all}
     print('MAX ID для контактов:', len(_ids))
 except Exception as _e: print('MAX ID для контактов:', _e)
@@ -58,7 +61,7 @@ if x:
         rows = [list(r) for r in ws.iter_rows(values_only=True)]
         cols = cols or [str(c) for c in rows[0]]
         sheets.append({'name': ws.title, 'rows': [[('' if c is None else (int(c) if isinstance(c, float) and c.is_integer() else c)) for c in r] for r in rows[1:] if any(c not in (None, '') for c in r)]})
-    parts['sim'] = {'src': 'Список Сотрудник7 А. В. (МТС, 11.11.2026), разбит по разделам; ответ А. В. 11.11: номера уволенных — в блокировке или с переадресацией, в справочник — только Грачёв',
+    parts['sim'] = {'src': 'Список Сотрудник20 А. В. (МТС, 11.11.2026), разбит по разделам; ответ А. В. 11.11: номера уволенных — в блокировке или с переадресацией, в справочник — только Грачёв',
                     'cols': cols, 'sheets': sheets, 'note': 'На проверке у Т. В. и А. В. Номера — только здесь (закрыто), в общий справочник не вносятся.'}
 # 28.11.2026, решение Т. В.: документ «Стратегия цен 2027» (агент strategiya, №312) — «на портале, только вы и А. В.». Страница strategy.html,
 #   текст — только здесь (ключ владельца); бот отдаёт часть strat только администраторам (SecPortal.gs: владелец + «Да, это я» или role admin из sec_acl).
@@ -75,6 +78,7 @@ try:
     import mimetypes
     _old = set(json.loads(_DLIDS.read_text(encoding='utf-8'))) if _DLIDS.exists() else set()
     _man = json.loads((_DLS / 'files.json').read_text(encoding='utf-8')) if (_DLS / 'files.json').exists() else {'files': []}
+    if not (_DLS / 'files.json').exists(): print('ВНИМАНИЕ: выгрузка структуры — нет ' + str(_DLS / 'files.json') + ': блок «Выгрузить актуальную структуру» на портале не появится')   # 10.12.2026 (ревью P4-28): раньше молча
     _fl, _ids = [], set()
     for _f in _man.get('files') or []:
         _raw = (_DLS / _f['f']).read_bytes()

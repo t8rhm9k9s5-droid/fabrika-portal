@@ -18,7 +18,16 @@ for f in fs:
         b += base64.b64decode(r['b64']); off += 8388608
         if off >= r['size']: break
     if len(b) != int(f['size']): continue
-    p = os.path.join(IN, f['name']); open(p, 'wb').write(b); new.append(p); seen[key] = 1
+    p = os.path.join(IN, f['name']); open(p, 'wb').write(b); new.append((p, key))
+# ревью 10.12 (SITE-6): ZIP помечается забранным только ПОСЛЕ успешного разбора; упал разбор или архив битый — заберём снова в следующий раз
+res = {}
+if new:
+    r = subprocess.run([sys.executable, os.path.join(H, 'fsu_rex_ingest.py')] + [p for p, _ in new], capture_output=True, text=True)
+    try: res = json.loads(r.stdout.strip() or '{}') if r.returncode == 0 else {}
+    except ValueError: res = {}
+    if not res: res = {'ошибка разбора': (r.stderr or r.stdout).strip()[-300:]}
+    else:
+        for p, key in new:
+            if os.path.basename(p) not in res.get('zip_bad', []): seen[key] = 1
 json.dump(seen, open(SEEN, 'w'))
-out = subprocess.run(['python3', os.path.join(H, 'fsu_rex_ingest.py')] + new, capture_output=True, text=True).stdout.strip() if new else '{}'
-print(json.dumps({'zip': len(new), 'ingest': json.loads(out or '{}')}, ensure_ascii=False))
+print(json.dumps({'zip': len(new), 'ingest': res}, ensure_ascii=False))

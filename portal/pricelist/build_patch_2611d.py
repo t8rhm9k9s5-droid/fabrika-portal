@@ -1,18 +1,18 @@
 # Заплатка 2611d (26.11.2026), слово Т. В.: «Продукция» — ссылки на разделы «Документов» без ~products (products.html, hub.js);
-# «Прайс-листы и акции»: 10 презентаций распродажи/«со склада» из «Каталогов» сюда с пометкой «в работе»; сырую таблицу Сотрудник5 убрать,
+# «Прайс-листы и акции»: 10 презентаций распродажи/«со склада» из «Каталогов» сюда с пометкой «в работе»; сырую таблицу Сотрудник4 убрать,
 # положить анализ цен конкурентов (PDF + Excel, ФАБ-0122); легенда ФАБ-0114 — с оригинальными страницами прайса (картинки).
 # База — действующие файлы с хостинга (live_pull в scratchpad/lv2611d). Повторный запуск номер не сдвигает (номер берётся из NUMF по файлу).
 import json, re, hashlib, os, shutil, pathlib, pymupdf
 L = pathlib.Path('/home/claude/fabrika/work/_sp/lv2611d')
 P = pathlib.Path('/home/claude/app_build/patch/2611d/plain'); T = '2026-11-26'
-K = '/home/claude/fabrika/work/konkurenty/'; LEG = 'REDACTED_B64_39.pdf'
+K = '/home/claude/fabrika/work/konkurenty/'; LEG = 'REDACTED_B64_52.pdf'
 sha = lambda p: hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
 RAW = 'library/prices/analiz_konkurentov_kra_2026-11-16.xlsx'
 NEW = [('library/prices/analiz_cen_konkurentov_2026-11-26.pdf', K + 'analiz_cen_konkurentov_2026-11-26.pdf',
         'Анализ цен конкурентов: где мы дороже, где дешевле — 28 моделей против UTFC, Радома, Бюрократа, Тайпита, Комфура, Tetchair, Аленсио (PDF)'),
        ('library/prices/analiz_cen_konkurentov_2026-11-26.xlsx', K + 'analiz_cen_konkurentov_2026-11-26.xlsx',
         'Анализ цен конкурентов — таблицы: по моделям, все цены, Екатеринбург (Excel)')]
-SRC = ('Собрано Claude 26.11.2026 по поручению Т. В. Сотрудник7 из таблицы ОП Краснодар (Сотрудник5 М. И., письмо 16.11.2026 «Стратегия цен… и анализ прайсов конкурентов»): '
+SRC = ('Собрано Claude 26.11.2026 по поручению Т. В. Сотрудник20 из таблицы ОП Краснодар (Сотрудник4 М. И., письмо 16.11.2026 «Стратегия цен… и анализ прайсов конкурентов»): '
        'наша цена против самой низкой и средней цены конкурентов, позиция модели; 5 предложений — на решение Т. В.')
 WORK = re.compile(r'library/catalogs/(so_sklada|rasprodazha)_.*_dekabr_2026\.pdf$')
 
@@ -29,7 +29,7 @@ for it in d['items']:
     if WORK.search(it['file']):
         it['cat'] = 'prices'
         if not it['title'].startswith('В работе — '): it['title'] = 'В работе — ' + it['title']
-        if 'ждёт подтверждения' not in it['source']: it['source'] += '; в работе — ждёт подтверждения Сотрудник5 М. И., потом рассылка в офисы продаж'
+        if 'ждёт подтверждения' not in it['source']: it['source'] += '; в работе — ждёт подтверждения Сотрудник4 М. И., потом рассылка в офисы продаж'
         moved.append(it['number'])
         for s in S:
             if s.get('u', '').endswith(it['file']): s['t'] = it['title']; s['k'] = s.get('k', '') + ('' if 'в работе' in s.get('k', '') else ' акция распродажа в работе')
@@ -57,7 +57,7 @@ j = json.dumps(d, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/
 (P / 'assets').mkdir(exist_ok=True); (P / 'assets/search.json').write_text(json.dumps(S, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 hub = (L / 'assets/hub.js').read_text(encoding='utf-8'); (P / 'assets/hub.js').write_text(hub.replace('~products', ''), encoding='utf-8')
 cnt = {k: sum(1 for i in d['items'] if i['cat'] == k) for k in ('catalogs', 'prices', 'certs')}
-pr = (P / 'products.html').read_text(encoding='utf-8')
+pr = (L / 'products.html').read_text(encoding='utf-8')   # ревью 10.12 (P3-25): база — живая копия L, а не папка результата P
 def setval(h, href, n):
     i = h.index('href="%s"' % href); a = h.index('<span class="ival">', i); b = h.index('</span>', a)
     return h[:a] + '<span class="ival">%d' % n + h[b:]

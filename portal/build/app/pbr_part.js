@@ -40,7 +40,7 @@
   }
   function remember(m){ const r = { m, c: m.color && m.color.isColor ? m.color.clone() : null, e: m.emissive && m.emissive.isColor ? m.emissive.clone() : null }; m.__t14c = r; crec.push(r); }
   const GLASS = m => m.transparent && m.opacity < .7;
-  function upgrade(m){
+  function upgrade0(m){   // 09.12.2026 (ревью no-func-assign): было upgrade, переопределялось ниже; теперь обёртка — своё объявление upgrade
     if (m.isMeshLambertMaterial || m.isMeshPhongMaterial) {
       const s = new THREE.MeshStandardMaterial({ color: m.color, map: m.map || null, vertexColors: m.vertexColors, transparent: m.transparent, opacity: m.opacity,
         side: m.side, depthWrite: m.depthWrite, depthTest: m.depthTest, alphaTest: m.alphaTest, polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor,
@@ -63,11 +63,11 @@
     if (o.isMesh && out !== list) o.material = many ? out : out[0];
   }
   // общий материал разделяют сотни сеток: новый — один на старый
-  const swap = new Map(), upgrade0 = upgrade;
-  upgrade = function (m) { if (swap.has(m)) return swap.get(m); const u = upgrade0(m); swap.set(m, u);
+  const swap = new Map();
+  function upgrade(m) { if (swap.has(m)) return swap.get(m); const u = upgrade0(m); swap.set(m, u);
     if (u !== m) syncs.push({ o: m, n: u, op: m.opacity, tr: m.transparent, dw: m.depthWrite, dt: m.depthTest, vis: m.visible, side: m.side, ver: m.version,
       c: m.color ? m.color.getHex() : -1, e: m.emissive ? m.emissive.getHex() : -1 });
-    return u; };
+    return u; }
   let lastN = -1, scanT = 0;
   window.__t14pbrPrep = function (top) { const ter = scene.getObjectByName('terrain'), terSet = new Set(); if (ter) ter.traverse(o => terSet.add(o)); top.traverse(o => prep(o, terSet.has(o))); };
   function scan(now){

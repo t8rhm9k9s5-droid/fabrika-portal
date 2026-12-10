@@ -71,7 +71,7 @@ body{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   <h1 id="stH">Стратегия</h1>
   <div id="stTop"></div>
   <div id="stView" aria-live="polite"></div>
-  <p class="pfoot" id="stFoot">Закрытый документ: видят только администраторы портала — Т. В. и А. В. Сотрудник7. Текст приходит от скрипта бота после проверки личного входа и на странице не хранится.</p>
+  <p class="pfoot" id="stFoot">Закрытый документ: видят только администраторы портала — Т. В. и А. В. Сотрудник20. Текст приходит от скрипта бота после проверки личного входа и на странице не хранится.</p>
 </main>
 <script>
 (function () {
@@ -123,11 +123,11 @@ body{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   function render() {
     var v = $('stView'), top = $('stTop'), p = me();
     if (!p || p.st === 'pending' || !tok()) { top.innerHTML = ''; v.innerHTML = note('<b>Нет доступа.</b> Закрытый документ — только для администраторов портала. Войдите личным входом: «Профиль» → «Личный вход».'); return; }
-    if (!isAdmin()) { cacheDrop(); top.innerHTML = ''; v.innerHTML = note('<b>Нет доступа.</b> Этот документ видят только администраторы портала — Т. В. и А. В. Сотрудник7.'); return; }
+    if (!isAdmin()) { cacheDrop(); top.innerHTML = ''; v.innerHTML = note('<b>Нет доступа.</b> Этот документ видят только администраторы портала — Т. В. и А. В. Сотрудник20.'); return; }
     if (DATA) {
       var d = doc(DATA.doc || DATA); $('stH').textContent = (DATA.doc || DATA).title || 'Стратегия'; document.title = 'Фабрика — ' + ((DATA.doc || DATA).title || 'стратегия').toLowerCase();
       top.innerHTML = d.top; v.innerHTML = d.body;
-      $('stFoot').textContent = 'Закрытый документ: видят только администраторы портала — Т. В. и А. В. Сотрудник7. Текст приходит от скрипта бота после проверки личного входа' + (DATA.t ? ' · выложен ' + String(DATA.t).replace('T', ' ') : '') + '.';
+      $('stFoot').textContent = 'Закрытый документ: видят только администраторы портала — Т. В. и А. В. Сотрудник20. Текст приходит от скрипта бота после проверки личного входа' + (DATA.t ? ' · выложен ' + String(DATA.t).replace('T', ' ') : '') + '.';
       return;
     }
     top.innerHTML = '';
@@ -135,8 +135,8 @@ body{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     if (R.err) { v.innerHTML = note('<span class="st-err">Не получилось открыть документ: ' + esc(R.err) + '</span>', 'Повторить'); return; }
     if (R.pin === 'wait') { v.innerHTML = note(R.sent ? '<b>Подтвердите в Telegram.</b> Бот «Фабрика» прислал кнопку «Да, это я» — нажмите её, затем «Проверить».' : esc(R.why || 'Нужно подтверждение в Telegram.'), 'Проверить'); return; }
     if (R.access === false) {
-      v.innerHTML = note(R.req === 'sent' ? 'Сотрудник1 доступа отправлен Сотрудник91 Отчество40 в Telegram. Когда он нажмёт «Пустить» — нажмите «Проверить».' :
-        R.req === 'again' ? 'Сотрудник1 уже у Сотрудник46 Отчество2. После его ответа нажмите «Проверить».' : '<b>Нет доступа.</b> ' + esc(R.why || 'Документ видят только администраторы портала.'), R.req ? 'Проверить' : ''); return;
+      v.innerHTML = note(R.req === 'sent' ? 'Запрос доступа отправлен Сотрудник90 Отчество38 в Telegram. Когда он нажмёт «Пустить» — нажмите «Проверить».' :
+        R.req === 'again' ? 'Запрос уже у Сотрудник33 Отчество2. После его ответа нажмите «Проверить».' : '<b>Нет доступа.</b> ' + esc(R.why || 'Документ видят только администраторы портала.'), R.req ? 'Проверить' : ''); return;
     }
     if (R.none) { v.innerHTML = note(esc(R.why || 'Документ ещё не выложен на хостинг.'), 'Проверить'); return; }
     v.innerHTML = note('Документ пока не открылся: скрипт бота ещё не знает этот раздел или не ответил.', 'Повторить');
@@ -146,13 +146,17 @@ body{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     BUSY = true; render();
     T14Acct.api('sec', { tok: tok(), part: PART, ask: ask ? 1 : 0 }).then(function (r) {
       BUSY = false; R = r || {};
-      if (r && r.data && r.part === PART) { DATA = r.data; cachePut(r.data); }
+      if (r && r.data && r.part === PART) { DATA = r.data; try { Object.defineProperty(DATA, '_by', { value: (me() || {}).id, enumerable: false }); } catch (e) { /* */ } cachePut(r.data); }
       else if (r && r.access === false) { DATA = null; cacheDrop(); }
       render();
     }, function (e) { BUSY = false; R = { err: String(e && e.message || e || 'нет связи с сервером') }; render(); });
   }
   $('stView').addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('#stRetry'); if (b) { e.preventDefault(); R = null; load(true); } });
-  if (isAdmin()) DATA = cacheGet(); else cacheDrop();
+  if (isAdmin()) { DATA = cacheGet(); if (DATA) try { Object.defineProperty(DATA, '_by', { value: (me() || {}).id, enumerable: false }); } catch (e) { /* */ } } else cacheDrop();
+  // 10.12.2026 (ревью P4-15): выход из личного входа (в этой вкладке — событие t14acct, в другой — смена t14.me) — текст со страницы убирается сразу
+  function signedOut() { var p = me(); if (!DATA || (p && isAdmin() && DATA._by === p.id)) return; DATA = null; R = null; cacheDrop(); render(); }
+  window.addEventListener('t14acct', signedOut);
+  window.addEventListener('storage', function (e) { if (!e.key || e.key === 't14.me') signedOut(); });
   render();
   var tries = 0;
   (function go() { if (window.T14Acct && T14Acct.api) return load(false); if (++tries < 40) setTimeout(go, 250); else { R = { err: 'портал не загрузился полностью — обновите страницу' }; render(); } })();

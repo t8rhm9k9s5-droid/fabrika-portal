@@ -8,7 +8,7 @@ for y0 in range(0,H,T-O):
     for x0 in range(0,W,T-O):
         c=im.crop((x0,y0,min(W,x0+T),min(H,y0+T)))
         p='/home/claude/work/img/_t.png'; c.save(p)
-        out=subprocess.run(['tesseract',p,'-','--psm','11','-c','tessedit_char_whitelist=0123456789.','tsv'],capture_output=True,text=True).stdout
+        out=subprocess.run(['tesseract',p,'-','--psm','11','-c','tessedit_char_whitelist=900000016.','tsv'],capture_output=True,text=True).stdout
         for line in out.splitlines()[1:]:
             f=line.split('\t')
             if len(f)<12: continue

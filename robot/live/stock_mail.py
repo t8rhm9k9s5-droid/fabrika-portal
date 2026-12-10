@@ -41,7 +41,7 @@ def _d1(v):
 
 def mv_last(MV):
     """03.11.2026, опрос Т. В. (Р1а): главная цифра остатков — итог 1С «Товары на складах» (все склады и филиалы, как в отчёте
-    М. М. Сотрудник15). state/stock_mv.json (stock_mv.py) → {'to', 'tot', 'rz', 'op'} последнего дня; None — отчёта ещё нет."""
+    М. М. Сотрудник7). state/stock_mv.json (stock_mv.py) → {'to', 'tot', 'rz', 'op'} последнего дня; None — отчёта ещё нет."""
     if not MV: return None
     D = MV.get('days') or {}
     A = D[max(D)] if D else None

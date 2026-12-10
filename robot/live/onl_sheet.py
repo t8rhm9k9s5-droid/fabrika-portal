@@ -119,6 +119,15 @@ def _robot(new, jload):
     return new, {k: v for k, v in new.items() if k != 'sp'}
 
 
+def _lock(L):
+    try:
+        import onl_find as ONF
+        return ONF.onl_lock(L)
+    except Exception:
+        import contextlib
+        return contextlib.suppress()
+
+
 def run(L, CODE, log, jload, jsave, publish, now=None):
     """из live.py раз в 10 минут; возвращает {'t': время данных на портале, 'state': …, …}"""
     now = time.time() if now is None else now
@@ -138,19 +147,22 @@ def run(L, CODE, log, jload, jsave, publish, now=None):
                         if k in last: new[k] = last[k]
                 else: new['sp'], new['ts'] = new.get('prices') or [], new.get('t')
                 new, out = _robot(new, jload)
-                if publish('onl.bin', out): last = new; jsave('onl_last.json', new); res['code'] = new.get('t')
+                with _lock(L):                             # 10.12.2026 ревью P4-36: общий замок с onl_find.py
+                    if publish('onl.bin', out): last = new; jsave('onl_last.json', new); res['code'] = new.get('t'); st['m'] = os.path.getmtime(po)   # ревью P3-7: только после выкладки
+                    else: st['err'] = 'code/online.json: st/onl.bin не записан — повтор'
+            else: st['m'] = os.path.getmtime(po)               # не основа (нет arts) — повторять незачем
         except Exception as e:
             st['err'] = 'code/online.json: ' + e.__class__.__name__; log('  ! онлайн-цены (code/online.json):', e.__class__.__name__)
-        st['m'] = os.path.getmtime(po)
+            if isinstance(e, ValueError): st['m'] = os.path.getmtime(po)   # битый JSON — до нового файла не повторять
         jsave('onl_pub.json', st)
     # 2) Google Таблица цен — раз в EVERY
     gd = _gd()
     if gd._url() and now - (st.get('ts') or 0) >= EVERY:
         st['ts'] = now
         base = last
-        if base is None and os.path.exists(po):
-            with open(po, encoding='utf-8') as f: base = json.load(f)
         try:
+            if base is None and os.path.exists(po):            # 10.12.2026 ревью P3-7: битый online.json — ошибка участка, а не падение модуля
+                with open(po, encoding='utf-8') as f: base = json.load(f)
             r = gd.get_file(L, SHEET_ID)
             if not r.get('ok'): raise RuntimeError('Диск: ошибка веб-приложения')   # 28.11 (Рекс r019): текст ответа Диска в статус не выносим
             if r.get('mod') and r.get('mod') == st.get('mod') and st.get('h') and st.get('pv') == PV: res['state'] = 'таблица не менялась'   # 29.11.2026 (агент ceny): + версия разбора
@@ -178,8 +190,9 @@ def run(L, CODE, log, jload, jsave, publish, now=None):
                     new = dict(base); new.update({'prices': P, 'sp': P, 't': t, 'ts': t, 'psrc': 'таблица'})
                     if b['thr'] is not None: new['thr'] = b['thr']
                     new, out = _robot(new, jload)
-                    if not publish('onl.bin', out): raise RuntimeError('st/onl.bin не записан')
-                    last = new; jsave('onl_last.json', new); st['h'] = h
+                    with _lock(L):                         # 10.12.2026 ревью P4-36
+                        if not publish('onl.bin', out): raise RuntimeError('st/onl.bin не записан')
+                        last = new; jsave('onl_last.json', new); st['h'] = h
                     res['state'] = 'опубликовано: %d цен, ошибок разбора %d' % (len(P), b['bad'])
                     log('онлайн-цены: таблица → st/onl.bin, %d цен (ошибок разбора %d), данные на %s' % (len(P), b['bad'], t))
                 st['mod'] = r.get('mod'); st['pv'] = PV; st.pop('err', None)   # 29.11.2026 (агент ceny): версия разбора

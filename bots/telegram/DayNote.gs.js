@@ -1,96 +1,101 @@
-/* «Фабрика» — DayNote.gs: «Итоги дня» Т. В. в Telegram без Claude (12.11.2026).
-   Т. В. 12.11: «все сборщики отчётов на сайте должны быть автономны от тебя, собирать это нужно и из почты и из ботов».
-   Заменяет облачный запуск 19:17 (work/daily/day_report.py): тот же вид — сверху короткие строки (на экран iPhone), подробности —
-   в сворачиваемой цитате Telegram (<blockquote expandable>).
-   Когда: рабочий день, первый тик g4_tick_ (раз в 10 мин) с DN_FROM до DN_TO МСК, один раз за день (свойство dn_day, отметка до отправки).
-   Источники — только боты и робот хостинга, без Claude:
-     группы MAX — проект «Фабрика — бот MAX», op read (g4_maxCmd_, подпись K_CMD), сообщения с 00:00 МСК;
-     ждут Т. В. — открытые обращения в ботах (g4_evObj_) + вопросы без ответа за сегодня (ua.bin робота: почта itm@ и группы MAX);
-     1c@ — письма людей, ждущие разбора во «Входящих» (MailTidy); почту itm@ не показываем (Т. В. 16.11: ящик не трогаем);
-     портал и робот — участки робота не в порядке (hs.bin).
-   Реестр вопросов Claude (questions/open.json) и «сделано Claude» сюда не входят — это данные Claude, не ботов.
-   Отметка для сверки — «От ботов»/dn_last.json {day, t, ok, len} (без текста). Ручной просмотр без отправки — dn_test(). */
 var DN_FROM = '19:15', DN_TO = '19:55';
-var DN_GROUPS = [['-100000000003', 'Снабжение', '📦'], ['-100000000001', 'Погрузка', '🚚'], ['-100000000005', 'Производство', '🏭'],
-                 ['-100000000004', 'Ком. отдел', '💼'], ['-100000000007', 'Торг. оборудование', '🛠'], ['-100000000006', 'УЗ', '🌏'],
-                 ['-100000000008', 'Кадры', '👥']];
 var DN_WD = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
 var DN_LANES = { portal: 'обновления', reports: 'отчёты', bots: 'боты', history: 'история', ozon: 'Ozon', ozon_hist: 'Ozon-история', docs: 'документы',
                  mail: 'почта', glonass: 'транспорт', glm: 'ГЛОНАСС' };
-
 function dn_e_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function dn_cut_(s, n) {
   s = String(s || '').replace(/\s+/g, ' ').trim(); n = n || 90;
   if (typeof g4_maskLog_ === 'function') s = g4_maskLog_(s);
   return s.length <= n ? s : s.slice(0, n - 1).replace(/\s+$/, '') + '…';
 }
-function dn_first_(name) { return String(name || '').trim().split(/\s+/)[0] || ''; }
-
-/** Текст отчёта (HTML Telegram). now — мс (по умолчанию сейчас). */
-function dn_build(now) {
+var DN_STAT = null;
+function dn_wd_(d) { return DN_WD[(Number(b2Msk_(Date.parse(d + 'T12:00:00+03:00'), 'u')) + 6) % 7] + ' ' + b2Dmy_(d); }
+function dn_mln_(s) { s = Number(s || 0); return s >= 1e6 ? b2Num_(s / 1e6, 2) + ' млн ₽' : b2Num_(s / 1e3) + ' тыс. ₽'; }
+function dn_cam_() {
+  var c = g4_bin_('cam.bin', 300); if (c) return c;
+  try {
+    var r = fm_fetch_(SITE + 'st/cam.bin?nc=' + Date.now(), { muteHttpExceptions: true, followRedirects: true });
+    if (r.getResponseCode() === 200) { var o = JSON.parse(b2OpenLive_(r.getContentText())); if (o && typeof o === 'object') return o; }
+  } catch (e) { fail_('g4:dn:cam', e); }
+  return null;
+}
+function dn_build(now, camFrom) { gsrOnly_(); /* 10.12.2026 ревью TG-4: не со страницы (google.script.run) */
   now = now || Date.now();
-  var day = b2Msk_(now, 'yyyy-MM-dd'), t0 = Date.parse(day + 'T00:00:00+03:00'), top = [], det = [];
-  // --- ждут вас
+  var day = b2Msk_(now, 'yyyy-MM-dd'), top = [], det = [], p = props();
+  camFrom = Number(camFrom || p.getProperty('dn_cam_t')) || (now - 864e5);
+  camFrom = Math.max(camFrom, now - 3 * 864e5);
+  var cf = b2Msk_(camFrom, "yyyy-MM-dd'T'HH:mm:ss"), ct = b2Msk_(now, "yyyy-MM-dd'T'HH:mm:ss"), C = dn_cam_(), st = { ok: 0, off: 0, sys: 0, nvr: 0 };
+  if (!C) top.push('📹 Камеры: ⚠️ нет данных от робота');
+  else {
+    var W = (C.items || []).filter(function (x) { var t = String((x && x.t) || ''); return t && t >= cf && t <= ct; }).sort(function (a, b) { return a.t < b.t ? -1 : a.t > b.t ? 1 : 0; }), off = {}, offN = 0, sys = [];
+    W.forEach(function (x) {
+      if (x.k === 'sys') { sys.push(x); return; }
+      if (x.key) { (off[x.name] = off[x.name] || []).push(x); offN++; } else st.ok++;
+    });
+    var nv = (C.nvr || []).filter(function (n) { return n && n.ok === false; });
+    var cAge = C.t ? Math.round((now - Date.parse((String(C.t) + ':00').slice(0, 19) + '+03:00')) / 6e4) : null;
+    st.off = offN; st.sys = sys.length; st.nvr = nv.length;
+    var tm = function (t) { return String(t).slice(0, 10) === day ? String(t).slice(11, 16) : b2Dmy_(String(t).slice(0, 10)) + ' ' + String(t).slice(11, 16); };
+    var bad = [];
+    if (offN) {
+      var nm = Object.keys(off).sort(function (a, b) { return off[b].length - off[a].length; });
+      bad.push('вне графика ' + offN + ': ' + nm.slice(0, 3).map(function (n) { return dn_e_(dn_cut_(n, 22)) + (off[n].length > 1 ? ' ×' + off[n].length : ''); }).join(', ') + (nm.length > 3 ? ' и ещё ' + (nm.length - 3) : ''));
+      det.push('<b>📹 Вне рабочего графика</b>\n' + nm.map(function (n) { return '• ' + dn_e_(n) + ' (' + (off[n][0].perim ? 'периметр' : 'помещение') + '): ' + off[n].slice(-8).map(function (x) { return tm(x.t); }).join(', '); }).join('\n'));
+    }
+    if (sys.length) {
+      bad.push('системных ' + sys.length);
+      det.push('<b>📹 Системные события</b>\n' + sys.slice(-6).map(function (x) { return '• ' + dn_e_(dn_cut_(x.name || x.nvr, 24)) + ': ' + dn_e_(dn_cut_(x.ev, 40)) + ', ' + tm(x.t); }).join('\n'));
+    }
+    nv.forEach(function (n) { bad.push(dn_e_(n.name) + ' молчит с ' + tm(n.last || '')); });
+    if (cAge !== null && cAge > 180) bad.push('данные не обновлялись ' + Math.round(cAge / 60) + ' ч');
+    top.push(bad.length ? '⚠️ <b>Камеры</b>: ' + bad.join('; ') : '✅ Камеры: нештатного нет');
+  }
+  DN_STAT = st;
+  var D = {}; try { D = b2Live_() || {}; } catch (e1) { D = {}; }
+  var S = (D.ship && D.ship.days) || [], nx = S.filter(function (x) { return x.d > day && x.q > 0; })[0];
+  if (nx) {
+    top.push('🚚 <b>Отгрузка ' + dn_wd_(nx.d) + '</b>: ' + b2Num_(nx.q) + ' шт · ' + dn_mln_(nx.s) + ' · клиентов ' + nx.n);
+    if ((nx.top || []).length) det.push('<b>🚚 Крупные отгрузки ' + b2Dmy_(nx.d) + '</b>\n' + nx.top.map(function (c) { return '• ' + dn_e_(dn_cut_(c[0], 34)) + ' — ' + b2Num_(c[1]) + ' шт, ' + dn_mln_(c[2]); }).join('\n'));
+  } else {
+    var nw = now + 864e5; for (var i = 0; i < 31 && !evWorkDay_(nw); i++) nw += 864e5;
+    top.push('🚚 Отгрузка ' + dn_wd_(b2Msk_(nw, 'yyyy-MM-dd')) + ': ⚠️ плана отгрузки нет');
+  }
+  var pv = b2PrevWork_(now), V = D.vyp, O = D.output;
+  if (V && V.date === pv && (V.rows || []).length) {
+    var tp = 0, tf = 0, low = [];
+    V.rows.forEach(function (r) { if (r.skip) return; var rp = Number(r.p) || 0, rf = Number(r.tn) || 0; if (rp) { tp += rp; tf += rf; if (rf / rp < 0.8) low.push([r.n, rf / rp * 100]); } });
+    low.sort(function (a, b) { return a[1] - b[1]; });
+    top.push('🏭 <b>Выпуск ' + dn_wd_(pv) + '</b>: ' + (tp ? 'план ' + b2Num_(tp) + ', факт ' + b2Num_(tf) + ' шт (' + b2Num_(tf / tp * 100) + ' %)' : 'плана в отчёте нет') +
+             (low.length ? '\n   🔻 ' + low.slice(0, 3).map(function (x) { return dn_e_(dn_cut_(x[0], 22)) + ' ' + b2Num_(x[1]) + ' %'; }).join(', ') + (low.length > 3 ? ' и ещё ' + (low.length - 3) : '') : ''));
+  } else if (O && O.date === pv && O.areas) {
+    top.push(b2OutAgg_(O).replace(/^🏭 Выпуск за [^:]+:/, '🏭 <b>Выпуск ' + dn_wd_(pv) + '</b>:'));
+  } else {
+    var last = (V && V.date) || (O && O.date) || '';
+    top.push('🏭 Выпуск ' + dn_wd_(pv) + ': ⚠️ отчёта нет' + (last ? ' (последний за ' + b2Dmy_(last) + ')' : ''));
+  }
   var ev = null; try { ev = typeof g4_evObj_ === 'function' ? g4_evObj_() : null; } catch (e0) { ev = null; }
-  var evOpen = (ev && ev.open) || [];
+  var evOpen = ((ev && ev.open) || []).filter(function (a) { var t = String(a.text || '').trim(); return t && !/^\//.test(t) && !/^(test|тест)\b/i.test(t); });
   var ua = g4_bin_('ua.bin', 600) || {}, uaT = (ua.items || []).filter(function (x) { return x && x.day === day; });
   var wait = evOpen.length + uaT.length;
-  top.push((wait ? '⚠️' : '✅') + ' <b>Ждут вашего решения: ' + wait + '</b>' +
-           (wait ? ' (обращений в ботах ' + evOpen.length + ', вопросов без ответа ' + uaT.length + ')' : ''));
   if (wait) {
+    top.push('⏳ <b>Ждут вашего решения: ' + wait + '</b>');
     var L = evOpen.slice(0, 4).map(function (a) { return '• ' + (a.late ? '⏰ ' : '') + dn_e_(dn_cut_(a.name, 30)) + ': ' + dn_e_(dn_cut_(a.text, 60)); });
-    uaT.slice(-5).forEach(function (q) {
-      L.push('• ' + (q.src === 'mail' ? '✉️ ' : '💬 ') + dn_e_(dn_cut_(q.fio || q.n, 30)) + (q.g ? ' (' + dn_e_(q.g) + ')' : '') + ': ' + dn_e_(dn_cut_(q.s || q.x, 55)));
-    });
-    det.push('<b>Ждут вас</b>\n' + L.join('\n'));
+    uaT.slice(-5).forEach(function (q) { L.push('• ' + (q.src === 'mail' ? '✉️ ' : '💬 ') + dn_e_(dn_cut_(q.fio || q.n, 30)) + (q.g ? ' (' + dn_e_(q.g) + ')' : '') + ': ' + dn_e_(dn_cut_(q.s || q.x, 55))); });
+    det.push('<b>⏳ Ждут вас</b>\n' + L.join('\n'));
   }
-  // --- группы MAX
-  DN_GROUPS.forEach(function (g) {
-    var j = null; try { j = g4_maxCmd_({ op: 'read', cid: g[0], n: 100 }); } catch (e1) { j = null; }
-    if (!j || !j.ok || !Array.isArray(j.msgs)) { top.push(g[2] + ' ' + g[1] + ': нет связи с ботом'); return; }
-    var tm = j.msgs.filter(function (m) { return Number(m.ts) >= t0 && !m.k; });
-    if (!tm.length) { top.push(g[2] + ' ' + g[1] + ': тихо'); return; }
-    var ppl = tm.filter(function (m) { return !m.bot; }), bot = tm.filter(function (m) { return m.bot; });
-    var files = 0; ppl.forEach(function (m) { (m.att || []).forEach(function (a) { if (/^(file|image|video)$/.test(String(a.type))) files++; }); });
-    var q = ppl.filter(function (m) { return String(m.text || '').indexOf('?') >= 0; });
-    var who = {}; ppl.forEach(function (m) { var f = dn_first_(m.name); if (f) who[f] = 1; });
-    top.push(g[2] + ' <b>' + g[1] + '</b>: ' + ppl.length + ' сообщ.' + (files ? ', файлов ' + files : '') + (q.length ? ', вопросов ' + q.length : '') + (bot.length ? ', бот ' + bot.length : ''));
-    var d = ['<b>' + g[2] + ' ' + g[1] + '</b> — писали: ' + dn_e_(Object.keys(who).sort().slice(0, 8).join(', ') || '—')];
-    bot.slice(-1).forEach(function (m) { d.push('🤖 ' + dn_e_(dn_cut_(m.text, 80))); });
-    q.slice(-2).forEach(function (m) { d.push('❓ ' + dn_e_(dn_cut_(m.name, 16)) + ': ' + dn_e_(dn_cut_(m.text, 70))); });
-    det.push(d.join('\n'));
-  });
-  // --- поручения совещания (бот MAX, MeetTasks.gs; 16.11.2026, Т. В.: закрытие — строкой в итогах дня)
-  try {
-    var mt = g4_maxCmd_({ op: 'mtday' });
-    if (mt && mt.ok && !mt.none) {
-      top.push('📋 <b>Поручения совещания</b>: выполнено сегодня ' + (mt.done || []).length + ', открыто ' + mt.open + ' из ' + mt.total);
-      var md = (mt.done || []).slice(0, 8).map(function (x) { return '✅ ' + dn_e_(x.pid || '') + ' ' + dn_e_(dn_cut_(x.x, 50)) + ' — ' + dn_e_(String(x.by || '').split(' ')[0]) + ' ' + dn_e_(x.t || ''); });
-      (mt.dues || []).slice(0, 5).forEach(function (x) { md.push('📅 ' + dn_e_(x.pid || '') + ' ' + dn_e_(dn_cut_(x.x, 45)) + ' — срок ' + dn_e_(x.due) + ' (' + dn_e_(String(x.by || '').split(' ')[0]) + ')'); });
-      if (md.length) det.push('<b>Поручения совещания</b>\n' + md.join('\n'));
-    }
-  } catch (emt) { /* без строки */ }
-  // --- почта
-  // 16.11.2026, Т. В.: «Перестань мою почту ботом перекидывать. Я почту сам прочитаю… ящик мой корпоративный личный не трогаешь» — строки «Почта itm@» нет
-  try {
-    var inb = GmailApp.search('in:inbox is:unread older_than:1d', 0, 30).length;
-    if (inb) top.push('📬 1c@: писем людей ждут разбора дольше суток — ' + inb);
-  } catch (e2) { /* без строки */ }
-  // --- портал и робот
-  var hs = g4_bin_('hs.bin', 300) || {}, bad = [];
-  Object.keys(hs.lanes || {}).forEach(function (k) { var v = hs.lanes[k] || {}; if (v.state && v.state !== 'ok') bad.push(DN_LANES[k] || k); });
+  var hs = g4_bin_('hs.bin', 300) || {}, hb = [];
+  Object.keys(hs.lanes || {}).forEach(function (k) { var v = hs.lanes[k] || {}; if (v.state && v.state !== 'ok') hb.push(DN_LANES[k] || k); });
   var age = hs.t ? Math.round((now - Date.parse(String(hs.t).slice(0, 16) + ':00+03:00')) / 60000) : null;
-  top.push('🌐 Портал и робот: ' + (bad.length ? '⚠️ сбой: ' + bad.join(', ') : 'работают') + (age !== null && age > 90 ? ' · ⚠️ робот молчит ' + Math.round(age / 60) + ' ч' : ''));
+  if (hb.length || (age !== null && age > 90)) top.push('⚠️ Портал и робот: ' + [hb.length ? 'сбой: ' + dn_e_(hb.join(', ')) : '', age !== null && age > 90 ? 'робот молчит ' + Math.round(age / 60) + ' ч' : ''].filter(String).join(' · '));
   var head = '<b>Итоги дня · ' + DN_WD[(Number(b2Msk_(now, 'u')) + 6) % 7] + ' ' + b2Msk_(now, 'dd.MM') + '</b>';
   var txt = head + '\n' + top.join('\n') + (det.length ? '\n<blockquote expandable>' + det.join('\n\n') + '</blockquote>' : '');
   if (txt.length > 4000) {
-    var cut = txt.slice(0, 3900), i = cut.lastIndexOf('\n');
-    txt = (i > 0 ? cut.slice(0, i) : cut) + (cut.indexOf('<blockquote') >= 0 ? '\n…</blockquote>' : '\n…');
+    var cut = txt.slice(0, 3900), j = cut.lastIndexOf('\n');
+    var base = j > 0 ? cut.slice(0, j) : cut;
+    txt = base + (base.indexOf('<blockquote') >= 0 && base.indexOf('</blockquote>') < 0 ? '\n…</blockquote>' : '\n…');
   }
   return txt;
 }
-
-/** Отправка Т. В. (HTML; Telegram не принял разметку — тем же текстом без тегов). → true/false */
 function dn_send_(html) {
   var U = pj_(props().getProperty('tg_users'), {}) || {}, o = U[ITM_TO]; if (!o || !o.chat) return false;
   var r = tgRaw_('sendMessage', { chat_id: o.chat, text: html, parse_mode: 'HTML', disable_web_page_preview: true });
@@ -99,39 +104,32 @@ function dn_send_(html) {
   r = tgRaw_('sendMessage', { chat_id: o.chat, text: plain.slice(0, 4000), disable_web_page_preview: true });
   return !!(r && r.ok);
 }
-
-/** Из g4_tick_: рабочий день, окно DN_FROM–DN_TO, раз в день. После итогов Т. В. — копия людям из DN_ALSO (лично в бот MAX). */
-function dn_tick() {
+function dn_tick() { gsrOnly_(); /* 10.12.2026 ревью TG-4: не со страницы (google.script.run) */
   var now = Date.now(), hm = b2Msk_(now, 'HH:mm'), day = b2Msk_(now, 'yyyy-MM-dd'), p = props();
   if (!evWorkDay_(now) || hm < DN_FROM) return null;
   try { dn_mig_(); } catch (em) { fail_('g4:dn:mig', em); }
-  if (p.getProperty('dn_day') === day) {                // Т. В. уже получил — дошлём копии, если ещё не ушли (до полуночи)
+  if (p.getProperty('dn_day') === day) {
     try { dn_also_(now, day); } catch (ea) { fail_('g4:dn:max', ea); }
     return null;
   }
   if (hm >= DN_TO) return null;
-  p.setProperty('dn_day', day);                          // отметка до отправки — повтор тика не удвоит
+  p.setProperty('dn_day', day);
   var html = dn_build(now), ok = false;
   try { ok = dn_send_(html); } catch (e) { fail_('g4:dn', e); }
-  if (!ok) p.deleteProperty('dn_day');                   // не ушло — следующий тик в том же окне попробует снова
-  try { g4_put_('dn_last.json', JSON.stringify({ day: day, t: b2Msk_(Date.now(), 'HH:mm'), ok: ok, len: html.length })); } catch (e3) { /* отметка не обязательна */ }
-  try { g4_log_('dn', day + ': ' + (ok ? 'отправлено' : 'НЕ ушло') + ' (' + html.length + ' зн.)'); } catch (e4) { /* журнал */ }
+  if (!ok) p.deleteProperty('dn_day');
+  try { g4_put_('dn_last.json', JSON.stringify({ day: day, t: b2Msk_(Date.now(), 'HH:mm'), ok: ok, len: html.length })); } catch (e3) { }
+  if (ok) p.setProperty('dn_cam_t', String(now));
+  var cs = DN_STAT ? '; камеры: штатных ' + DN_STAT.ok + ', вне графика ' + DN_STAT.off + ', системных ' + DN_STAT.sys + ', молчат регистраторов ' + DN_STAT.nvr : '';
+  try { g4_log_('dn', day + ': ' + (ok ? 'отправлено' : 'НЕ ушло') + ' (' + html.length + ' зн.)' + cs); } catch (e4) { }
   if (ok) { try { dn_also_(now, day, html); } catch (e5) { fail_('g4:dn:max', e5); } }
   return ok;
 }
-
-/* 12.11.2026 Т. В.: «Отправляй ей вечерние отчеты такие же как мне — я получаю в Telegram, она в MAX»; «Она такой же абсолютный админ как и я» (права — кнопкой Т. В.).
-   DN_ALSO — кому копия итогов дня лично в бот MAX (ключ — id в боте = MAX_BASE + id в MAX). Текст тот же; «вам» → «Т. В.» (это вопросы к нему). */
-var DN_ALSO = {};   // 16.11.2026: Сотрудник28 теперь копия ВСЕГО, что получает Т. В. (Mirror.gs), — отдельная копия итогов дня дублировала бы
-var DN_HELLO = 'REDACTED_HEX_2';                       // одноразово: пояснение перед первой копией (права администратора даёт только Т. В. — кнопкой в /users и на портале)
-
-/** Текст для MAX: без сворачиваемой цитаты Telegram, обращения к Т. В. — по имени. */
+var DN_ALSO = {};
+var DN_HELLO = 'REDACTED_HEX_10';
 function dn_maxText_(html) {
   return String(html).replace(/Ждут вашего решения/g, 'Ждут решения Т. В.').replace(/<b>Ждут вас<\/b>/g, '<b>Ждут решения Т. В.</b>')
     .replace(/лично вам с вопросом/g, 'лично Т. В. с вопросом').replace(/<blockquote[^>]*>/g, '\n').replace(/<\/blockquote>/g, '');
 }
-
-/** Копии итогов дня в MAX (раз в день; повтор того же id бот MAX не отправит дважды). html — уже собранный текст (иначе соберём заново). */
 function dn_also_(now, day, html) {
   var p = props(), ks = Object.keys(DN_ALSO); if (!ks.length || p.getProperty('dn_also_day') === day) return null;
   p.setProperty('dn_also_day', day);
@@ -142,17 +140,15 @@ function dn_also_(now, day, html) {
     var r = null; try { r = g4_maxCmd_({ op: 'dm', id: 'dn-' + day + '-' + uid, uid: uid, text: txt }); } catch (e) { r = null; }
     if (r && (r.ok || /уже отправлено/.test(String(r.error || '')))) sent.push(DN_ALSO[k]); else bad.push(DN_ALSO[k] + ': ' + String(r && (r.error || r.description) || 'нет ответа').slice(0, 80));
   });
-  if (bad.length) p.deleteProperty('dn_also_day');       // не ушло — следующий тик попробует снова
-  try { g4_log_('dn', day + ': копия в MAX — ' + (sent.join(', ') || '—') + (bad.length ? '; НЕ ушло: ' + bad.join('; ') : '')); } catch (e2) { /* журнал */ }
+  if (bad.length) p.deleteProperty('dn_also_day');
+  try { g4_log_('dn', day + ': копия в MAX — ' + (sent.join(', ') || '—') + (bad.length ? '; НЕ ушло: ' + bad.join('; ') : '')); } catch (e2) { }
   return !bad.length;
 }
-
-/** Одноразово (свойство dn_hello): короткое пояснение получателю перед первой копией итогов. */
 function dn_mig_() {
   var p = props(), k = DN_HELLO; if (!k || p.getProperty('dn_hello') === k || !DN_ALSO[k]) return;
-  var uid = Number(k) - MAX_BASE, msg = 'Сотрудник80, добрый вечер!\n\nПо просьбе Сотрудник2 Отчество2 сюда каждый рабочий вечер (около 19:15–19:55) будут приходить «Итоги дня» — такие же, как получает он. Сегодняшние — следующим сообщением.';
+  var uid = Number(k) - MAX_BASE, msg = 'Сотрудник89, добрый вечер!\n\nПо просьбе Сотрудник33 Отчество2 сюда каждый рабочий вечер (около 19:15–19:55) будут приходить «Итоги дня» — такие же, как получает он. Сегодняшние — следующим сообщением.';
   var r = null; try { r = g4_maxCmd_({ op: 'dm', id: 'dnhello-1211-' + uid, uid: uid, text: msg }); } catch (e) { r = null; }
   var ok = !!(r && (r.ok || /уже отправлено/.test(String(r.error || ''))));
   if (ok) p.setProperty('dn_hello', k);
-  try { g4_log_('dn', DN_ALSO[k] + ': пояснение к итогам дня ' + (ok ? 'отправлено' : 'НЕ ушло: ' + String(r && r.error || 'нет ответа').slice(0, 80))); } catch (e2) { /* журнал */ }
+  try { g4_log_('dn', DN_ALSO[k] + ': пояснение к итогам дня ' + (ok ? 'отправлено' : 'НЕ ушло: ' + String(r && r.error || 'нет ответа').slice(0, 80))); } catch (e2) { }
 }

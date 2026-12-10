@@ -8,15 +8,15 @@ OLD = sorted([x for x in O if (x['age'] or 0) > 180], key=lambda x: -(x['age'] o
 NEXT = sorted([x for x in O if 90 < (x['age'] or 0) <= 180], key=lambda x: -(x['age'] or 0))
 def who(x):
     r = x['resp'].strip()
-    if r in ('Сотрудник36 О. С.',): return 'zabelina'
-    if r == 'Сотрудник21 Н.А.': return 'tochenova'
-    if r == 'Сотрудник37 А. В.': return 'istomina'
-    if r == 'Сотрудник18 С.В.': return 'belousova'
-    if r in ('Сотрудник8 М. И.', 'Антипова И. А.', 'Михайлов А. П.'): return 'traush'
-    if r in ('Сотрудник16 К.В.', 'Савидова О. М.'): return 'razahova'
-    if r == 'Сотрудник24 Е. Е.': return 'shchelkanova'
-    if r == 'Сотрудник87 И.С.': return 'morozova'
-    if 'ВсеИнструменты' in x['client']: return 'klishina'
+    if r in ('Сотрудник23 О. С.',): return 'employee23'
+    if r == 'Сотрудник59 Н.А.': return 'employee24'
+    if r == 'Сотрудник24 А. В.': return 'employee17'
+    if r == 'Сотрудник56 С.В.': return 'employee16'
+    if r in ('Сотрудник4 М. И.', 'Сотрудник122 И. А.', 'Сотрудник123 А. П.'): return 'employee20'
+    if r in ('Сотрудник8 К.В.', 'Сотрудник124 О. М.'): return 'employee8'
+    if r == 'Сотрудник9 Е. Е.': return 'employee25'
+    if r == 'Сотрудник87 И.С.': return 'employee26'
+    if 'ВсеИнструменты' in x['client']: return 'employee11'
     return 'it1c'
 HDR = ['№', 'Заказ', 'Дата заказа', 'Дней открыт', 'Покупатель', 'Ответственный в 1С', 'Подразделение', 'Статус в 1С', 'Сумма заказа, ₽', 'Остаток, шт', 'Остаток, ₽', 'Что числится в остатке', 'Комментарий в заказе', 'Причина — почему заказ не закрыт (заполнить)', 'Что сделано и когда закрыт (заполнить)']
 W = [5, 16, 12, 9, 34, 20, 26, 15, 14, 10, 13, 46, 30, 40, 34]

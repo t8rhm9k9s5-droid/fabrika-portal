@@ -31,9 +31,9 @@ def fit_xlsx(src, out):
 def convert(src, dst):
     out = tempfile.mkdtemp(prefix='d2p_')
     try:
-        env = dict(os.environ, HOME=out)                                  # свой профиль LibreOffice: без замков от параллельных запусков
+        env = dict(os.environ, HOME=out, FONTCONFIG_FILE=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts.conf'))   # 10.12.2026: HOME подменён — без этого пропадал фирменный шрифт, ☐ рисовались как ☒ (шрифты ищет fonts.conf: /root/.local/share/fonts, без IPAGothic)
         inp = fit_xlsx(src, out) if src.lower().endswith('.xlsx') else src
-        if src.lower().endswith('.xls'):                                   # 13.11.2026, Т. В. («нулевые позиции» в отчётах Сотрудник5): старый .xls не
+        if src.lower().endswith('.xls'):                                   # 13.11.2026, Т. В. («нулевые позиции» в отчётах Сотрудник4): старый .xls не
             subprocess.run(['soffice', '--headless', '--norestore', '--convert-to', 'xlsx', '--outdir', out, src],   #   вписывался по ширине —
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180, env=env)                  #   недели уходили на другие листы,
             x = os.path.join(out, os.path.splitext(os.path.basename(src))[0] + '.xlsx')                                #   строки выглядели пустыми.
@@ -72,17 +72,25 @@ def brand_dog(src, dst):
     k = (it or {}).get('ent') or rel.split('/')[-1].split('_')[0]
     ent = {'zps': ('zps', 'ЗАО «Жилпромсервис»'), 'fts': ('fts', 'ООО «Фабрика торговых систем»'), 'pks': ('fab', 'ООО «Промкомплектсервис»')}.get(k, ('fab', 'ГК «Фабрикант»'))
     title = ((it or {}).get('title') or BA.pretty(rel)) + (' — ' + ents[k] if it and k in ents and k != 'all' else '')
-    BA.no800_pdf(dst)
-    tmp = dst + '.brand.pdf'
-    fab = BA.fabno(rel)
-    try:                                                     # 29.11.2026: номер уже в подвале самой формы (Word) — второй раз не ставим
-        import pymupdf
-        _d = pymupdf.open(dst)
-        if fab and all(fab in pg.get_text() for pg in _d): fab = None
-        _d.close()
-    except Exception: pass
-    BA.brand_pdf(dst, tmp, title, ent, False, fab)
-    os.replace(tmp, dst); return True
+    # 10.12.2026 (ревью P4-28): чистка шапки (no800) и оформление — на временной копии; dst заменяется только при полном успехе.
+    #   Раньше после сбоя brand_pdf файл оставался уже «вычищенным» без метки, и повторный запуск стирал следующую строку реквизитов.
+    work = dst + '.work.pdf'; tmp = dst + '.brand.pdf'
+    try:
+        shutil.copyfile(dst, work)
+        BA.no800_pdf(work)
+        fab = BA.fabno(rel)
+        try:                                                     # 29.11.2026: номер уже в подвале самой формы (Word) — второй раз не ставим
+            import pymupdf
+            _d = pymupdf.open(work)
+            if fab and all(fab in pg.get_text() for pg in _d): fab = None
+            _d.close()
+        except Exception: pass
+        BA.brand_pdf(work, tmp, title, ent, False, fab)
+        os.replace(tmp, dst); return True
+    finally:
+        for _t in (work, tmp, work + '.n8.pdf'):
+            try: os.remove(_t)
+            except OSError: pass
 
 
 def main():

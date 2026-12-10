@@ -25,21 +25,30 @@ def _rd(p, mode='r', **kw):   # 14.11.2026: CodeQL py/file-not-closed — фай
 import mx_ctl as MC, itm as IT
 
 SINCE = datetime.date(2026, 10, 1)
-RULE_FROM = datetime.date(2026, 10, 7)          # «где отчёты ежедневные» 06.10, правило М. Сотрудник5 — с 07.10
+RULE_FROM = datetime.date(2026, 10, 7)          # «где отчёты ежедневные» 06.10, правило М. Сотрудник4 — с 07.10
 MSK = MC.MSK
 # офис продаж: ключ, название, имя в MAX (рег. выражение), признаки в тексте, адреса почты
 OPS = [
-    ('ekb', 'ОП Екатеринбург', r'^Сотрудник52$|Сотрудник19', r'\bЕКБ\b|Екатеринбург', ('user48@example.org', 'user49@example.org')),
-    ('sam', 'ОП Самара', r'Сотрудник23', r'\bСамар', ('user50@example.org', 'user51@example.org')),
-    ('nn', 'ОП Сотрудник8 Имя3', r'Сотрудник22', r'\bНН\b|Сотрудник8\w* Имя3', ('user52@example.org', 'user53@example.org')),
-    ('krd', 'ОП Краснодар', r'Сотрудник20|Сотрудник21', r'склад\w* Краснодар|\bОП Краснодар', ('user54@example.org', 'user27@example.org')),
-    ('sim', 'ОП Симферополь', r'Сотрудник24', r'Симферопол|\bКрым', ('user55@example.org', 'user56@example.org')),
-    ('msk', 'ОП Москва', r'Сотрудник26', r'\bОП Москва', ('user22@example.org',)),
+    ('ekb', 'ОП Екатеринбург', r'^Сотрудник47$|Сотрудник56', r'\bЕКБ\b|Екатеринбург', ('user54@example.org', 'user55@example.org')),
+    ('sam', 'ОП Самара', r'Сотрудник59', r'\bСамар', ('user56@example.org', 'user57@example.org')),
+    ('nn', 'ОП Нижний Новгород', r'Сотрудник57', r'\bНН\b|Нижн\w* Новгород', ('user58@example.org', 'user59@example.org')),
+    ('krd', 'ОП Краснодар', r'Сотрудник39|Сотрудник23', r'склад\w* Краснодар|\bОП Краснодар', ('user60@example.org', 'user12@example.org')),
+    ('sim', 'ОП Симферополь', r'Сотрудник62', r'Симферопол|\bКрым', ('user61@example.org', 'user62@example.org')),
+    ('msk', 'ОП Москва', r'Сотрудник9', r'\bОП Москва', ('user25@example.org',)),
     # 02.11.2026, замечания Т. В.: «Узбекистан исключи из всего портала» — офис не показывается (исходная переписка не трогается)
-    # ('uz', 'Узбекистан', r'Сотрудник58|Имя12|Fakhriddin|Kodirov', r'Узбекистан|Ташкент', ('user57@example.org',)),
-    ('net', 'Сеть офисов продаж', r'Сотрудник5', r'', ('user11@example.org', 'user47@example.org')),
+    # ('uz', 'Узбекистан', r'Сотрудник53|Имя6|Fakhriddin|Employee6', r'Узбекистан|Ташкент', ('user63@example.org',)),
+    ('net', 'Сеть офисов продаж', r'Сотрудник4', r'', ('user9@example.org', 'user53@example.org')),
 ]
 MGR_RX = {k: re.compile(rx) for k, _, rx, _, _ in OPS}
+# 10.12.2026, Т. В.: уволившиеся — не в строке менеджеров офиса и без фамилии в старых отчётах (дела переданы — кто ведёт).
+#   Отчёты остаются в своём офисе (op_of по-прежнему узнаёт автора). Тот же список — build/former_staff.py
+FORMER = [(re.compile(r'Сотрудник39'), 'уволившийся менеджер (дела ведёт Сотрудник4 М. И.)')]
+
+
+def _who(name):
+    for rx, lab in FORMER:
+        if rx.search(name or ''): return lab
+    return name or ''
 HEAD_RE = re.compile(r'^\s*ОП\s+[А-ЯЁA-Z][\w\- ]{2,30}?\s+(\d{1,2})\.(\d{1,2})')
 MAIL_EVERY = 30 * 60
 
@@ -210,12 +219,12 @@ def build(arch, mail, today, items=None):
         if not k: continue
         o = ops[k]
         # 11.11.2026, Т. В. (опрос): в строке менеджеров офиса — только менеджеры по структуре (рег. выражение имени в OPS), не все, кто писал в ветку
-        if m.get('name') and m['name'] not in o['mgr'] and MGR_RX[k].search(m['name']): o['mgr'].append(m['name'])
+        if m.get('name') and m['name'] not in o['mgr'] and MGR_RX[k].search(m['name']) and _who(m['name']) == m['name']: o['mgr'].append(m['name'])
         if is_report(m):
             dd = rep_day(m).isoformat()
             dt = datetime.datetime.fromtimestamp(m['ts'] / 1000, MSK)
             tm = dt.strftime('%H:%M') if dt.date().isoformat() == dd else dt.strftime('%d.%m %H:%M')
-            o['reports'].append({'d': dd, 't': tm, 'who': m.get('name') or '', 'x': m['text'][:6000], 'mid': m['mid'], 'cp': _cps(items, m['mid'], today.isoformat())})
+            o['reports'].append({'d': dd, 't': tm, 'who': _who(m.get('name')), 'x': m['text'][:6000], 'mid': m['mid'], 'cp': _cps(items, m['mid'], today.isoformat())})
             if dd not in o['rep']: o['rep'][dd] = tm
         else: o['other'] += 1
     # 02.11.2026, ночное задание пользователя («убрать все дубли документов»): одно письмо лежит в двух папках ящика (Входящие и Архив,
@@ -243,7 +252,7 @@ def build(arch, mail, today, items=None):
             'src': it.get('src') or '', 'author': it.get('author') or '', 'at': (it.get('at') or '')[:16], 'asks': it.get('asks') or 0, 'moved': it.get('moved') or 0,
             'ans': it.get('answer') or '', 'ans_by': it.get('ans_by') or '', 'ans_t': it.get('ans_t') or it.get('done_t') or ''}
            for it in items if (it.get('due') or '') >= cut or it.get('st') == 'open']
-    # 08.12.2026 (Т. В., опрос «передать Сотрудник5»): передача открытых пунктов — ctl_reassign.json рядом с кодом [{"from","to","note"}]
+    # 08.12.2026 (Т. В., опрос «передать Сотрудник4»): передача открытых пунктов — ctl_reassign.json рядом с кодом [{"from","to","note"}]
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ctl_reassign.json'), encoding='utf-8') as _fr:
             _rea = json.load(_fr)

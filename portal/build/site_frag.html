@@ -14,9 +14,9 @@ body{font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-seri
 .web{background:var(--w-bg);color:var(--w-ink);border-radius:18px;overflow:hidden;border:.5px solid var(--w-line);box-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 32px -18px rgba(0,0,0,.25)}
 .wtop{display:flex;align-items:center;gap:14px;padding:14px 20px;background:var(--w-card);border-bottom:.5px solid var(--w-line);position:sticky;top:0;z-index:5;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;cursor:pointer;text-decoration:none;color:inherit}
-.brand i{width:34px;height:34px;background:url(data:image/png;base64,REDACTED_B64_18) center/contain no-repeat}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .brand i{background-image:url(data:image/png;base64,REDACTED_B64_19)}}
-:root[data-theme="dark"] .brand i{background-image:url(data:image/png;base64,REDACTED_B64_19)}
+.brand i{width:34px;height:34px;background:url(data:image/png;base64,REDACTED_B64_29) center/contain no-repeat}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .brand i{background-image:url(data:image/png;base64,REDACTED_B64_30)}}
+:root[data-theme="dark"] .brand i{background-image:url(data:image/png;base64,REDACTED_B64_30)}
 .brand b{font:800 19px/1 var(--f-display,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif);letter-spacing:.02em;text-transform:uppercase}.brand small{display:block;font-size:11px;color:var(--w-mut);letter-spacing:.04em;margin-top:3px}
 .wnav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
 .wnav a{font:600 14px var(--f-body,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif);color:var(--w-ink);text-decoration:none;padding:8px 12px;border-radius:10px;cursor:pointer}
@@ -73,8 +73,8 @@ h2.sec small{font:500 14px var(--f-body,-apple-system,BlinkMacSystemFont,'Segoe 
 (function(){
   // «Сайт» внутри портала: витрина из FTP fabrikant.su (каталог, обивки, цвета, проекты, где купить, клиенты, проверка). 20.11.2026.
   var V=document.getElementById('view'), NAV=document.getElementById('nav'), Z=null, STO=null, Q='', LET='', LIMIT=60, CITYSEL='', IMGI=0;
-  var PAGES=[['home','Главная'],['cat','Каталог'],['fab','Обивки и цвета'],['prj','Проекты'],['where','Где купить'],['cli','Сотрудник6']];
-  var CITY={moscow:'Москва','saint-petersburg':'Санкт-Петербург',ryazan:'Рязань',samara:'Самара',ekaterinburg:'Екатеринбург',krasnodar:'Краснодар',simferopol:'Симферополь','nizhny-novgorod':'Сотрудник8 Имя3',almaty:'Алматы'};
+  var PAGES=[['home','Главная'],['cat','Каталог'],['fab','Обивки и цвета'],['prj','Проекты'],['where','Где купить'],['cli','Клиенты']];
+  var CITY={moscow:'Москва','saint-petersburg':'Санкт-Петербург',ryazan:'Рязань',samara:'Самара',ekaterinburg:'Екатеринбург',krasnodar:'Краснодар',simferopol:'Симферополь','nizhny-novgorod':'Нижний Новгород',almaty:'Алматы'};
   var URLS={}, PEND={};
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
   function base(p){return String(p).split('/').pop()}
@@ -142,14 +142,14 @@ h2.sec small{font:500 14px var(--f-body,-apple-system,BlinkMacSystemFont,'Segoe 
     return '<h2 class="sec" style="margin-top:0">Где купить <small>'+K.length+' городов</small></h2><div class="city">'+K.map(function(k){var c=CITY[base(k).replace(/\.xlsx$/i,'')]||base(k);var n=(STO.stores[k].n||0);return '<button class="chip" data-city="'+esc(k)+'" aria-pressed="'+(k===CITYSEL)+'">'+esc(c)+(n?' · '+n:'')+'</button>'}).join('')+'</div>'+body}
   function cli(m){return '<h2 class="sec" style="margin-top:0">Нам доверяют <small>'+m.L.length+'</small></h2>'+(m.L.length?'<div class="logos">'+m.L.map(function(i){return '<div class="im">'+im(i,'')+'</div>'}).join('')+'</div>':'<div class="empty">Логотипов клиентов на FTP пока нет.</div>')}
   function check(m){var it=Z.items||[],I=[];function add(t,d,lvl){I.push([t,d,lvl])}
-    var mj=m.P.filter(function(x){return moj(x.code)});if(mj.length)add('Битая кодировка у '+mj.length+' папок товаров','Например «'+mj[0].code+'» вместо «'+mj[0].code1c+'». Карточки не свяжутся с 1С, ссылки на сайте ломаются.','r');
+    var mj=m.P.filter(function(x){return moj(x.code)});if(mj.length)add('Битая сотрудник1 у '+mj.length+' папок товаров','Например «'+mj[0].code+'» вместо «'+mj[0].code1c+'». Карточки не свяжутся с 1С, ссылки на сайте ломаются.','r');
     var np=m.P.filter(function(x){return !x.ph.length});if(np.length)add('Товары без фото: '+np.length,np.slice(0,10).map(function(x){return x.code1c}).join(', '),'r');
     var nm=m.P.filter(function(x){return x.ph.length&&!x.ph.some(function(i){return /\/(main|cover)[^/]*$/i.test(i.p)})});if(nm.length)add('Нет главного фото (main_…): '+nm.length,'Обложкой стало первое попавшееся фото. '+nm.slice(0,6).map(function(x){return x.code1c}).join(', '),'o');
     var big=it.filter(function(i){return !i.d&&isImg(i.p)&&i.s>3145728});if(big.length)add('Картинки тяжелее 3 МБ: '+big.length,'На портал не загружаются, на сайте грузятся долго. Самая крупная — '+base(big.sort(function(a,b){return b.s-a.s})[0].p)+' ('+sz(big[0].s)+').','o');
     var noname=m.P.filter(function(x){return /^Модель /.test(x.name)});if(noname.length)add('Нет понятного названия у '+noname.length+' моделей','Имена фото — хеши или цифры. Нужен список «код 1С → наименование».','o');
     var pdf=m.P.filter(function(x){return x.pdf.length}).length;add('Инструкции по сборке: '+pdf+' из '+m.P.length,'',pdf<m.P.length?'o':'g');
     if(STO&&STO.stores)Object.keys(STO.stores).forEach(function(k){var s=STO.stores[k];if(s.err)add('Не читается таблица '+base(k),s.err,'r');else if(!s.n)add('Пустая таблица '+base(k),'','o')});
-    if(!m.R.length)add('Нет отчётов 1С в папке reports','Выгрузку попросили у В. Сотрудник12 20.11.','o');
+    if(!m.R.length)add('Нет отчётов 1С в папке reports','Выгрузку попросили у В. Сотрудник3 20.11.','o');
     var pub=it.filter(function(i){return i.id}).length,tot=it.filter(function(i){return !i.d&&isImg(i.p)}).length;add('Загружено на портал: '+pub+' из '+tot+' картинок',pub<tot?'Робот догружает каждые 10 минут, пока очередь не кончится.':'Все картинки загружены.',pub<tot?'o':'g');
     var col={r:'#C0271D',o:'#B25E00',g:'#1E7B34'};
     return '<h2 class="sec" style="margin-top:0">Проверка сайта <small>по описи FTP '+esc((Z.t||'').replace('T',' '))+'</small></h2><div style="display:grid;gap:10px">'+I.map(function(x){return '<div class="store"><b style="color:'+col[x[2]]+'">'+esc(x[0])+'</b><div>'+esc(x[1])+'</div></div>'}).join('')+'</div><p class="meta" style="margin-top:14px">Полный список — в реестре ошибок сайта (таблица у Т. В.). Технический вид папок FTP — <a href="ftp.html" style="color:var(--w-acc)">файлы FTP</a>.</p>'}

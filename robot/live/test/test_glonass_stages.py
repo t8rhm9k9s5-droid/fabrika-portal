@@ -64,11 +64,11 @@ st = {'ok_now': True, 'cars': [
     {'id': 'G', 'name': 'Газон NEXT', 'vrn': 'Х 408 СТ 62', 'dt': '2026-10-30T08:31', 'speed': None, 'lat': 57.68, 'lng': 34.22},
     {'id': 'A', 'name': 'Audi A6', 'vrn': 'K 344 TK 61', 'dt': '2026-10-30T08:30', 'speed': 0.0, 'addr': 'Терёхина ул., 14'}]}
 sent = []
-nf = lambda subj, text, to: (sent.append((subj, text, to)), {'mail': 'ok (очередь)', 'max': 'ok'})[1]
+nf = lambda subj, text, to, cc=None: (sent.append((subj, text, to, cc)), {'mail': 'ok (очередь)', 'max': 'ok'})[1]   # 30.10.2026: notify с копией (DEV_CC)
 GL.dev_report(st, datetime.datetime(2026, 10, 30, 8, 10), nf, print)
 check(not sent and 'dev_day' not in st, 'до 08:30 отчёта нет')
 r = GL.dev_report(st, now, nf, print)
-check(len(sent) == 1 and r['n'] == 2 and sent[0][2] == GL.DEV_TO and '— 2' in sent[0][0], 'в 08:35 — одно письмо: 2 трекера, Сотрудник40 и Сотрудник8')
+check(len(sent) == 1 and r['n'] == 2 and sent[0][2] == GL.DEV_TO and sent[0][3] == GL.DEV_CC and '— 2' in sent[0][0], 'в 08:35 — одно письмо: 2 трекера, DEV_TO (mav@), копия DEV_CC (auto@)')
 check('нет связи с 28.10 01:49 (2 сут 7 ч)' in sent[0][1] and 'нет скорости и координат GPS' in sent[0][1] and 'Audi' not in sent[0][1], 'текст: без связи с какого времени, без GPS; рабочие машины не попадают')
 GL.dev_report(st, datetime.datetime(2026, 10, 30, 12, 0), nf, print)
 check(len(sent) == 1, 'второй раз за сутки — не отправляется')

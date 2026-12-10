@@ -2,6 +2,9 @@
    Данные — S.land (review/corr_0912_land.py): brickfence, kovka, gate, wall, nbr. buildLand() вызывается после buildParking/buildFleet.
    Всё в стиле hero_part: THREE r128, Lambert/Phong, uv в метрах (hBoxGeo), userData {kind:'rv'|'surf'|'gate2'} — карточки открываются как у соседей. ---------- */
 const LM = {};
+// 10.12.2026 (ревью P4-26): соседний участок, пандусы у ворот склада, грунт у рампы, опора-эстакада — своя группа без слоя (всегда видна);
+//   раньше они лежали в группе «Ограждение» (gF) и пропадали вместе с ней
+const gLx = G('landx');
 function lMat(key, mk){ return LM[key] || (LM[key] = mk()); }
 function lLam(key, c){ return lMat('L' + key + c, () => new THREE.MeshLambertMaterial({color:c, side:THREE.DoubleSide})); }
 function lPh(key, c, o){ return lMat('P' + key + c, () => new THREE.MeshPhongMaterial(Object.assign({color:c, shininess:40, side:THREE.DoubleSide}, o || {}))); }
@@ -149,7 +152,7 @@ function lNeighbour(par, N, W){
 function buildLand(){
   try { for (const c of gTree.children) if (c.material && c.material.color && c.material.color.getHex() === 0x2f2c29 && !c.userData.landTag){ c.material = lMat('birchMark', () => new THREE.MeshLambertMaterial({color:0x8d877d})); } } catch (e) {}
   const L = typeof S !== 'undefined' && S.land; if (!L) return;
-  for (const g of [gF]) for (const c of g.children.slice()) if (c.userData && c.userData.landTag) g.remove(c);
+  for (const g of [gF, gLx]) for (const c of g.children.slice()) if (c.userData && c.userData.landTag) dropDeep(g, c);   // 10.12.2026 (ревью P4-6): с освобождением геометрии
   try {
     for (const K of L.kovka || []) lKovka(gF, K);
     for (const BF of L.brickfence || []) lBrickFence(gF, BF);
@@ -158,6 +161,6 @@ function buildLand(){
           const gp = c.geometry && c.geometry.parameters; if (gp && !c.userData.landTag && Math.abs(gp.width - (Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]) + 1.2)) < .01 && Math.abs(gp.height - .08) < .01) c.visible = false; }
         lGate(gF, L.gate, g); } }
     for (const W of L.wall || []) lWall(gF, W);
-    if (L.nbr && (L.wall || [])[0]) lNeighbour(gF, L.nbr, L.wall[0]);
+    if (L.nbr && (L.wall || [])[0]) lNeighbour(gLx, L.nbr, L.wall[0]);   // 10.12.2026 (ревью P4-26): не в «Ограждении»
   } catch (e){ console.error('buildLand', e); }
 }

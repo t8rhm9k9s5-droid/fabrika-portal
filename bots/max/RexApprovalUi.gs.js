@@ -1,4 +1,3 @@
-/* Owner-only approval of an already prepared command. This page never sends. */
 function rxap_validate_(actor,text){
  rxb_owner_();
  if(['rex','claude'].indexOf(actor)<0||typeof text!=='string'||!text||text.length>30000)rxb_fail_();
@@ -13,12 +12,10 @@ function rxap_validate_(actor,text){
  if(gate.paused!==false||gate.revision!==q.expected_revision||q.expires_at<=Date.now())rxb_fail_();
  return {command:q,binding_hash:RexControl.binding(q,actor,{sha256:rcj_hash_})};
 }
-
 function rxap_previewCommand(actor,text){
  var v=rxap_validate_(actor,text),q=v.command;
  return {ok:true,actor_id:actor,action:q.action,bot:q.bot,target_id:q.target_id,text:q.payload.text,reply_to_id:q.action==='message.reply'?q.payload.reply_to_id:null,issued_at:q.issued_at,expires_at:q.expires_at,expected_revision:q.expected_revision,command_id:q.command_id,authorization_ref:q.authorization_ref,binding_hash:v.binding_hash,sent:false};
 }
-
 function rxap_approveExactCommand(actor,text,previewBinding){
  rxb_owner_();
  if(typeof previewBinding!=='string'||!/^[a-f0-9]{64}$/.test(previewBinding))rxb_fail_();
@@ -28,7 +25,6 @@ function rxap_approveExactCommand(actor,text,previewBinding){
  if(!r||r.ok!==true||r.binding_hash!==previewBinding)rxb_fail_();
  return {ok:true,approved:true,actor_id:actor,command_id:v.command.command_id,authorization_ref:v.command.authorization_ref,binding_hash:r.binding_hash,expires_at:r.expires_at,sent:false};
 }
-
 function rxap_renderApproval_(){
  rxb_owner_();
  return HtmlService.createHtmlOutput(`<!doctype html>

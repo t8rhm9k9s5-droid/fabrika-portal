@@ -3,7 +3,10 @@
 # в node (test_pulse_live.js) и в настоящем браузере (test_pulse_browser.js — страница razdel.html со всеми скриптами, точка тревоги).
 # Выход 1 — где данные есть, а на экране «—», пустая диаграмма или ошибка JavaScript. Запускать перед каждой выкладкой портала.
 set -u
-cd "$(dirname "$0")/../../.." || exit 2
+# 10.12.2026 (ревью CI-3): корень — FABRIKA_HOME или три уровня вверх от скрипта (fabrika/tools/ci); без каталога app_build — запасной /home/claude
+R="${FABRIKA_HOME:-$(cd "$(dirname "$0")/../../.." 2>/dev/null && pwd)}"
+[ -d "$R/app_build" ] || R=/home/claude
+cd "$R" || exit 2
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
 # 14.11.2026: gl.bin дважды пришёл как null (робот в эту минуту переписывал файл / сеть) — проверка ложно запрещала выкладку.

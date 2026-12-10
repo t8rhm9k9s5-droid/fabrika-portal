@@ -5,6 +5,9 @@ B = '/home/claude/build/fsu'; C = '/home/claude/fabrika/work/fsu2/cache'
 used = set()
 for f in glob.glob(B + '/n/d/**/*.json', recursive=True):
     used.update(re.findall(r'[0-9a-f]{16}(?:v2)?', open(f, encoding='utf-8', errors='ignore').read()))
+# ревью 10.12 (P4-63): кэш инфографики из описи (исходник удалён, assort/info_cached.json) — единственная копия: не удалять
+sys.path.insert(0, '/home/claude/fabrika/work/fsu'); import info_man as IM
+used.update(v['k'] + 'v2' for v in IM.load().values())
 if len(used) < 5000: sys.exit('мало ключей в сборке (%d) — не чищу' % len(used))
 n = sz = 0
 for d in os.scandir(C):

@@ -1,7 +1,3 @@
-/* OFFLINE CANDIDATE. Only b2News_, tgDone_, b2LiveAlert_ entry gates; no global Telegram stop.
- * A single bounded property commits pause state and operation receipt together.
- * Private helpers end in _. Own rctg_owner_ checks exact active AND effective owner.
- */
 function rctg_owner_() {
   var active=Session.getActiveUser().getEmail(),effective=Session.getEffectiveUser().getEmail();
   if(active!=='user1@example.org'||effective!=='user1@example.org') rctg_fail_();
@@ -11,7 +7,7 @@ function rctg_fail_() { throw new Error('Telegram jobs control rejected'); }
 function rctg_exact_(o, keys) { return o && typeof o==='object' && !Array.isArray(o) && Object.keys(o).sort().join('|')===keys.slice().sort().join('|'); }
 function rctg_id_(s) { return typeof s==='string' && /^[a-f0-9-]{36}$/.test(s); }
 function rctg_int_(n) { return Number.isSafeInteger(n) && n>=0; }
-function rctg_preview_(o) { return JSON.stringify({version:1,id:o.id,expected_revision:o.base,paused:o.paused,issued_at:o.at,expires_at:o.until,scope:'b2News_ + tgDone_ + b2LiveAlert_; только новые вызовы',consequence:o.paused?'Сотрудник6 вызовы трёх процессов пропускаются целиком, включая чтение, отправки и отметки; начатые процессы продолжаются.':'Обработка и отправки возобновятся; возможна накопившаяся работа, пропущенные запуски и дубли не исключены.'}); }
+function rctg_preview_(o) { return JSON.stringify({version:1,id:o.id,expected_revision:o.base,paused:o.paused,issued_at:o.at,expires_at:o.until,scope:'b2News_ + tgDone_ + b2LiveAlert_; только новые вызовы',consequence:o.paused?'Сотрудник2 вызовы трёх процессов пропускаются целиком, включая чтение, отправки и отметки; начатые процессы продолжаются.':'Обработка и отправки возобновятся; возможна накопившаяся работа, пропущенные запуски и дубли не исключены.'}); }
 function rctg_validOp_(o) {
   return rctg_exact_(o,['id','base','paused','at','until','approved']) && rctg_id_(o.id) && rctg_int_(o.base) &&
     typeof o.paused==='boolean' && typeof o.approved==='boolean' && rctg_int_(o.at) && rctg_int_(o.until) && o.until-o.at===120000;
@@ -37,7 +33,6 @@ function rctg_read_() {
 function rctg_locked_(f) { var lock=LockService.getScriptLock(); if(!lock.tryLock(5000)) rctg_fail_(); try{return f();}finally{lock.releaseLock();} }
 function rctg_write_(s) {
   var raw=JSON.stringify(s); if(raw.length>7500) rctg_fail_();
-  // Never retry a write with unknown outcome. Caller must read status.
   try { PropertiesService.getScriptProperties().setProperty(RCTG_KEY_,raw); }
   catch(e) { return {state:'unknown',automatic_retry:false}; }
   try { if(PropertiesService.getScriptProperties().getProperty(RCTG_KEY_)===raw) return {state:'confirmed'}; }catch(e){}
@@ -88,8 +83,6 @@ function rctg_operationStatus(id) {
     return {state:'unknown_or_evicted',id:id,automatic_retry:false};
   }catch(e){return {state:'unknown',id:id,automatic_retry:false};}
 }
-// FIRST executable statement in b2News_, tgDone_, b2LiveAlert_. Missing state retains behavior.
-// Does not require a browser session. Corrupt/unreadable state stops new calls safely.
 function rctg_jobsPaused_(){try{return rctg_read_().paused;}catch(e){return true;}}
 function rctg_render_(){
   rctg_owner_();
@@ -104,7 +97,7 @@ function rctg_html_(){return `<!doctype html><html lang="ru"><meta charset="utf-
 let op=null,busy=false;const el=id=>document.getElementById(id);
 function controls(){['refresh','pause','resume'].forEach(id=>el(id).disabled=busy);el('approve').disabled=busy||!op||op.state!=='prepared';el('apply').disabled=busy||!op||op.state!=='approved';el('check').disabled=busy||!op;}
 function call(name,args,done){if(busy)return;busy=true;controls();google.script.run.withSuccessHandler(r=>{busy=false;done(r);controls();}).withFailureHandler(()=>{busy=false;if(op)op.state='unknown';el('result').textContent='Исход неизвестен или запрос отклонён. Автоповтора нет. Проверьте исход операции и статус.';controls();})[name](...args);}
-function status(){call('rctg_status',[],r=>{el('status').textContent=r.valid?('Сохранённая настройка новых вызовов трёх процессов: '+(r.paused?'ПАУЗА':'РАЗРЕШЕНЫ')+'; версия '+r.revision):'Состояние недоступно или повреждено. Сотрудник6 запуски блокируются.';if(!op&&r.pending){op={id:r.pending.id,preview:r.pending.preview,state:'unknown'};el('preview').textContent=op.preview;el('result').textContent='Найдена предыдущая операция. Проверьте её исход.';}});}
+function status(){call('rctg_status',[],r=>{el('status').textContent=r.valid?('Сохранённая настройка новых вызовов трёх процессов: '+(r.paused?'ПАУЗА':'РАЗРЕШЕНЫ')+'; версия '+r.revision):'Состояние недоступно или повреждено. Сотрудник2 запуски блокируются.';if(!op&&r.pending){op={id:r.pending.id,preview:r.pending.preview,state:'unknown'};el('preview').textContent=op.preview;el('result').textContent='Найдена предыдущая операция. Проверьте её исход.';}});}
 function prepare(paused){call('rctg_prepare',[paused],r=>{op=r;el('preview').textContent=r.preview;el('result').textContent=r.state==='prepared'?'Проверьте изменение и последствия выше. Затем отдельно одобрите и примените.':'Исход подготовки неизвестен. Проверьте операцию.';});}
 el('refresh').onclick=status;el('pause').onclick=()=>prepare(true);el('resume').onclick=()=>prepare(false);
 el('approve').onclick=()=>call('rctg_approve',[op.id,op.preview],r=>{op.state=r.state;el('result').textContent=r.state==='approved'?'Одобрено, но ещё не применено.':'Исход неизвестен. Проверьте операцию.';});

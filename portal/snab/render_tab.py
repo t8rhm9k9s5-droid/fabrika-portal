@@ -33,7 +33,7 @@ def table(rows,tot):
         if ws_: out+=[' '+x for x in wrap(' '.join(ws_),TW-1)]  # продолжение названия — на всю ширину
     return '\n'.join(x.rstrip() for x in out)
 def text(lim=3600):
-    head=["📦 <b>Реестр поставки за "+DATE+f": {len(D)} УПД, {m2(TOT)} ₽ без НДС</b>","",("<b>План машин "+M.PLAN_SRC+"</b>:" if hasattr(M,'PLAN_SRC') else "<b>План машин на "+DATE+"</b> (М. В. Сотрудник10):")]+[('❔ ' if ok is None else '✅ ' if ok else '❌ ')+n+' — '+c for n,ok,c in PLAN]
+    head=["📦 <b>Реестр поставки за "+DATE+f": {len(D)} УПД, {m2(TOT)} ₽ без НДС</b>","",("<b>План машин "+M.PLAN_SRC+"</b>:" if hasattr(M,'PLAN_SRC') else "<b>План машин на "+DATE+"</b> (М. В. Сотрудник3):")]+[('❔ ' if ok is None else '✅ ' if ok else '❌ ')+n+' — '+c for n,ok,c in PLAN]
     blocks=[]
     for i,(s,doc,t,L,need) in enumerate(D,1):
         us={u for *_,u,p,sm in [(x[0],x[1],x[2],x[3],x[4]) for x in L]}
@@ -46,7 +46,7 @@ def text(lim=3600):
         nm=lambda n,u: short_(n) if u==maj else (short_(n)+' '+UNIT.get(u,u))
         tb=table([(nm(n,u),qf(q),pf(p),r0(sm)) for n,q,u,p,sm in L],r0(t))
         blocks.append(f"<b>{i}. {html.escape(s)} — {html.escape(doc)}</b>"+(' ('+', '.join(x for x in (pre, f"ед.: {un}" if one else '') if x)+')' if (pre or one) else '')+(f"\n⚠️ нужен {need}" if need else '')+"\n<pre>"+html.escape(tb)+"</pre>")
-    tail=("Цены и суммы — без НДС, как в УПД.\nСотрудник60, пришлите, пожалуйста, недостающие листы — отмечены ⚠️.\n\nСпасибо!\nТ. В. Сотрудник1" if any(d[4] for d in D) else "Цены и суммы — без НДС, как в УПД. Все листы на месте.\n\nСпасибо!\nТ. В. Сотрудник1")
+    tail=("Цены и суммы — без НДС, как в УПД.\nСотрудник61, пришлите, пожалуйста, недостающие листы — отмечены ⚠️.\n\nСпасибо!\nТ. В. Сотрудник20" if any(d[4] for d in D) else "Цены и суммы — без НДС, как в УПД. Все листы на месте.\n\nСпасибо!\nТ. В. Сотрудник20")
     out=[]; cur='\n'.join(head)
     for bl in blocks:
         if len(cur)+len(bl)+2>lim: out.append(cur); cur=bl

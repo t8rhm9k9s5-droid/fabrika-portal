@@ -1,4 +1,3 @@
-/* Manual setup only. No fetch, poll, drain, triggers, subscriptions or keys returned. */
 function lmhs_prepareProduction(){return lmhs_locked_(function(p){
   var c=lmhs_read_(p);lmhs_keys_(p);
   if(p.getProperty('MAX_HTTP_LEGACY_AUTO_ENABLED')==='1'||c.enabled!==false||['legacy_canary_20261106','legacy_prod_20261107'].indexOf(c.namespace)<0)throw Error('setup state');
@@ -9,14 +8,12 @@ function lmhs_prepareProduction(){return lmhs_locked_(function(p){
   if(p.getProperty('MAX_HTTP_LEGACY_AUTO_ENABLED')!=='0'||JSON.stringify(lmhs_read_(p))!==JSON.stringify(c))throw Error('setup unknown');
   return {state:'production_config_disabled_verified',previous_canary_preserved:true};
 });}
-function lmhs_preflightProduction(){return lmhs_locked_(function(p){var c=lmhs_read_(p);lmhs_keys_(p);lmhs_target_(c);if(c.namespace!=='legacy_prod_20261107'||c.enabled!==false||p.getProperty('MAX_HTTP_LEGACY_AUTO_ENABLED')!=='0')throw Error('preflight state');lmhs_schema_(c);var d=mhl_dependencies_(c),r=d.readRow('REDACTED_HEX_14');var marker=!!(r&&String(r[2])==='ingress_probe_noop_v1'&&d.readBody(String(r[7]))==='{'+'"update_type":"ingress_probe_noop_v1","timestamp":1794000000000}');return {state:'production_preflight_ok',enabled:false,root_schema_verified:true,source_canary_key:'REDACTED_HEX_14',canary_marker_checked:true,canary_marker_present:marker};});}
+function lmhs_preflightProduction(){return lmhs_locked_(function(p){var c=lmhs_read_(p);lmhs_keys_(p);lmhs_target_(c);if(c.namespace!=='legacy_prod_20261107'||c.enabled!==false||p.getProperty('MAX_HTTP_LEGACY_AUTO_ENABLED')!=='0')throw Error('preflight state');lmhs_schema_(c);var d=mhl_dependencies_(c),r=d.readRow('REDACTED_HEX_15');var marker=!!(r&&String(r[2])==='ingress_probe_noop_v1'&&d.readBody(String(r[7]))==='{'+'"update_type":"ingress_probe_noop_v1","timestamp":1794000000000}');return {state:'production_preflight_ok',enabled:false,root_schema_verified:true,source_canary_key:'REDACTED_HEX_15',canary_marker_checked:true,canary_marker_present:marker};});}
 function lmhs_locked_(fn){var l=LockService.getScriptLock();if(!l.tryLock(1500))throw Error('setup busy');try{return fn(PropertiesService.getScriptProperties());}finally{l.releaseLock();}}
 function lmhs_read_(p){var c;try{c=JSON.parse(p.getProperty('MAX_HTTP_LEGACY_INGRESS_V1')||'null');}catch(e){throw Error('setup config');}if(!c||typeof c!=='object'||Array.isArray(c))throw Error('setup config');return c;}
 function lmhs_keys_(p){['MAX_HTTP_INGRESS_READ_KEY','MAX_HTTP_INGRESS_ACK_KEY'].forEach(function(k){if(!/^[A-Za-z0-9_-]{32,256}$/.test(p.getProperty(k)||''))throw Error('setup key unavailable');});}
-function lmhs_target_(c){if(c.v!==1||c.endpoint!=='https://max-durable-ingress-100000000002.us-central1.run.app'||c.receipt_kind!=='legacy_max_in_v1'||c.legacy_sheet_id!=='REDACTED_ID_4')throw Error('setup target');}
+function lmhs_target_(c){if(c.v!==1||c.endpoint!=='https://max-durable-ingress-900000080.us-central1.run.app'||c.receipt_kind!=='legacy_max_in_v1'||c.legacy_sheet_id!=='REDACTED_ID_5')throw Error('setup target');}
 function lmhs_schema_(c){if(typeof mx_isGoogle!=='function'||mx_isGoogle()!==true)throw Error('setup mode');mhl_dependencies_(c).verifyRootSchema();}
-/* Activation requires operator-confirmed live server namespace/root/kind and health.
- * No server call here; these guards cannot attest remote state. */
 function lmhs_enableProduction(){return lmhs_locked_(function(p){
   var c=lmhs_read_(p);lmhs_keys_(p);lmhs_target_(c);
   if(c.namespace!=='legacy_prod_20261107'||typeof c.enabled!=='boolean'||['0','1'].indexOf(p.getProperty('MAX_HTTP_LEGACY_AUTO_ENABLED'))<0||typeof lmhi_timerJob_!=='function'||typeof lmhi_realTimerJob_!=='function')throw Error('activation state');
@@ -33,7 +30,6 @@ function lmhs_enableProduction(){return lmhs_locked_(function(p){
   return {state:'production_enabled_verified',enabled:true};
 });}
 function lmhs_disableProduction(){return lmhs_locked_(function(p){
-  // Auto flag first, even when config is malformed. No schema/key dependency.
   p.setProperty('MAX_HTTP_LEGACY_AUTO_ENABLED','0');
   if(p.getProperty('MAX_HTTP_LEGACY_AUTO_ENABLED')!=='0')throw Error('disable unknown');
   var c=lmhs_read_(p);c.enabled=false;p.setProperty('MAX_HTTP_LEGACY_INGRESS_V1',JSON.stringify(c));
@@ -48,19 +44,18 @@ function lmhs_runPrepare(){return lmhs_boundedLog_(lmhs_prepareProduction);}
 function lmhs_runPreflight(){return lmhs_boundedLog_(lmhs_preflightProduction);}
 function lmhs_runEnable(){return lmhs_boundedLog_(lmhs_enableProduction);}
 function lmhs_runDisable(){return lmhs_boundedLog_(lmhs_disableProduction);}
-
 function lws_owner_(){var e='user1@example.org';if(String(Session.getActiveUser().getEmail()).toLowerCase()!==e||String(Session.getEffectiveUser().getEmail()).toLowerCase()!==e)throw Error('Unavailable');}
 function lws_types_(){return ['bot_added','bot_removed','bot_started','chat_title_changed','message_callback','message_created','message_edited','message_removed','user_added','user_removed'];}
-function lws_target_(){return 'https://max-durable-ingress-100000000002.us-central1.run.app/max';}
+function lws_target_(){return 'https://max-durable-ingress-900000080.us-central1.run.app/max';}
 function lws_req_(method,path,body){
  var token=tok_();if(typeof token!=='string'||!token)throw Error('Unavailable');
  var opt={method:method.toLowerCase(),muteHttpExceptions:true,followRedirects:false,validateHttpsCertificates:true,headers:{Authorization:token,Accept:'application/json'}};
  if(body!==undefined){opt.contentType='application/json';opt.payload=JSON.stringify(body);}
- var r=UrlFetchApp.fetch('https://platform-api.max.ru'+path,opt),j;
+ var r=fm_fetch_('https://platform-api.max.ru'+path,opt),j;
  try{j=JSON.parse(r.getContentText());}catch(e){throw Error('Unavailable');}
  return {code:r.getResponseCode(),body:j};
 }
-function lws_identity_(){var r=lws_req_('GET','/me');if(r.code!==200||!r.body||r.body.is_bot!==true||String(r.body.user_id)!=='539375202'||r.body.username!=='id6215018827_bot')throw Error('Identity mismatch');}
+function lws_identity_(){var r=lws_req_('GET','/me');if(r.code!==200||!r.body||r.body.is_bot!==true||String(r.body.user_id)!=='900000085'||r.body.username!=='id6215018827_bot')throw Error('Identity mismatch');}
 function lws_get_(){var r=lws_req_('GET','/subscriptions');if(r.code!==200||!r.body||!Array.isArray(r.body.subscriptions))throw Error('Read unavailable');return r.body.subscriptions;}
 function lws_sameTypes_(a){return Array.isArray(a)&&JSON.stringify(a.slice().sort())===JSON.stringify(lws_types_());}
 function lws_expectedOld_(){
@@ -69,7 +64,7 @@ function lws_expectedOld_(){
  return base+'?s='+secret;
 }
 function lws_load_(){var s=JSON.parse(PropertiesService.getScriptProperties().getProperty('MAX_HTTP_SUB_SWITCH_V1')||'null');
- if(!s||s.v!==1||s.bot_id!=='539375202'||s.target!==lws_target_()||s.old_url!==lws_expectedOld_()||!lws_sameTypes_(s.types)||!s.attempts||typeof s.attempts!=='object'||Array.isArray(s.attempts))throw Error('Snapshot unavailable');return s;
+ if(!s||s.v!==1||s.bot_id!=='900000085'||s.target!==lws_target_()||s.old_url!==lws_expectedOld_()||!lws_sameTypes_(s.types)||!s.attempts||typeof s.attempts!=='object'||Array.isArray(s.attempts))throw Error('Snapshot unavailable');return s;
 }
 function lws_save_(s){var p=PropertiesService.getScriptProperties(),raw=JSON.stringify(s);if(Utilities.newBlob(raw).getBytes().length>8000)throw Error('Snapshot size');p.setProperty('MAX_HTTP_SUB_SWITCH_V1',raw);if(p.getProperty('MAX_HTTP_SUB_SWITCH_V1')!==raw)throw Error('Snapshot readback');}
 function lws_presence_(s,rows){
@@ -85,7 +80,7 @@ function lws_prepare(){
   lws_owner_();lws_identity_();
   var old=lws_expectedOld_(),rows=lws_get_();
   if(rows.length!==1||rows[0].url!==old||!lws_sameTypes_(rows[0].update_types))throw Error('Initial subscriptions mismatch');
-  var s={v:1,bot_id:'539375202',old_url:old,target:lws_target_(),types:rows[0].update_types.slice(),prepared_at:Date.now(),attempts:{}};
+  var s={v:1,bot_id:'900000085',old_url:old,target:lws_target_(),types:rows[0].update_types.slice(),prepared_at:Date.now(),attempts:{}};
   var lock=LockService.getScriptLock();if(!lock.tryLock(1500))throw Error('Busy');
   try{if(PropertiesService.getScriptProperties().getProperty('MAX_HTTP_SUB_SWITCH_V1')!==null)throw Error('Snapshot already exists');lws_save_(s);}finally{lock.releaseLock();}
   return {ok:true,state:'snapshot_saved'};

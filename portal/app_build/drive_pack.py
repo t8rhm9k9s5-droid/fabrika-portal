@@ -14,11 +14,10 @@
        хостинг поставил пакет (state/deploy.json → done[ИМЯ] без ошибки) → host_state.json отмечает файлы сайта из пакета.
    Ключ k_deploy — только в app_build/deploy_secret.json (0600) и в cfg.json хостинга; никуда не публиковать.
    30.10.2026 аудит P4 (DESIGN 8): .sig — подпись v2: 'v2:' + hex HMAC-SHA256(k_deploy, "T14PKG2\n" + имя .pkg + "\n" + sha256hex(pkg)) —
-       покрывает имя с меткой времени (старый пакет под новым именем хостинг не примет). --sig1 — прежняя подпись v1 (hex по байтам) ТОЛЬКО
-       для одного переходного пакета, который ставит на хостинг новый deploy.py (старый deploy.py понимает только v1) — см. INSTALL_py.md.
+       покрывает имя с меткой времени (старый пакет под новым именем хостинг не примет). Ключ --sig1 (подпись v1) убран 10.12.2026 (ревью P4-52): хостинг её не принимает; sig_v1 оставлена только для теста.
        Всё, что читает ключ и папки app_build, — в main(): модуль можно импортировать в тестах (sig_v2, pack) с тестовым ключом."""
 import hashlib, hmac, io, json, os, re, secrets, sys, time, zipfile
-import glob, pathlib   # 14.11.2026: чтение/запись файлов с закрытием (CodeQL py/file-not-closed)
+import glob, pathlib, shutil   # 14.11.2026: чтение/запись файлов с закрытием (CodeQL py/file-not-closed)
 from datetime import datetime, timedelta, timezone
 
 A = '/home/claude/app_build'; OUT = f'{A}/enc_reg'; ST = f'{A}/host_state.json'; DST = os.environ.get('FABRIKA_DRIVE_OUT', '/mnt/user-data/outputs')
@@ -76,12 +75,18 @@ def sig_v2(key, name, data):
 def main():
     global KEY, st
     for _j in sorted(glob.glob(f'{A}/host/live/ftp_jobs/ftp_put_*.json')): CODE[os.path.basename(_j)] = _j   # 28.11.2026: задания робота «файлы → FTP» (ftp_put.py); выполненное робот удаляет сам
-    for _n in ('rez_push.py', 'rez_push.json', 'rez_push_stop.json', 'ctl_reassign.json', 'tenders.py', 'tenders.json'):   # 08.12.2026: tenders — агент «Тендеры 223-ФЗ»; ctl_reassign.json — передача пунктов (Сотрудник20 → Сотрудник5); резервы — напоминания до ответа (rez_push.py; stop — ведёт Claude)
+    for _n in ('rez_push.py', 'rez_push.json', 'rez_push_stop.json', 'ctl_reassign.json', 'tenders.py', 'tenders.json'):   # 08.12.2026: tenders — агент «Тендеры 223-ФЗ»; ctl_reassign.json — передача пунктов (Сотрудник39 → Сотрудник4); резервы — напоминания до ответа (rez_push.py; stop — ведёт Claude)
         if os.path.exists(f'{A}/host/live/{_n}'): CODE[_n] = f'{A}/host/live/{_n}'
     if os.path.exists(f'{A}/host/live/gdrive_1c.json'): CODE['gdrive_1c.json'] = f'{A}/host/live/gdrive_1c.json'   # 28.10: адрес веб-приложения Диска 1c@ (появится после развёртывания скрипта)   # 28.10: личные сообщения брату в MAX (bot/dm.py)   # 28.10: память из чата → боту (make_bot_rules.py)
+    if '--code-files' in sys.argv and 'site_rm.json' in sys.argv[sys.argv.index('--code-files') + 1].split(',') and os.path.exists(f'{A}/host/live/site_rm.json'):
+        CODE['site_rm.json'] = f'{A}/host/live/site_rm.json'   # 10.12.2026 (аудит, пп. 04, 06): разовое удаление gtest/ и лишних k/ — только по явному --code-files
     for f in os.listdir(f'{A}/host/max'):
       HOST['max/' + f] = f'{A}/host/max/{f}'
     st = json.loads(pathlib.Path(ST).read_text())
+    # 10.12.2026 (аудит места): задания «файлы → FTP» (по 25 МБ картинок в base64) уходили в КАЖДЫЙ пакет с --code, даже давно выполненные
+    #   (на 10.12 — 22 файла, 550 МБ). Берём только новые или изменённые (хеш не совпадает с отмеченным в host_state.json → srv).
+    for _n in [n for n in CODE if n.startswith('ftp_put_')]:
+        if st.get('srv', {}).get('code/' + _n) == sha(pathlib.Path(CODE[_n]).read_bytes()): del CODE[_n]
     KEY = bytes.fromhex(json.loads(pathlib.Path(f'{A}/deploy_secret.json').read_text())['k_deploy'])
     if '--done' in sys.argv:
         name = sys.argv[sys.argv.index('--done') + 1]
@@ -94,6 +99,12 @@ def main():
             _kp = _keep | set(st.get('b_keep_prev') or [])
             st['files'] = {k: v for k, v in st['files'].items() if not re.fullmatch(r'b/[0-9a-f]{24}\.bin', k) or k[2:] in _kp}
             st['b_keep_prev'] = sorted(_keep)
+        _kk = set(z.read('code/k_keep.txt').decode('utf-8').split()) if 'code/k_keep.txt' in z.namelist() else None
+        if _kk and len(_kk) >= 5:                          # 10.12.2026 (аудит, п. 04): хостинг удалит k/ не из списка (deploy.gc_keys; свежие < 3 суток —
+            st['files'] = {k: v for k, v in st['files'].items() if not re.fullmatch(r'k/[0-9a-f]{8,64}\.bin', k) or k[2:] in _kk}   # позже) — забыть
+        if 'code/site_rm.json' in z.namelist():             # 10.12.2026: разовое удаление (deploy.site_rm) — удалённые k/ забыть
+            _rm = json.loads(z.read('code/site_rm.json').decode('utf-8')).get('k') or []
+            st['files'] = {k: v for k, v in st['files'].items() if not (k.startswith('k/') and k[2:] in _rm)}
         st['uploaded'] = time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime()) + ' (Google Диск, пакет %s)' % os.path.basename(name)
         pathlib.Path(ST + '.tmp').write_text(json.dumps(st, indent=0)); os.replace(ST + '.tmp', ST)   # 15.11.2026 (F4-05): атомарно
         print(json.dumps({'done': os.path.basename(name), 'site': len(site), 'srv': len(srv)}, ensure_ascii=False)); sys.exit()
@@ -110,7 +121,17 @@ def main():
         for f in fs:
             p = os.path.join(d, f); cur[os.path.relpath(p, OUT)] = p
     items = []                                                              # (name in zip, source path)
+    # 10.12.2026 (аудит места): сборка, оборванная нехваткой места (build_enc.py упал посреди записи), оставляет в enc_reg обрезанные блоки
+    #   без m.bin — раньше такой пакет собирался и уходил на хостинг «тихо». Имя блока b/<24 hex>.bin = sha256 его содержимого — сверяем.
+    _bad = []
+    if '--code-only' not in sys.argv:
+        for _k in ('m.bin', 'sw.js', 'index.html'):
+            if _k not in cur or os.path.getsize(cur[_k]) == 0: _bad.append(_k + ' нет/пустой')
     ch = sorted(k for k, p in cur.items() if st['files'].get(k) != sha(pathlib.Path(p).read_bytes()))
+    for _k in ch:
+        if re.fullmatch(r'b/[0-9a-f]{24}\.bin', _k) and sha(pathlib.Path(cur[_k]).read_bytes())[:24] != _k[2:26]: _bad.append(_k + ' обрезан/испорчен')
+    if _bad and '--code-only' not in sys.argv:
+        sys.exit('drive_pack: сборка enc_reg неполная (%d): %s — пересоберите build_host.sh (часто причина — не хватило места: python3 /home/claude/fabrika/tools/disk_gc.py)' % (len(_bad), ', '.join(_bad[:5])))
     if '--code-only' in sys.argv: ch = []                   # 04.11.2026: только код хостинга — незаконченные изменения сайта (другой задачи) не захватываются
     items += [(k, cur[k]) for k in ch if k not in LAST]
     if '--code' in sys.argv or '--code-only' in sys.argv:
@@ -134,6 +155,11 @@ def main():
         _bk = _tf.NamedTemporaryFile('w', suffix='.txt', delete=False, encoding='utf-8')
         _bk.write('\n'.join(sorted(k[2:] for k in cur if re.fullmatch(r'b/[0-9a-f]{24}\.bin', k)))); _bk.close()
         items.append(('code/b_keep.txt', _bk.name))
+        _kn = sorted(k[2:] for k in cur if re.fullmatch(r'k/[0-9a-f]{8,64}\.bin', k))
+        if len(_kn) >= 5 and os.path.exists(f'{A}/k_gc_on.flag'):   # 10.12.2026 22:50: чистка k/ ВЫКЛЮЧЕНА до включения групп и вопроса Т. В. (лишние k/ могут быть входами людей, пущенных после 24.10) — включается файлом app_build/k_gc_on.flag; (аудит, п. 04): список k/ сборки — хостинг удалит лишние (deploy.gc_keys)
+            _kf = _tf.NamedTemporaryFile('w', suffix='.txt', delete=False, encoding='utf-8')
+            _kf.write('\n'.join(_kn)); _kf.close()
+            items.append(('code/k_keep.txt', _kf.name))
     items += [(k, cur[k]) for k in LAST if k in ch]
     if not items: print(json.dumps({'n': 0, 'note': 'изменений нет — пакет не нужен'}, ensure_ascii=False)); sys.exit()
     # 13.11.2026 вечер: пакет 1750 с code/skud_sealed.t14 хостинг отклонил целиком («неизвестные файлы») — код не встал, а пакет сочли поставленным.
@@ -149,7 +175,7 @@ def main():
     _auto = '--split' not in sys.argv and (sum(os.path.getsize(it[1]) for it in items) > 120e6 or len(items) > 4500)
     if '--split' in sys.argv or _auto:
         lim = (float(sys.argv[sys.argv.index('--split') + 1]) if '--split' in sys.argv else 60) * 1e6
-        _T = set(LAST) | {'code/b_keep.txt'}                # список b_keep — только вместе с m.bin (иначе чистка до смены версии)
+        _T = set(LAST) | {'code/b_keep.txt', 'code/k_keep.txt'}                # список b_keep — только вместе с m.bin (иначе чистка до смены версии)
         tail = [it for it in items if it[0] in _T]; head = [it for it in items if it[0] not in _T]
         groups, cur_g, size = [], [], 0
         for it in head:
@@ -163,11 +189,21 @@ def main():
     # 16.11.2026 (R5-01 Рекса): общая опись выпуска в каждой части — code/release_part.json {rid, i, n}; хостинг (deploy.py release_part)
     #   не ставит часть после проваленной и не переключает версию (последняя часть: m.bin, sw.js), пока не встали все предыдущие.
     import tempfile, uuid
+    # 10.12.2026 (аудит места): место под пакеты проверяем ДО записи — понятный отказ вместо обрезанного файла
+    _need = sum(os.path.getsize(it[1]) for g in groups for it in g) * 1.05 + 1e6
+    _free = shutil.disk_usage(DST).free
+    if _free < _need: sys.exit('drive_pack: не хватает места под пакет в %s: нужно %.2f ГБ, есть %.2f ГБ' % (DST, _need / 1e9, _free / 1e9))
     rid = (datetime.now(timezone.utc) + timedelta(hours=3)).strftime('%Y%m%d%H%M') + '-' + uuid.uuid4().hex[:8]
-    for i, g in enumerate(groups, 1):
-        tf = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8')
-        json.dump({'rid': rid, 'i': i, 'n': len(groups)}, tf); tf.close()
-        write_pkg(g + [('code/release_part.json', tf.name)])
+    _tmp = [it[1] for it in items if it[0] in ('code/b_keep.txt', 'code/k_keep.txt')]
+    try:
+        for i, g in enumerate(groups, 1):
+            tf = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8'); _tmp.append(tf.name)
+            json.dump({'rid': rid, 'i': i, 'n': len(groups)}, tf); tf.close()
+            write_pkg(g + [('code/release_part.json', tf.name)])
+    finally:                                                # 10.12.2026: временные файлы описи — убрать и при сбое
+        for _t in _tmp:
+            try: os.remove(_t)
+            except OSError: pass
 
 
 def write_pkg(items):
@@ -182,10 +218,21 @@ def write_pkg(items):
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_STORED) as zf:
         for n, p in items: zf.write(p, n)
     zb = pack(buf.getvalue()); assert unpack(zb) == buf.getvalue()
-    pathlib.Path(zp).write_bytes(zb)
-    # 30.10.2026 аудит P4: подпись v2 (имя + sha256); --sig1 — прежняя v1, только для переходного пакета с новым deploy.py (INSTALL_py.md)
-    pathlib.Path(zp[:-4] + '.sig').write_text(sig_v1(KEY, zb) if '--sig1' in sys.argv else sig_v2(KEY, name, zb))
-    print(json.dumps({'pkg': zp, 'sig': zp[:-4] + '.sig', 'sigv': 'v1' if '--sig1' in sys.argv else 'v2', 'n': len(items), 'mb': round(len(zb) / 1e6, 2), 'sha': sha(zb)[:16],
+    # 10.12.2026 (аудит места): запись через .part и сверка прочитанного — при нехватке места/обрыве не остаётся «настоящего» .pkg с обрезанным
+    #   содержимым (up_pack взял бы его); подпись пишется только к проверенному пакету.
+    part = zp + '.part'
+    try:
+        pathlib.Path(part).write_bytes(zb)
+        if hashlib.sha256(pathlib.Path(part).read_bytes()).digest() != hashlib.sha256(zb).digest(): raise OSError('прочитанный пакет не совпал с собранным')
+        os.replace(part, zp)
+        # 30.10.2026 аудит P4: подпись v2 (имя + sha256); ключ --sig1 убран 10.12.2026 (ревью P4-52): хостинг подпись v1 больше не принимает
+        pathlib.Path(zp[:-4] + '.sig.part').write_text(sig_v2(KEY, name, zb)); os.replace(zp[:-4] + '.sig.part', zp[:-4] + '.sig')
+    except OSError as e:
+        for _p in (part, zp, zp[:-4] + '.sig.part'):
+            try: os.remove(_p)
+            except OSError: pass
+        sys.exit('drive_pack: пакет %s не записан (%s) — ничего не отправлять' % (name, e))
+    print(json.dumps({'pkg': zp, 'sig': zp[:-4] + '.sig', 'sigv': 'v2', 'n': len(items), 'mb': round(len(zb) / 1e6, 2), 'sha': sha(zb)[:16],
                       'files': [n for n, _ in items]}, ensure_ascii=False))
 
 

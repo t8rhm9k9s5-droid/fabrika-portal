@@ -111,7 +111,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   function isAdmin() { try { var p = JSON.parse(localStorage.getItem('t14.me') || 'null'); return !!(p && p.role === 'admin' && p.st !== 'pending'); } catch (e) { return false; } }
 
   // --- данные: группы MAX и вопросы без ответа (op chats), личные обращения к ботам (op ev)
-  function groups() { return (D && D.groups) || []; }
+  function groups() { return ((D && D.groups) || []).filter(function (g) { if (g && !Array.isArray(g.msgs)) g.msgs = []; return !!g; }); }   // 10.12.2026 (ревью P3-24): группа без msgs не роняет страницу
   function uaItems() { return (D && D.ua && D.ua.items) || []; }
   function evOpen() { var E = (D && D.ev) || EV; return (E && E.open) || []; }
   function evObj() { return (D && D.ev) || EV; }

@@ -20,4 +20,4 @@ class H(http.server.BaseHTTPRequestHandler):
             self.send_response(404); self.end_headers(); return
         self.send_response(200); self.send_header('Content-Type', (mimetypes.guess_type(rel)[0] or 'application/octet-stream') + ('; charset=utf-8' if rel.endswith(('.html', '.js', '.css', '.json')) else '')); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
 socketserver.ThreadingTCPServer.allow_reuse_address = True
-socketserver.ThreadingTCPServer(('10.0.0.6', PORT), H).serve_forever()
+socketserver.ThreadingTCPServer(('127.0.0.1', PORT), H).serve_forever()

@@ -41,7 +41,7 @@ def _stem(n):
     return re.sub(r'\.(docx?|pdf|xlsx?|odt|rtf|jpe?g|png)$', '', re.sub(r'\s*\(\d\)\s*$', '', s)).strip()
 
 
-# REDACTED_B64_11 текст файла
+# REDACTED_B64_2 текст файла
 def _docx_lines(xml):
     """document.xml → строки: абзацы как есть, строка таблицы — «ячейка | ячейка» (вложенные таблицы — тоже)"""
     out, par, stack = [], [], []
@@ -105,7 +105,7 @@ def text_of(path):
         return [], 'не прочитался (%s)' % e.__class__.__name__
 
 
-# REDACTED_B64_11 разбор протокола
+# REDACTED_B64_2 разбор протокола
 MON = (('январ', 1), ('феврал', 2), ('март', 3), ('апрел', 4), ('ма', 5), ('июн', 6), ('июл', 7), ('август', 8), ('сентябр', 9), ('октябр', 10), ('ноябр', 11), ('декабр', 12))   # «март» раньше «ма»
 D_NUM = r'(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)'
 D_TXT = r'«?(\d{1,2})»?\s+(январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр)[а-я]*\s+(\d{4})'
@@ -293,6 +293,7 @@ def run(L, log, jload, jsave, publish, publish_file, now):
     f2c = {}
     for cid, x in cards.items():
         for f in x.get('files') or [{'fid': x['fid']}]: f2c[f['fid']] = cid
+    gone = set(st.get('gone') or [])        # 10.12.2026 ревью P3-9: sha файлов карточек, отброшенных сверх KEEP, — не разбирать и не выкладывать заново
     new = upd = 0
     with open(idx, encoding='utf-8') as fh:
         for ln in fh:
@@ -309,6 +310,7 @@ def run(L, log, jload, jsave, publish, publish_file, now):
             sup_subj = supplier(r.get('s'))
             for stem, ga in groups.items():
                 ga = sorted(ga, key=lambda a: PRIO.index(_ext(a.get('n'))))
+                if all(a['sha'] in gone and a['sha'] not in f2c for a in ga): continue   # ревью P3-9: старая карточка, уже отброшенная
                 olds = [cards[f2c[a['sha']]] for a in ga if a['sha'] in f2c]
                 if olds and all(o.get('pv') == PARSE_V for o in olds): continue           # уже разобрано
                 group, ok = [], True
@@ -331,7 +333,12 @@ def run(L, log, jload, jsave, publish, publish_file, now):
                 if olds: upd += 1
                 else: new += 1
     # один документ дважды (прислали повторно другим файлом): тот же поставщик, номер и дата — на портал только последнее письмо
-    allc = sorted(cards.values(), key=lambda x: (x.get('d') or '', x.get('t') or ''), reverse=True)[:KEEP]
+    allc = sorted(cards.values(), key=lambda x: (x.get('d') or '', x.get('t') or ''), reverse=True)
+    for x in allc[KEEP:]:                                                                # ревью P3-9: запомнить отброшенные
+        for f in x.get('files') or [{'fid': x.get('fid')}]:
+            if f.get('fid'): gone.add(f['fid'])
+    allc = allc[:KEEP]
+    st['gone'] = sorted(gone)[-20000:]
     seen, out = {}, []
     for x in sorted(allc, key=lambda x: x.get('t') or '', reverse=True):
         x = dict(x); x.pop('resent', None)

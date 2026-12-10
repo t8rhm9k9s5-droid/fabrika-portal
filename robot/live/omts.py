@@ -261,7 +261,11 @@ def run(L, log, jload, jsave, publish, iso):
                     cache[key] = (P.get('n_items') if k != 'pok' else int(P.get('total') or 0)) if P else len(table(rr)[1])
                 except Exception as e: cache[key] = -1
             if cache[key] >= 0: series.append([t[:10], cache[key]])
-        rec = {'k': k, 'n': title, 'series': series[-120:], 'files': len(L_)}
+        byd = {}                                    # 10.12.2026 ревью P4-7: две рассылки за день — одна точка на дату, последняя (L_ отсортирован по времени)
+        for d_, v_ in series: byd[d_] = v_
+        series = sorted(byd.items())
+        rec = {'k': k, 'n': title, 'series': [list(x) for x in series[-120:]], 'files': len(L_),
+               'unit': 'позиций в просрочке' if k in ('zps', 'fts') else 'шт. на складе (остаток, не просрочка)'}
         if k in ('zps', 'fts'):
             try:
                 cacheH = jload('omts_hist_cache.json', {})

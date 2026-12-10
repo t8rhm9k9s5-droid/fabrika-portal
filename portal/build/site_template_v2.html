@@ -420,7 +420,7 @@ document.getElementById('meta').innerHTML=`<b>${cams.length}</b> камер · $
 document.getElementById('magn').setAttribute('transform',`rotate(${G.decl})`);
 document.getElementById('declTxt').textContent=`магн. +${G.decl.toFixed(1).replace('.',',')}°`;
 function llAt(x,y){const a=G.ll;return [a[0][0]*x+a[0][1]*y+a[0][2],a[1][0]*x+a[1][1]*y+a[1][2]]}
-const mapLinks=(la,lo)=>`<div class="maplinks"><a href="https://yandex.ru/maps/?ll=${lo},${la}&z=19&l=sat&pt=${lo},${la},pm2rdm" target="_blank" rel="noopener">Сотрудник13 Карты</a><a href="https://www.google.com/maps/search/?api=1&query=${la},${lo}" target="_blank" rel="noopener">Google Карты</a></div>`;
+const mapLinks=(la,lo)=>`<div class="maplinks"><a href="https://yandex.ru/maps/?ll=${lo},${la}&z=19&l=sat&pt=${lo},${la},pm2rdm" target="_blank" rel="noopener">Яндекс Карты</a><a href="https://www.google.com/maps/search/?api=1&query=${la},${lo}" target="_blank" rel="noopener">Google Карты</a></div>`;
 
 // ---- draw cameras ----
 const camEls={};
@@ -758,8 +758,8 @@ function ndvCard(k,o){
   if(k==='ndvb'){const s=ND.summary,c=ND.comp,mx=s.maxes,mxs=(t,l)=>`<tr><td>${l}</td><td>${esc(subN25(mx[t].sub[0]))} — <b>${nfz(mx[t].sub[1],2)}</b> (Р${mx[t].sub[2]})</td><td class="m">${nfz(mx[t].grp[1],2)}</td></tr>`;
     return [`Выбросы в атмосферу · 2025`,`Инвентаризация и НДВ, 2025 г.`,`<p class="note" style="color:var(--ink)">${esc(s.dev)}; ${esc(s.date)}.</p>
       ${s.objects.map(o=>`<span class="lbl">${esc(o.name)} · НВОС ${o.cat} кат. · ${o.code}</span><dl class="kv"><dt>Источники</dt><dd>${o.src} (${ruN(o.org,'организованный','организованных','организованных')}, ${ruN(o.unorg,'неорганизованный','неорганизованных','неорганизованных')})</dd><dt>Выброс</dt><dd>${nfz(o.ty,3)} т/год; ${esc(o.subst)}</dd><dt>Нормативы</dt><dd>${esc(o.norm)}</dd></dl>`).join('')}
-      <p class="note" style="color:var(--ink)">С проектом СЗЗ 2019 г.: было ${ruN(c.n19,'источник','источника','источников')} и ${nfz(c.ty19,1)} т/год, стало ${c.n25} и ${nfz(c.ty25,1)} т/год. Сотрудник3 — ${c.new.length}, изменились — ${c.changed.length}, нет в 2025 г. — ${c.gone.length} (${c.gone.join(', ')}).</p>
-      <span class="lbl">Сотрудник17, доли ПДК (промплощадка № 1)</span><table class="szzt"><tr><th>Где</th><th>вещество</th><th>группа</th></tr>${mxs('szz','граница СЗЗ')}${mxs('zhil','жилая зона')}${mxs('park','парк')}${mxs('prom','забор')}</table>
+      <p class="note" style="color:var(--ink)">С проектом СЗЗ 2019 г.: было ${ruN(c.n19,'источник','источника','источников')} и ${nfz(c.ty19,1)} т/год, стало ${c.n25} и ${nfz(c.ty25,1)} т/год. Сотрудник2 — ${c.new.length}, изменились — ${c.changed.length}, нет в 2025 г. — ${c.gone.length} (${c.gone.join(', ')}).</p>
+      <span class="lbl">Сотрудник10, доли ПДК (промплощадка № 1)</span><table class="szzt"><tr><th>Где</th><th>вещество</th><th>группа</th></tr>${mxs('szz','граница СЗЗ')}${mxs('zhil','жилая зона')}${mxs('park','парк')}${mxs('prom','забор')}</table>
       <p class="note" style="color:var(--ink)">${esc(s.result)}</p>
       <span class="lbl">НДВ гальванического цеха, 2026–2032 гг.</span><table class="szzt"><tr><th>Вещество</th><th>г/с</th><th>т/год</th></tr>${ND.norms.map(([c,n,kl,gs,ty])=>`<tr><td><span class="mono">${c}</span> ${esc(n)}</td><td class="m">${fgz(gs)}</td><td class="m">${fgz(ty)}</td></tr>`).join('')}</table>
       <p class="note" style="color:var(--ink)">${esc(s.szz)} ${esc(s.prod)} ${esc(s.heat)}</p><p class="note">${esc(s.org.head)}. ${esc(s.org.eco)}. ${esc(s.meas)}</p>${ndvSrc}`]}

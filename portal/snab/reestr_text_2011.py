@@ -13,6 +13,6 @@ out+=[f"{i}. {'▫️ ' if s in inplan else ''}{s} — {doc.split(' (по цве
 need=[d for d in D if d[4]]
 out+=['','Суммы строк сходятся с итогами документов. Цены и суммы — без НДС.']
 if need: out+=['⚠️ '+'; '.join(f"{d[0]} {d[1]} — {d[4]}" for d in need)]
-out+=['','Спасибо!','Т. В. Сотрудник1']
+out+=['','Спасибо!','Т. В. Сотрудник20']
 txt='\n'.join(out)
 if __name__=='__main__': print(txt); print(len(txt))

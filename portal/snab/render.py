@@ -8,14 +8,14 @@ def m(x,dec=2):
 def q(x): return m(x,0) if float(x).is_integer() else m(x,1)
 def text(bold):
     b=(lambda s:'<b>'+s+'</b>') if bold else (lambda s:s)
-    head=[f"📦 "+b(f"Реестр поставки за {DATE}: {len(D)} УПД, {m(TOT)} ₽ без НДС"),'',b(f"План машин на {DATE}")+" (М. В. Сотрудник10):"]+[('✅ ' if ok else '❌ ')+n+' — '+c for n,ok,c in PLAN]
+    head=[f"📦 "+b(f"Реестр поставки за {DATE}: {len(D)} УПД, {m(TOT)} ₽ без НДС"),'',b(f"План машин на {DATE}")+" (М. В. Сотрудник3):"]+[('✅ ' if ok else '❌ ')+n+' — '+c for n,ok,c in PLAN]
     blocks=[]
     for i,(s,doc,t,L,need) in enumerate(D,1):
         lines=[f"{i}. "+b(f"{s} — {doc}")]
         lines+=[f"• {n}: {q(qq)} {u} × {m(p)} = {m(sm)}" for n,qq,u,p,sm in L]
         lines.append(b(f"Итого по документу: {m(t)} ₽")+(f" (нужен {need})" if need else ''))
         blocks.append('\n'.join(lines))
-    tail=["Цены и суммы — без НДС, как в УПД.","Сотрудник60, пришлите, пожалуйста, недостающие листы — отмечены «нужен …».","Коллеги, по тесу и шпону — подскажите, пожалуйста, пришли ли машины.","","Спасибо!","Т. В. Сотрудник1"]
+    tail=["Цены и суммы — без НДС, как в УПД.","Сотрудник61, пришлите, пожалуйста, недостающие листы — отмечены «нужен …».","Коллеги, по тесу и шпону — подскажите, пожалуйста, пришли ли машины.","","Спасибо!","Т. В. Сотрудник20"]
     out=[]; cur='\n'.join(head)
     for bl in blocks:
         if len(cur)+len(bl)+2>3600: out.append(cur); cur=bl

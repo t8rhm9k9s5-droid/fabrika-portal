@@ -97,14 +97,20 @@ function nGasAround(pts,near){const pts0=pts;
       const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t],t1=Math.max(0,hit.t1-1/n),t2=Math.min(1,hit.t2+1/n),E=at(t1),X=at(t2);
       const re=nOnRing(hit.G.O,E[0],E[1]),rx=nOnRing(hit.G.O,X[0],X[1]),mid=nRingPath(hit.G.O,re,rx);
       const seq=[[re.x,re.y]].concat(mid,[[rx.x,rx.y]]);if(!seq.every(q=>free(q[0],q[1],E[2])))break;ch=true;let tot=0;for(let i=1;i<seq.length;i++)tot+=nLen2(seq[i-1],seq[i]);
-      let run=0;if(t1>0)out.push(E);
+      let run=0;if(t1>0&&!nSegFree(a,[re.x,re.y,E[2]],free))out.push(E);   // 10.12.2026 (ревью P4-26): прямо на кольцо обхода, без лишнего излома в точке E (если путь свободен)
       seq.forEach((p,i)=>{if(i)run+=nLen2(seq[i-1],p);out.push([p[0],p[1],E[2]+(X[2]-E[2])*(tot?run/tot:0)])});
       a=[rx.x,rx.y,X[2]];if(t2>=1)break}
     out.push(b)}
   if(!ch)return pts0;
-  return out.filter((p,i)=>i===0||nLen2(out[i-1],p)>.02||Math.abs(out[i-1][2]-p[2])>.02)}
+  const Q2=out.filter((p,i)=>i===0||nLen2(out[i-1],p)>.02||Math.abs(out[i-1][2]-p[2])>.02);
+  // 10.12.2026 (ревью P4-26): точки на прямых (сгущение через 3 м, оставшееся на месте) и возвраты по той же прямой — убрать: под каждой точкой ставилась опора «на изломе»
+  const R=[Q2[0]];for(let k=1;k<Q2.length-1;k++){const p=R[R.length-1],q=Q2[k],c=Q2[k+1],L=nLen2(p,c);if(L<1e-6){R.push(q);continue}
+    const t=((q[0]-p[0])*(c[0]-p[0])+(q[1]-p[1])*(c[1]-p[1]))/(L*L),dx=p[0]+(c[0]-p[0])*t-q[0],dy=p[1]+(c[1]-p[1])*t-q[1];
+    if(Math.hypot(dx,dy)<.01&&Math.abs(p[2]+(c[2]-p[2])*t-q[2])<.02)continue;R.push(q)}   // и «шип» назад по той же прямой
+  if(Q2.length>1)R.push(Q2[Q2.length-1]);return R}
+function nSegFree(a,b,free){const n=Math.max(2,Math.ceil(nLen2(a,b)/.2));for(let s=1;s<n;s++){const t=s/n;if(!free(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t))return false}return true}
 function netDetail(){
-  for(let i=pickables.length-1;i>=0;i--)if(!pickables[i].parent)pickables.splice(i,1);   // objects left from the previous build
+  pickPrune();   // objects left from the previous build; 10.12.2026 (ревью P4-6): вложенные детали убранных групп — тоже (до корня, не только без родителя)
   nWalls=null;nGB=null;
   for(const t in gU)gU[t].clear();
   const U=S.utils,sup={},fit={};

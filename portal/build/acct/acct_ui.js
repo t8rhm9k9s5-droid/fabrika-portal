@@ -76,7 +76,7 @@
     var p = A.me();
     var s = sheet('Личный вход', p ? null : 'Свой логин и пароль: вас видно по имени в чате, уведомления приходят лично вам.');
     if (p) return profile(s, p);
-    var seg = el('div', 'iseg', '<button type="button" aria-pressed="true">Войти</button><button type="button" aria-pressed="false">Сотрудник1 доступ</button>');
+    var seg = el('div', 'iseg', '<button type="button" aria-pressed="true">Войти</button><button type="button" aria-pressed="false">Запросить доступ</button>');
     var f1 = el('div', 'iform'), f2 = el('div', 'iform'); f2.hidden = true;
     s.body.append(seg, f1, f2);
     qlBlock(s, seg);
@@ -88,9 +88,9 @@
       var L0 = lg.lastChild.value, P0 = pw.lastChild.value;
       A.signIn(L0, P0).then(function () { G.dispatchEvent(new Event('t14acct')); qlOffer(s, L0.trim(), P0); }, function (e) { busy(go, false); msg(f1, e.message, true); });
     });
-    var nm = field('Имя и фамилия', 'text', 'Сотрудник2 Сотрудник2', 'name'), lg2 = field('Логин', 'text', 'латиницей, например ivanov', 'username'), p1 = field('Пароль', 'password', 'не короче 8 знаков', 'new-password'),
+    var nm = field('Имя и фамилия', 'text', 'Сотрудник1 Сотрудник1', 'name'), lg2 = field('Логин', 'text', 'латиницей, например ivanov', 'username'), p1 = field('Пароль', 'password', 'не короче 8 знаков', 'new-password'),
       p2 = field('Пароль ещё раз', 'password', '', 'new-password'), sp = field('Общий пароль сайта', 'password', 'тот, которым вы вошли', 'off'), go2 = btn('Отправить запрос', 'pri');
-    f2.append(el('div', 'igroup iflds'), el('div', 'igroup iflds'), el('p', 'ifoot', 'Общий пароль подтверждает, что вы с площадки. Сотрудник1 подтвердит администратор; после этого входите со своим логином.'), go2);
+    f2.append(el('div', 'igroup iflds'), el('div', 'igroup iflds'), el('p', 'ifoot', 'Общий пароль подтверждает, что вы с площадки. Запрос подтвердит администратор; после этого входите со своим логином.'), go2);
     f2.children[0].append(nm, lg2, p1, p2); f2.children[1].append(sp);
     go2.addEventListener('click', function () {
       var o = { name: nm.lastChild.value, login: lg2.lastChild.value, pw: p1.lastChild.value, shared: sp.lastChild.value };
@@ -98,7 +98,7 @@
       if (o.pw.length < 8) return msg(f2, 'Пароль — не короче 8 знаков.', true);
       if (o.pw !== p2.lastChild.value) return msg(f2, 'Пароли не совпадают.', true);
       msg(f2, ''); busy(go2, true, 'Отправляю…');
-      A.register(o).then(function () { f2.innerHTML = '<p class="idone">Сотрудник1 отправлен. Когда администратор подтвердит доступ, войдите здесь со своим логином и паролем.</p>'; G.dispatchEvent(new Event('t14acct')); }, function (e) { busy(go2, false); msg(f2, e.message, true); });
+      A.register(o).then(function () { f2.innerHTML = '<p class="idone">Запрос отправлен. Когда администратор подтвердит доступ, войдите здесь со своим логином и паролем.</p>'; G.dispatchEvent(new Event('t14acct')); }, function (e) { busy(go2, false); msg(f2, e.message, true); });
     });
   }
   function profile(s, p) {
@@ -110,7 +110,7 @@
     A.api('me', { tok: A.tok() }).then(function (r) { var q = Object.assign({}, p, { name: r.me.name, role: r.me.role, st: r.me.st }); A.saveMe(q); g.querySelector('.isub').textContent = 'логин ' + q.login + ' · ' + (q.role === 'admin' ? 'администратор' : 'сотрудник'); G.dispatchEvent(new Event('t14acct')); }, function (e) { if (/подтвержд/.test(e.message)) g.querySelector('.isub').textContent = 'логин ' + p.login + ' · ждёт подтверждения';
       // 02.11.2026 замечание 02: срок входа истёк (30 дней без пароля) или пароль сменили на другом устройстве — выйти и показать вход
       else if (/войдите заново|нет доступа/.test(e.message)) A.forget().then(function () { s.close(); toast(/нет доступа/.test(e.message) ? 'Личный вход отключён — обратитесь к администратору' : 'Срок входа истёк — войдите заново'); G.dispatchEvent(new Event('t14acct')); account(); }); });
-    var f = el('div', 'iform'), np = field('Сотрудник3 пароль', 'password', 'не короче 8 знаков', 'new-password'), go = btn('Сменить пароль');
+    var f = el('div', 'iform'), np = field('Сотрудник2 пароль', 'password', 'не короче 8 знаков', 'new-password'), go = btn('Сменить пароль');
     var out = btn('Выйти из личного входа', 'red');
     f.append(el('p', 'ihdr', 'Пароль'), el('div', 'igroup iflds'), go, out); f.children[1].append(np);
     s.body.appendChild(f);
@@ -125,6 +125,8 @@
         qs.textContent = !A.ql.on() ? 'Выключено — портал не блокируется и не спрашивает ' + A.ql.bioName() + ' или код. Включить можно в любой момент.'
           : q ? 'Каждый вход на портал здесь — по ' + [q.bio ? A.ql.bioName() : '', q.pin ? 'PIN-коду из ' + q.pin.n + ' цифр' : ''].filter(Boolean).join(' или ') + (q.np ? '. Пароль на устройстве не хранится: раз в 30 дней, когда истечёт личный вход, портал один раз спросит пароль.' : '. Пароль хранится только на этом устройстве, в зашифрованном виде.')
           : 'Включено, но ещё не настроено — выключите и включите снова: портал предложит ' + A.ql.bioName() + ' или PIN-код.';
+        // 09.12.2026 (ревью, п. 5): WebAuthn без PRF — второй ключ лежит рядом с шифром (защищает только ключ устройства) — честная пометка
+        if (A.ql.on() && q && q.bio && !q.bio.prf) { qs.appendChild(document.createElement('br')); qs.appendChild(document.createTextNode('Вход по биометрии: упрощённый режим (браузер без PRF)')); }
         return q;
       });
     }
@@ -462,7 +464,7 @@
         head('PIN-код для входа', (bio ? '' : 'На этом устройстве нет входа по биометрии. ') + 'Придумайте PIN-код из 4 цифр — он нужен при каждом входе на портал.');
         pad(function (v) {
           if (!a) {
-            if (/^(\d)\1+$/.test(v) || '01234567890'.indexOf(v) >= 0 || '9876543210'.indexOf(v) >= 0) return { bad: 'Слишком простой код — выберите другой.' };
+            if (/^(\d)\1+$/.test(v) || '900000001'.indexOf(v) >= 0 || '900000002'.indexOf(v) >= 0) return { bad: 'Слишком простой код — выберите другой.' };
             a = v; box.querySelector('h2').textContent = 'Повторите код'; return { clear: 1 };
           }
           if (v !== a) { a = ''; box.querySelector('h2').textContent = 'Код для входа'; return { bad: 'Коды не совпали — ещё раз.' }; }

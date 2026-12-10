@@ -3,13 +3,15 @@
 //   ws — 18 окон по 2 створки в ленте швейного цеха (кадр 050); redwall — красно-коричневая стена с бетонными плитами за газоном у курилки (кадр 023)
 ZONE_BUILDERS.push(function(){
   const Z = typeof S !== 'undefined' && S.camZbld; if (!Z) return;
-  const drop = (par, o) => { par.remove(o); o.traverse(q => { const i = pickables.indexOf(q); if (i >= 0) pickables.splice(i, 1); }); };
+  const drop = dropDeep;   // 10.12.2026 (ревью P4-6): и геометрия из видеопамяти, не только из списка кликабельных
   // ---- навес котельной ----
-  if (Z.nav && bMeshes[Z.nav.k]){
-    const N = Z.nav, b = S.buildings.find(q => q.k === N.k), old = bMeshes[N.k], grp = old.parent && old.parent !== gB ? old.parent : old;
+  // 10.12.2026 (ревью P4-26): котельная скрыта — bMeshes хранит модель прошлой сборки (уже без родителя); навес не строим, иначе он оставался на сцене до перезагрузки
+  const navB = Z.nav && S.buildings.find(q => q.k === Z.nav.k), navOld = Z.nav && bMeshes[Z.nav.k];
+  if (Z.nav && navOld && navB && !navB.hidden && navOld.parent){
+    const N = Z.nav, b = navB, old = navOld, grp = old.parent && old.parent !== gB ? old.parent : old;
     if (grp.parent) drop(grp.parent, grp);
     const g0 = gy(b.base), G2 = new THREE.Group(), ud = {kind:'b', b};
-    const [w0, w1] = N.wall, [f0, f1] = N.front, A = dAcc();
+    const NX = hEditXf(b), [w0, w1] = N.wall.map(NX.f), [f0, f1] = N.front.map(NX.f), A = dAcc();   // 10.12.2026 (ревью P4-18): навес едет и поворачивается с котельной
     const p3 = (p, z) => V(p[0], p[1], g0 + z), Lw = dLen(w0, w1), Ld = dLen(w0, f0);
     dTri(A, [p3(w0, N.zw), 0, 0], [p3(w1, N.zw), Lw, 0], [p3(f1, N.zf), Lw, Ld]); dTri(A, [p3(w0, N.zw), 0, 0], [p3(f1, N.zf), Lw, Ld], [p3(f0, N.zf), 0, Ld]);
     const roof = dMesh(A, dMat('roofmetal', N.c)); roof.userData = ud; G2.add(roof); pickables.push(roof);

@@ -84,7 +84,7 @@ html body #lt-p .pz-k .t{white-space:normal;overflow:visible;align-items:flex-st
     <div class="grp"><label class="fld"><span>Логин</span><input id="lg" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
       <label class="fld"><span>Пароль</span><input id="lp" name="password" type="password" autocomplete="current-password" required></label></div>
     <button class="go" type="submit">Войти</button>
-    <button class="link" type="button" id="toReg">Нет личного входа? Сотрудник1 доступ</button>
+    <button class="link" type="button" id="toReg">Нет личного входа? Запросить доступ</button>
   </form>
   <form id="fs" hidden autocomplete="on">
     <div class="grp"><label class="fld"><span>Пароль</span><input id="pw" name="password" type="password" autocomplete="current-password" required></label></div>
@@ -96,7 +96,7 @@ html body #lt-p .pz-k .t{white-space:normal;overflow:visible;align-items:flex-st
       <label class="fld"><span>Пароль</span><input id="rp" type="password" autocomplete="new-password" placeholder="от 8 знаков" required></label>
       <label class="fld"><span>Ещё раз</span><input id="rp2" type="password" autocomplete="new-password" required></label></div>
     <div class="grp"><label class="fld"><span>Общий пароль</span><input id="rs" type="password" autocomplete="off" required></label></div>
-    <p class="foot">Общий пароль подтверждает, что вы с площадки. Сотрудник1 подтвердит администратор, а пока сайт откроется по общему паролю.</p>
+    <p class="foot">Общий пароль подтверждает, что вы с площадки. Запрос подтвердит администратор, а пока сайт откроется по общему паролю.</p>
     <button class="go" type="submit">Отправить запрос и войти</button>
     <button class="link" type="button" id="toLogin">Назад ко входу</button>
   </form>
@@ -169,12 +169,20 @@ window.T14Lite = (function () {
     return map(key).then(function (M) {
       return Promise.all(CSS.concat(JS).map(function (p) { return file(key, M, p).catch(function () { return ''; }); })).then(function (T) {
         CSS.forEach(function (p, i) { if (T[i]) { var st = document.createElement('style'); st.textContent = T[i]; document.head.appendChild(st); } });
-        JS.forEach(function (p, j) {
-          var src = T[CSS.length + j];
-          if (!src) { if (p === 'assets/pulse.js') throw new Error('Пульс не загрузился — обновите страницу.'); return; }
-          (0, eval)(src + '\n//# sourceURL=' + p);       // те же скрипты, что у портала; CSP сайта разрешает (unsafe-eval)
-        });
-        show();
+        // 09.12.2026 (ревью, п. 1): без eval — расшифрованный скрипт запускается обычным <script> с blob:-адреса (CSP: script-src blob:,
+        //   'unsafe-eval' больше не нужен); по одному, по порядку, как раньше
+        var run = function (j) {
+          if (j >= JS.length) return Promise.resolve();
+          var p = JS[j], src = T[CSS.length + j];
+          if (!src) { if (p === 'assets/pulse.js') throw new Error('Пульс не загрузился — обновите страницу.'); return run(j + 1); }
+          return new Promise(function (ok, bad) {
+            var u = URL.createObjectURL(new Blob([src + '\n//# sourceURL=' + p], { type: 'text/javascript' })), sc = document.createElement('script');
+            sc.onload = function () { URL.revokeObjectURL(u); ok(); };
+            sc.onerror = function () { URL.revokeObjectURL(u); bad(new Error('Скрипт ' + p + ' не запустился — обновите страницу.')); };
+            sc.src = u; document.head.appendChild(sc);
+          }).then(function () { return run(j + 1); });
+        };
+        return run(0).then(show);
       });
     });
   }
@@ -196,7 +204,7 @@ window.T14Lite = (function () {
   if (/Android/.test(navigator.userAgent) && !standalone && !/T14App/.test(navigator.userAgent)) $('and').hidden = false;
   // 14.11.2026: без Service Worker (Telegram на iPhone и др.) — лёгкий режим T14Lite, если есть шифрование и IndexedDB
   var LITE = !!(window.T14Lite && T14Lite.on());
-  if (!LITE && (!('serviceWorker' in navigator) || !window.crypto || !crypto.subtle)) { err.textContent = 'Этот браузер не подходит: нужен Safari, Chrome или Сотрудник13 Браузер свежей версии.'; return; }
+  if (!LITE && (!('serviceWorker' in navigator) || !window.crypto || !crypto.subtle)) { err.textContent = 'Этот браузер не подходит: нужен Safari, Chrome или Яндекс Браузер свежей версии.'; return; }
   var reg = LITE ? null : navigator.serviceWorker.register('sw.js');
   if (LITE) {
     $('ios').hidden = true; $('and').hidden = true; $('tgl').hidden = false;
@@ -270,12 +278,15 @@ window.T14Lite = (function () {
     var jobs = [];
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (x) { return x.unregister(); })); }).catch(function () { }));
     if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return /^t14-/.test(k); }).map(function (k) { return caches.delete(k); })); }).catch(function () { }));
-    jobs.push(idb().then(function (db) { return new Promise(function (ok) { var t = db.transaction('kv', 'readwrite'), o = t.objectStore('kv'); (keep ? ['key', 'map'] : ['key', 'map', 'sets', 'uk', 'uid', 'ql', 'qldk']).forEach(function (k) { o.delete(k); }); t.oncomplete = ok; t.onerror = ok; t.onabort = ok; }); }).catch(function () { }));
+    jobs.push(idb().then(function (db) { return new Promise(function (ok) { var t = db.transaction('kv', 'readwrite'), o = t.objectStore('kv'); (keep ? ['key', 'map'] : ['key', 'map', 'sets', 'uk', 'uid', 'ql', 'qldk', 'tokx']).forEach(function (k) { o.delete(k); }); if (!keep) { var cr = o.openCursor(); cr.onsuccess = function () { var c = cr.result; if (!c) return; if (typeof c.key === 'string' && /^(mp|sc):/.test(c.key)) c.delete(); c.continue(); }; }   /* 10.12.2026 (аудит безопасности): «Сбросить» стирает и подкарты разделов (список документов открытым текстом) и закрытые копии */ t.oncomplete = ok; t.onerror = ok; t.onabort = ok; }); }).catch(function () { }));
     return Promise.all(jobs);
   }
   $('rst').addEventListener('click', function () {
     var b = $('rst'); b.disabled = true; b.textContent = 'Сбрасываю…';
-    resetDevice(false).then(function () { try { ['t14.me', 't14.tok', 't14.pwa.ready', 't14.locked'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { } location.reload(); });
+    resetDevice(false).then(function () { try { ['t14.me', 't14.tok', 't14.tokx', 't14.pwa.ready', 't14.locked', 't14.glsum', 't14.glc'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { }
+      // 10.12.2026 (ревью P4-15): и закрытые кэши разделов (t14.sec, t14.admc, t14.secc.*) — в localStorage и в сеансе вкладки
+      [function () { return localStorage; }, function () { return sessionStorage; }].forEach(function (g) { try { var st = g(); for (var i = st.length - 1; i >= 0; i--) { var k = st.key(i); if (k === 't14.sec' || k === 't14.admc' || (k && k.indexOf('t14.secc.') === 0)) st.removeItem(k); } } catch (e) { } });
+      location.reload(); });
   });
   function run(form, work, wait) {
     form.addEventListener('submit', function (ev) {

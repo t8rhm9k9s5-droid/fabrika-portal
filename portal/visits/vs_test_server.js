@@ -5,10 +5,10 @@ const ctx = { JSON, Math, Date, String, Number, Array, Object, Error, console,
   CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
   Utilities: { formatDate: d => new Date(d.getTime() + 3 * 36e5).toISOString().slice(0, 10) },
   cleanName_: (s, n) => String(s || '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, n || 80),
-  tokUser_: (tok, adm) => { if (tok === 'ADM') return { name: 'Сотрудник1 Т. В.', login: 'itm', role: 'admin' }; if (tok === 'USR' && !adm) return { name: 'Сотрудник5 И.', login: 'ivanov' }; throw new Error(adm ? 'только для администраторов' : 'войдите заново'); } };
+  tokUser_: (tok, adm) => { if (tok === 'ADM') return { name: 'Сотрудник20 Т. В.', login: 'itm', role: 'admin' }; if (tok === 'USR' && !adm) return { name: 'Сотрудник1 И.', login: 'ivanov' }; throw new Error(adm ? 'только для администраторов' : 'войдите заново'); } };
 vm.createContext(ctx); vm.runInContext(fs.readFileSync(__dirname + '/Visits.gs', 'utf8'), ctx); const call = (op, q) => vm.runInContext('vsPost_', ctx)(op, q);
 let ok = 0, bad = 0; const T = (n, c) => { if (c) ok++; else { bad++; console.log('ПРОВАЛ:', n); } }; const thr = f => { try { f(); return ''; } catch (e) { return e.message; } };
-T('посещение с личным входом', call('vshit', { tok: 'USR', page: 'sales', dev: 'iPhone', ver: '2.24.2' }).ok && sheets.visits.rows[1][1] === 'Сотрудник5 И.' && sheets.visits.rows[1][3] === 'sales');
+T('посещение с личным входом', call('vshit', { tok: 'USR', page: 'sales', dev: 'iPhone', ver: '2.24.2' }).ok && sheets.visits.rows[1][1] === 'Сотрудник1 И.' && sheets.visits.rows[1][3] === 'sales');
 call('vshit', { tok: '', page: 'home', dev: 'компьютер', ver: '2.24.2' }); T('без входа — «общий пароль»', sheets.visits.rows[2][1] === 'общий пароль');
 call('vshit', { tok: 'USR', page: '../../x<script>', dev: '=HYPERLINK("x")', ver: '+1' }); T('страница и текст очищены, формул нет', sheets.visits.rows[3][3] === '....xscript' && sheets.visits.rows[3][4].startsWith("'=") && sheets.visits.rows[3][5] === "'+1");
 T('пустая страница не пишется', call('vshit', { page: '' }).ok && sheets.visits.rows.length === 4);

@@ -64,10 +64,14 @@
   // ---------- what the device is ----------
   var mem = rdJ(MEM) || {};
   if (mem.ua !== ua) mem = { ua: ua };                         // another browser version: look again
+  // 10.12.2026 (аудит): «рисует без видеокарты» (удалённый рабочий стол, сбой драйвера) не запоминается — при следующем входе видеокарта проверяется заново,
+  //   иначе компьютер оставался на «Низком» до обновления браузера, даже когда видеокарта снова работала
+  var SOFT_RE = /swiftshader|llvmpipe|softpipe|software|basic render|gdi generic|mesa offscreen|remote display|virtualbox|vmware|parallels display/;
+  function okMem(g) { return g && typeof g.gpu === 'string' && !SOFT_RE.test(g.gpu.toLowerCase()); }
   function gpuInfo() {
     var k = PAGE === '3d' ? 'g3' : 'g2';
-    if (mem[k] && typeof mem[k].gpu === 'string') return mem[k];
-    if (k === 'g2' && mem.g3 && typeof mem.g3.gpu === 'string') return mem.g3;   // the plan: what the model page already found out
+    if (okMem(mem[k])) return mem[k];
+    if (k === 'g2' && okMem(mem.g3)) return mem.g3;   // the plan: what the model page already found out
     var g = { gpu: '', cav: false };
     try {
       var opt = PAGE === '3d' ? { powerPreference: 'high-performance' } : {};   // the model asks for the strong card, the plan is drawn by the usual one
@@ -80,7 +84,7 @@
         var l = gl.getExtension('WEBGL_lose_context'); if (l) l.loseContext();
       } else g.gpu = 'no-webgl';
     } catch (e) { }
-    if (!g.cav) mem[k] = g;                  // a refusal can be a passing failure: asked again next time
+    if (!g.cav && okMem(g)) mem[k] = g;      // a refusal or a software renderer can be a passing failure: asked again next time
     return g;
   }
   var G = gpuInfo();
@@ -89,7 +93,7 @@
     var s = G.gpu.toLowerCase(), lvl = 'high', why = '';
     var cap = function (l, w) { if (ORDER.indexOf(l) < ORDER.indexOf(lvl)) { lvl = l; why = w; } };
     if (G.gpu === 'no-webgl') return ['low', 'нет 3D-графики', true];
-    if (/swiftshader|llvmpipe|softpipe|software|basic render|gdi generic|mesa offscreen|remote display|virtualbox|vmware|parallels display/.test(s))
+    if (SOFT_RE.test(s))
       return ['low', 'компьютер рисует без видеокарты', true];
     // the browser warned that 3D would be slow here: without a known video card in the name — drawn by the processor
     if (G.cav) { if (!/nvidia|geforce|quadro|radeon|amd|ati |intel|apple|adreno|mali|powervr/.test(s)) return ['low', 'компьютер рисует без видеокарты', true]; cap('mid', 'браузер ограничил видеокарту'); }
@@ -115,7 +119,7 @@
     if (learned.lvl !== HW) { AUTO = learned.lvl; WHY = learned.why || 'так было в прошлый раз'; }
   }
   var choice = rd(KEY);
-  // 28.10.2026: своего выбора качества нет — следуем «Производительности» портала (assets/site.js, «t14.power»): «Экономно» → низкое, «Сотрудник17» → высокое
+  // 28.10.2026: своего выбора качества нет — следуем «Производительности» портала (assets/site.js, «t14.power»): «Экономно» → низкое, «Сотрудник10» → высокое
   if (!NAMES[choice]) { var pw = rd('t14.power'); choice = pw === 'eco' ? 'low' : pw === 'max' ? 'high' : 'auto'; }
   var LVL = choice === 'auto' ? AUTO : choice;
   function saveMem() { mem.ua = ua; wr(MEM, JSON.stringify(mem)); }

@@ -24,18 +24,9 @@ def gen(code, ref=None):
               'ролики или глайдеры, кольцо или проножку для ног, рычаги, спинку и подлокотники (если они есть на фото — оставь, если нет — не добавляй), цвет обивки и цвет каркаса. %s'
               'Фон — чисто белый бесшовный, под изделием мягкая контактная тень. Резкая детализация обивки, швов, металла и пластика. '
               'Ничего не добавляй и не убирай; без текста, логотипов и людей. Квадратный кадр, изделие целиком по центру, занимает около 80 %% высоты кадра.' % (c['n'], extra))
-    if A.spent() + A.PRICE > A.CAP: return 'лимит'
-    for att in range(2):
-        r = A.G.call('gptask', {'img': {'prompt': prompt, 'images': imgs, 'size': '1024x1024', 'quality': 'high'}})
-        if not r.get('ok'): time.sleep(15); continue
-        g = {}
-        for i in range(120):
-            time.sleep(8); g = A.G.call('gptget', {'id': r['id']})
-            if g.get('status') in ('completed', 'failed', 'cancelled', 'incomplete'): break
-        if g.get('images'):
-            open(out, 'wb').write(base64.b64decode(g['images'][0]))
-            open(A.SPEND, 'a', encoding='utf-8').write(json.dumps({'t': time.strftime('%d.%m %H:%M'), 'usd': A.PRICE, 'what': 'prez hq ' + code}) + '\n'); return 'готово'
-    return 'не вышло: ' + str(g.get('err') or g.get('status'))[:120]
+    b = A.generate(prompt, imgs, '1024x1024', 'prez hq ' + code, 120)   # ревью 10.12 (P4-62): общий модуль — «стоп», предел $30 под замком, без повторной оплаты
+    if isinstance(b, bytes): open(out, 'wb').write(b); return 'готово'
+    return 'не вышло: ' + str(b)[:120]
 if __name__ == '__main__':
     import concurrent.futures as CF
     jobs = [a.split('=') + [None] for a in sys.argv[1:]]

@@ -92,15 +92,18 @@ const LIVE=[
     {id:'sales_cap',name:'Продажи по дням: группы производства',src:'1С «Продажи по группам производства»',asof:(d.t||'').slice(0,10),cols:[S('d','Дата'),S('g','Группа'),N('q','Шт'),N('r','₽ с НДС')],rows:r2}];
    out.push({id:'cp',name:'Контрольные точки (поручения офисам)',src:'бот MAX, почта 1c@',asof:(d.t||'').slice(0,10),cols:[S('what','Что'),S('due','Срок'),S('who','Кто'),S('st','Статус'),S('author','Поставил'),N('asks','Напоминаний')],rows:(d.cpl||[]).map(c=>[c.what,c.due,c.who,c.st==='open'?'открыто':c.st,c.author,c.asks||0])});
    const rep=[]; (d.ops||[]).forEach(o=>Object.entries(o.rep||{}).forEach(([dt,tm])=>rep.push([o.n,dt,tm])));
-   out.push({id:'ops_rep',name:'Вечерние отчёты офисов продаж',src:'группа MAX «Коммерческий отдел»',asof:(d.t||'').slice(0,10),cols:[S('o','Имя2'),S('d','Дата'),S('t','Время сдачи')],rows:rep});
+   out.push({id:'ops_rep',name:'Вечерние отчёты офисов продаж',src:'группа MAX «Коммерческий отдел»',asof:(d.t||'').slice(0,10),cols:[S('o','Офис'),S('d','Дата'),S('t','Время сдачи')],rows:rep});
    return out;}],
  ['pf.bin',d=>{const r1=[]; ((d.pdo||{}).days||[]).forEach(x=>(x.v||[]).forEach(v=>{if(!Array.isArray(v[3])||!v[3].length) return; r1.push([x.d,v[0],sum(v[1]),sum(v[2]),sum(v[3]),v[4]||''])}));
-   const r2=[]; Object.entries(d.months||{}).forEach(([m,v])=>Object.entries(v.lines||{}).forEach(([l,x])=>r2.push([m,l,x.f||0,x.a||0])));
-   return [{id:'out_days',name:'Выпуск по дням (ПДО)',src:'отчёты ПДО, почта 1c@',asof:(d.t||'').slice(0,10),cols:[S('d','Дата'),S('l','Линия'),N('a','Отчество43 смена'),N('b','Ночная смена'),N('t','Итого, шт'),S('x','Примечание')],rows:r1},
+   // 10.12.2026 (ревью P4-8): «Дней с отчётом» — дни месяца с отчётом выпуска (months[m].days); поле a — номер участка, не дни
+   const r2=[]; Object.entries(d.months||{}).forEach(([m,v])=>Object.entries(v.lines||{}).forEach(([l,x])=>r2.push([m,l,x.f||0,+v.days||0])));
+   return [{id:'out_days',name:'Выпуск по дням (ПДО)',src:'отчёты ПДО, почта 1c@',asof:(d.t||'').slice(0,10),cols:[S('d','Дата'),S('l','Линия'),N('a','Отчество41 смена'),N('b','Ночная смена'),N('t','Итого, шт'),S('x','Примечание')],rows:r1},
     {id:'out_month',name:'Выпуск по месяцам и линиям',src:'отчёты выпуска, почта 1c@',asof:(d.t||'').slice(0,10),cols:[S('m','Месяц'),S('l','Линия'),N('f','Факт, шт'),N('a','Дней с отчётом')],rows:r2}];}],
  ['smv.bin',d=>{const r=[]; (d.months||[]).forEach(m=>(m.g||[]).forEach(g=>r.push([m.m,g.n,...(g.v||[0,0,0,0]).map(Math.round),Math.round((g.b||[0,0,0,0])[3])])));
    return [{id:'stock_move',name:'Склад: движение за месяц',src:'1С «Товары на складах»',asof:(d.t||'').slice(0,10),cols:[S('m','Месяц'),S('g','Склады'),N('a','Начало, шт'),N('b','Приход, шт'),N('c','Расход, шт'),N('d','Конец, шт'),N('e','Брак на конец, шт')],rows:r}];}],
- ['omts.bin',d=>{const r=[]; (d.kinds||[]).forEach(k=>(k.series||[]).forEach(s=>r.push([k.n.split(' — ')[0],s[0],s[1]])));
+ // 10.12.2026 (ревью P4-7): только заявки снабжения Жилпромсервиса и ФТС (у «Покупных товаров» робот хранит остаток склада, не просрочку);
+ //   две рассылки за день — одна строка на дату, последняя точка
+ ['omts.bin',d=>{const r=[]; (d.kinds||[]).filter(k=>k.k==='zps'||k.k==='fts').forEach(k=>{const by=new Map(); (k.series||[]).forEach(s=>by.set(s[0],s[1])); by.forEach((n,dd)=>r.push([String(k.n||'').split(' — ')[0],dd,n]));});
    return [{id:'omts',name:'ОМТС: заявки в просрочке по дням',src:'рассылки 1С',asof:(d.t||'').slice(0,10),cols:[S('c','Компания'),S('d','Дата'),N('n','Позиций в просрочке')],rows:r}];}],
  ['recl.bin',d=>{const o=d.open||{}, r=[]; [['by_g','Виновный'],['by_why','Причина'],['by_vid','Вид'],['by_ym','Месяц'],['by_cl','Клиент']].forEach(([k,n])=>(o[k]||[]).forEach(x=>r.push([n,x.k,x.n,x.q,x.old])));
    return [{id:'recl',name:'Рекламации открытые: разрезы',src:o.src||'1С',asof:o.asof||'',cols:[S('s','Разрез'),S('k','Значение'),N('n','Рекламаций'),N('q','Шт'),N('o','Старше 30 дн.')],rows:r}];}],
@@ -109,7 +112,7 @@ const LIVE=[
    return [{id:'oz_orders',name:'Ozon: заказы (кабинет '+(d.cab||'')+')',src:'Ozon Seller API',asof:(d.t||'').slice(0,10),cols:[S('d','Дата'),S('s','Статус'),S('w','Склад'),S('p','Товар'),N('q','Шт')],rows:r1},
     {id:'oz_stock',name:'Ozon: товары и остатки',src:'Ozon Seller API',asof:(d.t||'').slice(0,10),cols:[S('n','Товар'),S('o','Артикул'),N('f','Остаток FBS'),N('r','Остаток rFBS'),N('s','Остаток всего')],rows:r2}];}],
  ['promises.bin',d=>[{id:'promises',name:'Обещания офисов: визиты и звонки',src:'отчёты офисов в MAX',asof:(d.t||'').slice(0,10),cols:[S('d','Когда записано'),S('due','Срок'),S('w','Менеджер'),S('k','Что'),S('x','Суть'),S('s','Статус')],rows:(d.list||[]).map(x=>[(x.d0||'').slice(0,10),x.due||'',x.who,x.kind,x.what,x.st])}]],
- ['leads.bin',d=>[{id:'leads',name:'Лиды выставок по офисам',src:'таблицы офисов',asof:(d.t||'').slice(0,10),cols:[S('o','Имя2'),S('w','Ответственный'),N('r','Лидов'),N('d','Отработано'),N('s','Со статусом')],rows:(d.offices||[]).map(x=>[x.o||x.n,x.who||'',x.rows||0,x.done||0,x.status||0])}]]
+ ['leads.bin',d=>[{id:'leads',name:'Лиды выставок по офисам',src:'таблицы офисов',asof:(d.t||'').slice(0,10),cols:[S('o','Офис'),S('w','Ответственный'),N('r','Лидов'),N('d','Отработано'),N('s','Со статусом')],rows:(d.offices||[]).map(x=>[x.o||x.n,x.who||'',x.rows||0,x.done||0,x.status||0])}]]
 ];
 async function boot(){
  BUILD.forEach(t=>DATA.tables.push(t));
@@ -143,15 +146,27 @@ function renderSide(){
 function pass(r){ const t=T(); return st.flt.every(f=>{ const v=r[f.c], c=t.cols[f.c]; if(f.v==='') return true;
   if(c.t==='n'){const x=parseFloat(String(f.v).replace(',','.').replace(/\s/g,'')); if(isNaN(x)) return true; return f.op==='>'?v>x:f.op==='<'?v<x:v==x;}
   const s=String(v??'').toLowerCase(), q=String(f.v).toLowerCase(); return f.op==='содержит'?s.includes(q):f.op==='='?s===q:!s.includes(q); }); }
+// 10.12.2026 (ревью P4-9): «Итого» при группировке — та же операция по всем строкам (среднее по всем, максимум из всех), а не сумма групп;
+//   пустые ячейки в среднем, максимуме и минимуме пропускаются, а не считаются нулями
+const RATE=n=>/%|оценка|Дней/i.test(n);
+function aggr(arr,i,how){
+ if(how==='count') return arr.length;
+ const v=arr.map(r=>r[i]).filter(x=>x!==''&&x!=null&&!isNaN(+x)).map(Number);
+ if(how==='sum') return v.reduce((a,b)=>a+b,0);
+ if(!v.length) return '';
+ return how==='avg'?v.reduce((a,b)=>a+b,0)/v.length:how==='max'?Math.max(...v):Math.min(...v);
+}
 function compute(){
  const t=T(); let rows=t.rows.filter(pass); let cols=st.cols.slice();
  if(st.grp!==''){ const g=+st.grp, nums=cols.filter(i=>t.cols[i].t==='n'), m=new Map();
   rows.forEach(r=>{const k=r[g]??'—'; if(!m.has(k)) m.set(k,[]); m.get(k).push(r);});
-  const A=(arr,i)=>{const v=arr.map(r=>+r[i]||0); const rate=/%|оценка|Дней/i.test(t.cols[i].name); return (st.agg==='sum'&&!rate)?v.reduce((a,b)=>a+b,0):(st.agg==='avg'||(st.agg==='sum'&&rate))?v.reduce((a,b)=>a+b,0)/(v.length||1):st.agg==='max'?Math.max(...v):st.agg==='min'?Math.min(...v):arr.length;};
-  const head=[{name:t.cols[g].name,t:'s'}].concat(st.agg==='count'?[{name:'Строк',t:'n'}]:nums.map(i=>({name:t.cols[i].name+' ('+((st.agg==='sum'&&/%|оценка|Дней/i.test(t.cols[i].name))?'среднее':$('#agg').selectedOptions[0].text)+')',t:'n'})));
-  rows=[...m.entries()].map(([k,arr])=>[k].concat(st.agg==='count'?[arr.length]:nums.map(i=>A(arr,i))));
-  return {head,rows,grouped:true}; }
- return {head:cols.map(i=>t.cols[i]),rows:rows.map(r=>cols.map(i=>r[i])),grouped:false};
+  const how=i=>(st.agg==='sum'&&RATE(t.cols[i].name))?'avg':st.agg;
+  const head=[{name:t.cols[g].name,t:'s'}].concat(st.agg==='count'?[{name:'Строк',t:'n'}]:nums.map(i=>({name:t.cols[i].name+' ('+((st.agg==='sum'&&RATE(t.cols[i].name))?'среднее':$('#agg').selectedOptions[0].text)+')',t:'n'})));
+  const tot=[null].concat(st.agg==='count'?[rows.length]:nums.map(i=>aggr(rows,i,how(i))));
+  const out=[...m.entries()].map(([k,arr])=>[k].concat(st.agg==='count'?[arr.length]:nums.map(i=>aggr(arr,i,how(i)))));
+  return {head,rows:out,grouped:true,tot}; }
+ const head=cols.map(i=>t.cols[i]), out=rows.map(r=>cols.map(i=>r[i]));
+ return {head,rows:out,grouped:false,tot:head.map((h,i)=>h.t==='n'&&!RATE(h.name)?aggr(out,i,'sum'):null)};
 }
 function sorted(res){ if(!st.sort) return res.rows; const {i,d}=st.sort; return res.rows.slice().sort((a,b)=>{const x=a[i],y=b[i]; return (typeof x==='number'&&typeof y==='number'?x-y:String(x??'').localeCompare(String(y??''),'ru'))*d;}); }
 function renderOut(){
@@ -161,12 +176,20 @@ function renderOut(){
  if(st.view==='bars'){ const ni=res.head.findIndex((h,i)=>i>0&&h.t==='n'); if(ni<0){$('#out').innerHTML='<div class="empty">Для столбцов нужно числовое поле.</div>';return;}
   const top=rows.slice().sort((a,b)=>(b[ni]||0)-(a[ni]||0)).slice(0,25), mx=Math.max(...top.map(r=>Math.abs(+r[ni]||0)))||1;
   $('#out').innerHTML=`<div class="meta" style="margin:4px 0 8px">${esc(res.head[ni].name)} · топ ${top.length}</div><div class="bars">`+top.map(r=>`<div class="bar"><span class="t" title="${esc(r[0])}">${esc(r[0])}</span><span class="b"><i style="width:${Math.max(2,Math.abs(+r[ni]||0)/mx*100)}%"></i></span><span class="v">${nf.format(+r[ni]||0)}</span></div>`).join('')+'</div>'; return; }
- const tot=res.head.map((h,i)=>h.t==='n'&&!/%|оценка|Дней/i.test(h.name)?rows.reduce((a,r)=>a+(+r[i]||0),0):null);
+ const tot=res.tot||[];
  $('#out').innerHTML='<div class="tw"><table><thead><tr>'+res.head.map((h,i)=>`<th class="${h.t==='n'?'n':''}" data-i="${i}" scope="col">${esc(h.name)}${st.sort&&st.sort.i===i?(st.sort.d>0?' ↑':' ↓'):''}</th>`).join('')+'</tr></thead><tbody>'+
   rows.map(r=>'<tr>'+r.map((v,i)=>`<td class="${res.head[i].t==='n'?'n':''}">${typeof v==='number'?nf.format(v):esc(v)}</td>`).join('')+'</tr>').join('')+
-  (tot.some(x=>x!==null)?'<tr class="tot">'+tot.map((x,i)=>`<td class="${x!==null?'n':''}">${i===0?'Итого':x!==null?nf.format(x):''}</td>`).join('')+'</tr>':'')+'</tbody></table></div>';
+  (tot.some(x=>x!=null)?'<tr class="tot">'+res.head.map((h,i)=>{const x=tot[i]; return `<td class="${x!=null?'n':''}">${i===0?'Итого':typeof x==='number'?nf.format(x):''}</td>`;}).join('')+'</tr>':'')+'</tbody></table></div>';
 }
 function render(){renderSide();renderOut();}
+// 10.12.2026 (ревью P4-25): сохранённый отчёт мог запомнить колонки, которых в наборе больше нет (набор поменялся) — такие отбрасываем, а не роняем страницу
+function fitSaved(){ const n=T().cols.length, okI=i=>Number.isInteger(+i)&&+i>=0&&+i<n;
+ st.cols=(Array.isArray(st.cols)?st.cols:[]).map(Number).filter(okI); if(!st.cols.length) st.cols=T().cols.map((c,i)=>i);
+ st.flt=(Array.isArray(st.flt)?st.flt:[]).filter(f=>f&&okI(f.c)).map(f=>({c:+f.c,op:f.op,v:f.v??''}));
+ if(st.grp!==''&&!(okI(st.grp)&&T().cols[+st.grp].t==='s')) st.grp='';
+ if(!['sum','avg','count','max','min'].includes(st.agg)) st.agg='sum';
+ if(st.sort&&!(Number.isInteger(st.sort.i)&&st.sort.i>=0&&st.sort.i<=st.cols.length)) st.sort=null;
+ if(st.view!=='bars') st.view='table'; }
 function renderSaved(){ const s=load('rb_saved',[]); $('#saved').innerHTML=s.length?s.map((x,j)=>`<div class="it"><button type="button" data-open="${j}">${esc(x.name)}</button><button type="button" data-del="${j}" aria-label="Удалить отчёт">×</button></div>`).join(''):'<div class="meta">Сохранённых отчётов пока нет.</div>'; }
 $('#src').onchange=e=>{st.t=+e.target.value; resetFor(); render();};
 $('#cols').onchange=e=>{const i=+e.target.dataset.i; st.cols=e.target.checked?[...st.cols,i].sort((a,b)=>a-b):st.cols.filter(x=>x!==i); renderOut();};
@@ -178,8 +201,8 @@ $('#flt').onclick=e=>{if(e.target.dataset.k==='x'){st.flt.splice(+e.target.close
 document.querySelector('.views').onclick=e=>{const v=e.target.dataset.v; if(!v) return; st.view=v; document.querySelectorAll('.views [data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v)); renderOut();};
 $('#out').onclick=e=>{const th=e.target.closest('th'); if(!th) return; const i=+th.dataset.i; st.sort={i,d:st.sort&&st.sort.i===i?-st.sort.d:-1}; renderOut();};
 $('#save').onclick=()=>{const n=$('#rname').value.trim()||T().name; const s=load('rb_saved',[]); s.push({name:n,st:JSON.parse(JSON.stringify(st)),tid:T().id}); keep('rb_saved',s); $('#rname').value=''; renderSaved();};
-$('#saved').onclick=e=>{const s=load('rb_saved',[]); if(e.target.dataset.open!==undefined){const x=s[+e.target.dataset.open]; const ti=DATA.tables.findIndex(t=>t.id===x.tid); if(ti<0) return; Object.assign(st,x.st,{t:ti}); document.querySelectorAll('.views [data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.view)); render();} if(e.target.dataset.del!==undefined){s.splice(+e.target.dataset.del,1); keep('rb_saved',s); renderSaved();}};
-$('#csv').onclick=()=>{const res=compute(), rows=sorted(res); const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"'; const csv='﻿'+[res.head.map(h=>q(h.name)).join(';')].concat(rows.map(r=>r.map(v=>typeof v==='number'?String(v).replace('.',','):q(v)).join(';'))).join('\r\n'); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download=T().id+'_'+new Date().toLocaleDateString('ru-RU').replace(/\./g,'-')+'.csv'; a.click();};
+$('#saved').onclick=e=>{const s=load('rb_saved',[]); if(e.target.dataset.open!==undefined){const x=s[+e.target.dataset.open]; const ti=DATA.tables.findIndex(t=>t.id===x.tid); if(ti<0) return; Object.assign(st,x.st,{t:ti}); fitSaved(); document.querySelectorAll('.views [data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.view)); render();} if(e.target.dataset.del!==undefined){s.splice(+e.target.dataset.del,1); keep('rb_saved',s); renderSaved();}};
+$('#csv').onclick=()=>{const res=compute(), rows=sorted(res); const q=v=>{let x=String(v??''); if(/^[=+\-@\t\r]/.test(x)) x="'"+x; return '"'+x.replace(/"/g,'""')+'"';};   /* 10.12.2026 (ревью P4-25): ячейка с =, +, -, @ в начале — апостроф, чтобы Excel не принял её за формулу */ const csv='﻿'+[res.head.map(h=>q(h.name)).join(';')].concat(rows.map(r=>r.map(v=>typeof v==='number'?String(v).replace('.',','):q(v)).join(';'))).join('\r\n'); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download=T().id+'_'+new Date().toLocaleDateString('ru-RU').replace(/\./g,'-')+'.csv'; a.click();};
 
 boot();
 })();

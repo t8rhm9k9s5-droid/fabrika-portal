@@ -52,13 +52,14 @@ body{background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSy
   function ago(t) { if (!t) return 'ещё не заходил'; var m = Math.round((Date.now() - t) / 6e4); return m < 60 ? 'был недавно' : m < 1440 ? 'был сегодня' : 'был ' + Math.round(m / 1440) + ' дн. назад'; }
   // 16.11.2026, Т. В.: «Управление — Загружаю…» → список людей хранится на устройстве (t14.admc, тот же вход), страница открывается
   //   из него сразу; свежий список догружается фоном (acct.js secWarm заранее, здесь — при открытии).
-  function admCache() { try { var p = A.me(), c = JSON.parse(localStorage.getItem('t14.admc') || 'null'); return c && p && c.id === p.id && c.data && c.data.users ? c.data : null; } catch (e) { return null; } }
+  // 09.12.2026 (ревью п. 2): кэш — A.sc (IndexedDB, шифр ключом устройства), не localStorage
+  function admCache() { try { var p = A.me(), c = A.sc ? A.sc.get('admc') : null; return c && p && c.id === p.id && c.data && c.data.users ? c.data : null; } catch (e) { return null; } }
   // локальное обновление списка после действия (без повторных users + mxlist); кэш на устройстве обновляется тем же значением D
-  function admSave() { try { var p = A.me(); if (p && D && D.users) localStorage.setItem('t14.admc', JSON.stringify({ id: p.id, t: Date.now(), data: D })); } catch (e) { /* без кэша */ } }
+  function admSave() { try { var p = A.me(); if (p && D && D.users && A.sc) A.sc.put('admc', { id: p.id, t: Date.now(), data: D }); } catch (e) { /* без кэша */ } }
   function admDel(u) { var i = D.users.indexOf(u); if (i >= 0) D.users.splice(i, 1); }
   function load() {
     return A.api('users', { tok: A.tok() }).then(function (r) {
-      D = r; try { var p = A.me(); if (p && r && r.users) localStorage.setItem('t14.admc', JSON.stringify({ id: p.id, t: Date.now(), data: r })); } catch (e) { /* без кэша */ }
+      D = r; try { var p = A.me(); if (p && r && r.users && A.sc) A.sc.put('admc', { id: p.id, t: Date.now(), data: r }); } catch (e) { /* без кэша */ }
       draw(); mxLoad();
     });
   }
@@ -116,12 +117,12 @@ body{background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSy
       act('Отклонить', 'red', function () { return A.api('userdel', { tok: A.tok(), id: u.id }); }, function () { admDel(u); });
     } else {
       if (u.st === 'active' && u.id !== me.id) act(u.role === 'admin' ? 'Сделать сотрудником' : 'Сделать администратором', '', function () { return A.api('userset', { tok: A.tok(), id: u.id, role: u.role === 'admin' ? 'user' : 'admin' }); }, function () { u.role = u.role === 'admin' ? 'user' : 'admin'; });
-      if (u.st === 'active') act('Сотрудник3 пароль', '', function () { return A.resetPw(u).then(function (r) { showPw(g, r); return 'keep'; }); });
+      if (u.st === 'active') act('Сотрудник2 пароль', '', function () { return A.resetPw(u).then(function (r) { showPw(g, r); return 'keep'; }); });
       if (u.id !== me.id) act(u.st === 'off' ? 'Включить доступ' : 'Отключить доступ', u.st === 'off' ? '' : 'red', function () { return A.api('userset', { tok: A.tok(), id: u.id, st: u.st === 'off' ? 'active' : 'off' }); }, function () { u.st = u.st === 'off' ? 'active' : 'off'; });
       if (u.id !== me.id && u.st === 'off') act('Удалить совсем', 'red', function () { return A.api('userdel', { tok: A.tok(), id: u.id }); }, function () { admDel(u); });
     }
     if (u.st === 'active') {   // 21.11.2026: группы доступа человека
-      var gh = UI.el('h4'); gh.textContent = 'Группы доступа'; var gb = grpBox(u.g), gp = UI.el('p', 'ifoot'); gp.textContent = 'Сейчас: ' + grpText(u.g) + '. Сотрудник3 группы откроются человеку после ближайшей выкладки портала.';
+      var gh = UI.el('h4'); gh.textContent = 'Группы доступа'; var gb = grpBox(u.g), gp = UI.el('p', 'ifoot'); gp.textContent = 'Сейчас: ' + grpText(u.g) + '. Сотрудник2 группы откроются человеку после ближайшей выкладки портала.';
       s.body.append(gh, gb, gp);
       var sv = UI.btn('Сохранить группы', 'pri'); s.body.appendChild(sv);
       sv.addEventListener('click', function () { UI.busy(sv, true); A.api('userset', { tok: A.tok(), id: u.id, g: gb.value() }).then(function () { UI.busy(sv, false); return load().then(function () { s.close(); }); }, function (e) { UI.busy(sv, false); UI.msg(gp, e.message, true); }); });
@@ -146,7 +147,7 @@ body{background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSy
     var m = /(?:^|[#&])mx=(\d{6})/.exec(location.hash || ''); if (!m || !D) return;
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* без смены адреса */ }
     var q = MXR.filter(function (x) { return String(x.code) === m[1]; })[0];
-    if (q) mxPerson(q); else UI.sheet('Сотрудник1 не найден', 'Сотрудник1 с кодом ' + m[1] + ' уже подтверждён, отклонён или истёк. Если сотрудник ещё ждёт — пусть запросит вход заново.');
+    if (q) mxPerson(q); else UI.sheet('Запрос не найден', 'Запрос с кодом ' + m[1] + ' уже подтверждён, отклонён или истёк. Если сотрудник ещё ждёт — пусть запросит вход заново.');
   }
   function mxLoad() { return A.api('mxlist', { tok: A.tok() }).then(function (r) { MXR = (r && r.reqs) || []; if (D) draw(); mxHash(); }, function () { /* нет связи — список запросов появится при следующем открытии */ }); }
   function mxPerson(q) {
@@ -158,11 +159,24 @@ body{background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSy
     f.append(go, no); s.body.appendChild(f);
     go.addEventListener('click', function () {
       UI.busy(go, true, 'Выдаю вход…');
-      (was ? A.resetPw(was) : A.addUser({ name: q.name, login: login, role: 'user', g: gb.value() }))
-        .then(function (r) { return A._t.sealTo(q.pub, new TextEncoder().encode(JSON.stringify({ login: r.login, pw: r.pw }))); })
+      // 10.12.2026 (ревью NEW-1): сначала — жив ли запрос на сервере (список у администратора мог устареть: запрос истёк, отклонён или
+      //   уже подтверждён с другого телефона); только потом новый пароль. Если пароль уже сменён, а передать его на устройство не вышло, —
+      //   пароль показывается здесь (не теряется): его можно передать сотруднику лично.
+      var cred = null;
+      A.api('mxlist', { tok: A.tok() }).then(function (x) {
+        var live = ((x && x.reqs) || []).filter(function (y) { return String(y.code) === String(q.code); })[0];
+        if (!live) { MXR = MXR.filter(function (y) { return y.code !== q.code; }); throw new Error('Запрос уже не действует (истёк, отклонён или подтверждён с другого устройства). Пароль не менялся. Если сотрудник ещё ждёт — пусть запросит вход заново.'); }
+        if (live.pub !== q.pub) throw new Error('Запрос изменился — откройте его заново. Пароль не менялся.');
+        return was ? A.resetPw(was) : A.addUser({ name: q.name, login: login, role: 'user', g: gb.value() });
+      })
+        .then(function (r) { cred = r; return A._t.sealTo(q.pub, new TextEncoder().encode(JSON.stringify({ login: r.login, pw: r.pw }))); })
         .then(function (box) { return A.api('mxgive', { tok: A.tok(), code: q.code, box: box, login: login }); })
         .then(function () { go.remove(); no.remove(); UI.msg(f, 'Готово: портал откроется на устройстве сотрудника сам.'); MXR = MXR.filter(function (x) { return x.code !== q.code; }); load().catch(function () { /* список обновится при следующем открытии */ }); },
-          function (e) { UI.busy(go, false); UI.msg(f, e.message, true); });
+          function (e) {
+            UI.busy(go, false);
+            if (cred) { go.remove(); showPw(f, cred); UI.msg(f, 'Вход создан, но передать его на устройство не удалось (' + e.message + '). Передайте логин и пароль сотруднику лично.', true); load().catch(function () { /* */ }); }
+            else UI.msg(f, e.message, true);
+          });
     });
     no.addEventListener('click', function () {
       UI.busy(no, true);
@@ -196,8 +210,8 @@ body{background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSy
     try { c.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* старые браузеры */ }
   }
   function addPerson() {
-    var s = UI.sheet('Сотрудник3 человек', 'Логин и пароль появятся здесь — передайте их лично.'), f = UI.el('div', 'iform');
-    var nm = UI.field('Имя, фамилия', 'text', 'Сотрудник2 Сотрудник2'), lg = UI.field('Логин', 'text', 'латиницей, например ivanov');
+    var s = UI.sheet('Сотрудник2 человек', 'Логин и пароль появятся здесь — передайте их лично.'), f = UI.el('div', 'iform');
+    var nm = UI.field('Имя, фамилия', 'text', 'Сотрудник1 Сотрудник1'), lg = UI.field('Логин', 'text', 'латиницей, например ivanov');
     var role = UI.el('button', 'irow', '<span class="ic"><span class="ibody"><span class="ititle">Администратор</span><span class="isub">люди, уведомления, документы, чат</span></span><span class="isw"></span></span>'); role.type = 'button'; role.setAttribute('aria-pressed', 'false');
     role.addEventListener('click', function () { role.setAttribute('aria-pressed', String(role.getAttribute('aria-pressed') !== 'true')); });
     var g1 = UI.el('div', 'igroup iflds'), g2 = UI.el('div', 'igroup'), go = UI.btn('Создать вход', 'pri'), gh = UI.el('h4'), gb = grpBox([]);
@@ -255,7 +269,7 @@ body{background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSy
     var act = D.users.filter(function (u) { return u.st === 'active'; }).length;
     var s = UI.sheet('Общий пароль', D.shared ? 'Сейчас сайт открывается и общим паролем, и личными входами.' : 'Выключен: сайт открывается только личными входами.'), f = UI.el('div', 'iform');
     if (D.shared) {
-      f.appendChild(UI.el('p', 'ifoot', 'Если выключить, общий пароль перестанет открывать сайт после ближайшего обновления (каждый день в 18:00). Войти смогут только люди с личным входом — сейчас их ' + act + '. Сотрудник3 людей тогда добавляет администратор. Вернуть общий пароль может только владелец.'));
+      f.appendChild(UI.el('p', 'ifoot', 'Если выключить, общий пароль перестанет открывать сайт после ближайшего обновления (каждый день в 18:00). Войти смогут только люди с личным входом — сейчас их ' + act + '. Сотрудник2 людей тогда добавляет администратор. Вернуть общий пароль может только владелец.'));
       var go = UI.btn('Выключить общий пароль', 'red'); f.appendChild(go);
       go.addEventListener('click', function () { if (!go.dataset.arm) { go.dataset.arm = 1; go.textContent = 'Точно? Нажмите ещё раз'; return; } UI.busy(go, true); A.api('shared', { tok: A.tok(), on: false }).then(function () { D.shared = false; admSave(); s.close(); draw(); }, function (e) { UI.busy(go, false); UI.msg(f, e.message, true); }); });
     }
@@ -324,7 +338,7 @@ body{background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSy
     }
     function draw(J) {
       f.innerHTML = ''; f.appendChild(stat(J));
-      var tg = UI.el('div', 'igroup iflds'), tk = UI.field(J.token ? 'Сотрудник3 токен (если меняется)' : 'Токен бота MAX', 'password', 'из кабинета MAX для бизнеса'); tk.lastChild.autocomplete = 'off'; tg.appendChild(tk); f.appendChild(tg);
+      var tg = UI.el('div', 'igroup iflds'), tk = UI.field(J.token ? 'Сотрудник2 токен (если меняется)' : 'Токен бота MAX', 'password', 'из кабинета MAX для бизнеса'); tk.lastChild.autocomplete = 'off'; tg.appendChild(tk); f.appendChild(tg);
       f.appendChild(act(J.token ? 'Заменить токен и переподключить' : 'Сохранить токен и подключить', 'pri', function () {
         var v = tk.lastChild.value.trim(); if (!v) return Promise.reject(new Error('Вставьте токен.'));
         return mxCall('token', { token: v }).then(function (r) { tk.lastChild.value = ''; return r; });
@@ -340,14 +354,14 @@ body{background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSy
       var mk = UI.field('Маркетологи (через запятую)', 'text'); mk.lastChild.value = (st.marketing || []).join(', ');
       var hd = UI.field('Руководитель (копия)', 'text', 'если есть'); hd.lastChild.value = (st.head || []).join(', ');
       pg.append(mk, hd); f.appendChild(pg);
-      f.appendChild(UI.el('p', 'ifoot', 'На ссылки и грубость бот не отвечает. Письма — о вопросах, ценах и жалобах; user4@example.org — всегда в копии; адреса — только @fabrikant.su.'));
+      f.appendChild(UI.el('p', 'ifoot', 'На ссылки и грубость бот не отвечает. Письма — о вопросах, ценах и жалобах; копия — user1@example.org (ящик Фабрики; личные ящики владельца в копию не ставятся); адреса — только @fabrikant.su.'));
       var sp = function (v) { return v.split(',').map(function (x) { return x.trim(); }).filter(Boolean); };
       f.appendChild(act('Сохранить настройки', 'pri', function () {
         var o = { phrases: {}, marketing: sp(mk.lastChild.value), head: sp(hd.lastChild.value), cc: st.cc, mail_types: st.mail_types, mail_day_max: st.mail_day_max, comment_chats: st.comment_chats, staff_ids: st.staff_ids, owner_names: st.owner_names };
         MXK.forEach(function (k) { o.phrases[k[0]] = tas[k[0]].value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); });
         return mxCall('settings', { settings: o }).then(function (r) { draw(r); UI.msg(f, 'Сохранено.'); return null; });
       }));
-      if (J.token) f.appendChild(act('Пробное письмо на itm@', '', function () { return mxCall('testmail').then(function () { UI.msg(f, 'Письмо отправлено.'); return null; }); }));
+      if (J.token) f.appendChild(act('Пробное письмо на 1c@', '', function () { return mxCall('testmail').then(function () { UI.msg(f, 'Письмо отправлено.'); return null; }); }));
       f.appendChild(act('Журнал бота', '', function () { return mxCall('log').then(function (r) { var pre = UI.el('pre', ''); pre.style.cssText = 'white-space:pre-wrap;font-size:12px;max-height:40vh;overflow:auto'; pre.textContent = (r.log || []).join('\n') || 'пусто'; f.appendChild(pre); return null; }); }));
     }
     mxCall('status').then(draw, function (e) { f.innerHTML = ''; UI.msg(f, e.message, true); });
@@ -359,7 +373,7 @@ body{background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSy
   }
   function start() {
     var p = A.me();
-    A.cfg().then(function (c) {
+    Promise.all([A.cfg(), A.ready]).then(function (x) { var c = x[0];   // 09.12.2026: и токен с кэшем прочитаны из базы (A.ready)
       main.hidden = true;
       if (!c || !c.url) return msg(A.inApp() ? 'Нет связи с сервером' : 'Управление работает в приложении «Фабрика»', A.inApp() ? 'Проверьте интернет и откройте раздел ещё раз.' : 'Откройте сайт с паролем на телефоне и войдите по личному логину администратора.');
       if (!p || !A.tok()) { msg('Нужен личный вход администратора'); var b = UI.btn('Личный вход', 'pri'); b.style.cssText = 'width:100%;margin-top:12px'; b.addEventListener('click', function () { UI.account(); }); state.appendChild(b); return; }

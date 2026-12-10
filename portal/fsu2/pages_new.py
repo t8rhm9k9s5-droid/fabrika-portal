@@ -198,7 +198,7 @@ def build(BASE, OUT, N, A, idx, ver):
         if 'getPageByUrl&url=/projects/' in k:
             d = (J(k) or {}).get('dynamicContent') or {}
             if d.get('type') == 'projects_detail' and isinstance(d.get('data'), dict): pdet[d['data'].get('code')] = d['data']
-    CAT = {'office': 'Имя2', 'restaurant': 'Кафе и рестораны', 'hotel': 'Отели', 'education': 'Образование', 'medicine': 'Медицина', 'public': 'Общественные пространства'}
+    CAT = {'office': 'Офис', 'restaurant': 'Кафе и рестораны', 'hotel': 'Отели', 'education': 'Образование', 'medicine': 'Медицина', 'public': 'Общественные пространства'}
     BYN = {}
     for e in idx: BYN.setdefault(e['n'].lower().replace('ё', 'е'), e['c'])
     projs = []
@@ -227,7 +227,7 @@ def build(BASE, OUT, N, A, idx, ver):
     # --- остатки складов (файлы 1С): город → строки; модель → карточка каталога ---
     import pandas as pd
     SD = os.path.join(BASE, 'upload', 'als-1c', 'stores')
-    CITY = {'ryazan': 'Рязань', 'moscow': 'Москва', 'nizhny-novgorod': 'Сотрудник8 Имя3', 'samara': 'Самара', 'ekaterinburg': 'Екатеринбург',
+    CITY = {'ryazan': 'Рязань', 'moscow': 'Москва', 'nizhny-novgorod': 'Нижний Новгород', 'samara': 'Самара', 'ekaterinburg': 'Екатеринбург',
             'simferopol': 'Симферополь', 'krasnodar': 'Краснодар', 'almaty': 'Алматы', 'saint-petersburg': 'Санкт-Петербург', 'karshi': 'Карши'}
     nk = lambda s: re.sub(r'\s+', ' ', re.sub(r'[^a-zа-я0-9+]+', ' ', str(s).lower().replace('ё', 'е'))).strip()
     NM = {}

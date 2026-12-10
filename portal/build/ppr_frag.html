@@ -42,7 +42,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
 .pp-docs a{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--ios-group);border-radius:14px;padding:12px 14px;color:var(--ios-label);text-decoration:none;box-shadow:0 0 0 .5px var(--ios-sep)}
 .pp-docs a small{color:var(--ios-2)}
 .pfoot{color:var(--ios-2);font-size:12.5px;margin:16px 2px 0;max-width:80ch}
-/* 28.11.2026 — журнал ППР и отметки «выполнено / просрочено» (поручение P-067; вносит Сотрудник82 Ю. В. с ~10.12) */
+/* 28.11.2026 — журнал ППР и отметки «выполнено / просрочено» (поручение P-067; вносит Сотрудник81 Ю. В. с ~10.12) */
 .pp-mon button{display:inline-flex;align-items:center;gap:6px}
 .pp-b{font:700 11.5px/1 var(--f-body);font-style:normal;min-width:18px;padding:3px 5px;border-radius:999px;background:#d70015;color:#fff;text-align:center}
 .pp-mon button[aria-pressed=true] .pp-b{background:#fff;color:#c0271d}
@@ -201,7 +201,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     <div class="igroup" id="ppK" hidden></div>
     <div class="igroup iflds">
       <label class="ifield"><span>Вид работ</span><textarea name="w" rows="2" maxlength="600" placeholder="Например: замена масла, чистка фильтра"></textarea></label>
-      <label class="ifield"><span>Исполнитель</span><input name="who" maxlength="120" list="ppWho" autocomplete="off" placeholder="Фамилия И. О."></label>
+      <label class="ifield"><span>Исполнитель</span><input name="who" maxlength="120" list="ppWho" autocomplete="off" placeholder="Сотрудник35 И. О."></label>
     </div>
     <datalist id="ppWho"></datalist>
     <p class="ihdr">Доливки — что и сколько</p>
@@ -219,8 +219,8 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
 <script>
 (function () {
   'use strict';
-  /* 28.11.2026, Т. В. (поручение P-067, ответ Сотрудник7 А. В. 27.11): журнал ППР — дата, вид работ, исполнитель, доливки (что и сколько), pH,
-     примечание; вносит Сотрудник82 Ю. В. примерно с 10.12. Запись сохраняется сама, без Claude: страница → скрипт бота «Фабрика» (acct.json,
+  /* 28.11.2026, Т. В. (поручение P-067, ответ Сотрудник20 А. В. 27.11): журнал ППР — дата, вид работ, исполнитель, доливки (что и сколько), pH,
+     примечание; вносит Сотрудник81 Ю. В. примерно с 10.12. Запись сохраняется сама, без Claude: страница → скрипт бота «Фабрика» (acct.json,
      T14Acct.api: ppradd / pprlist / pprdel, PprJournal.gs) → Google-таблица под 1c@, лист «ppr». Отметки календаря — по записям журнала:
      пункт графика месяца с записью — «выполнено», месяц закончился без записи — «просрочено». Отметки считаются с J0 (начало журнала).
      28.11.2026 (реестр №308 «Календарь ППР на портале»): календарь по дням — месяц и неделя, оборудование, исполнитель, отметки
@@ -238,13 +238,13 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
        • одинаковые строки графика (одно название на несколько машин) сливаются: «2 раза» = обе машины.
      Отметка: записей журнала за месяц плана по пункту ≥ номера выполнения (считая с PPR_START) — «выполнено»; иначе день прошёл (и не раньше PPR_START) —
      «просрочено»; сегодня — «сегодня»; дальше — «в плане»; до PPR_START (начало журнала) — без отметки. */
-  var PPR_START = '2026-12-10';   // журнал ППР ведётся примерно с 10.12.2026 (ответ Сотрудник7 А. В. 27.11: вносит Сотрудник82 Ю. В.)
+  var PPR_START = '2026-12-10';   // журнал ППР ведётся примерно с 10.12.2026 (ответ Сотрудник20 А. В. 27.11: вносит Сотрудник81 Ю. В.)
   var PPR_HOL = {}, PPR_WSAT = {};
   ('2026-01-01 2026-01-02 2026-01-05 2026-01-06 2026-01-07 2026-01-08 2026-01-09 2026-02-23 2026-03-09 2026-05-01 2026-05-11 2026-06-12 2026-11-04 2026-12-31 ' +
    '2027-01-01 2027-01-04 2027-01-05 2027-01-06 2027-01-07 2027-01-08 2027-02-22 2027-02-23 2027-03-08 2027-05-03 2027-05-10 2027-06-14 2027-11-04 2027-11-05 2027-12-31')
     .split(' ').forEach(function (d) { PPR_HOL[d] = 1; });   // как HOLIDAYS в mx_ctl.py робота
   function pprPad(x) { return (x < 10 ? '0' : '') + x; }
-  function pprHk(s) { var x = 0x811c9dc5; for (var i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x.toString(36); }
+  function pprHk(s) { var x = 0x811c9dc5; for (var i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 900000005) >>> 0; } return x.toString(36); }
   function pprKP(r) { return pprHk('p|' + r[0] + '|' + r[1] + '|' + r[2]); }
   function pprKE(e) { return pprHk('e|' + e[0]); }
   function pprIsPlan(r) { return !/[SDW]/.test(r[7] || ''); }   // ежесменные / ежедневные / еженедельные проверки операторов — не план ремслужбы
@@ -319,11 +319,14 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   /* /PPR_PLAN v1 */
   var D = {}; try { D = JSON.parse(document.getElementById('ppr-data').textContent); } catch (e) { D = {}; }
   var V = document.getElementById('ppView'), MN = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-  var now = new Date(Date.now() + 3 * 3600e3), M = now.getUTCMonth(), MODE = 'plan', Y = now.getUTCFullYear(), M0 = M;
+  // 10.12.2026 (ревью P3-15, P3-16): «сегодня» считается при каждом вызове (приложение висит открытым сутками); год страницы Y меняется при смене года
+  //   и при переходе неделями через стык лет; в январе в «Месяц плана» есть декабрь прошлого года
+  function msk() { return new Date(Date.now() + 3 * 3600e3); }
+  var now = msk(), M = now.getUTCMonth(), MODE = 'plan', Y = now.getUTCFullYear(), M0 = M;
   var J0 = PPR_START.slice(0, 7), EXTRA = { 'Очистные и септики': ['Выгребная яма у склада № 1'] };   // J0 — с какого месяца плана считать отметки (PPR_START — с какого дня)
   var VIEW = 'cal', CM = 'month', SEL = '', WHO = '';
   try { VIEW = localStorage.getItem('t14.pprview') === 'list' ? 'list' : 'cal'; CM = localStorage.getItem('t14.pprcm') === 'week' ? 'week' : 'month'; } catch (e) { }
-  try { var h = /m=(\d+)/.exec(location.hash); if (h) M = Math.max(0, Math.min(11, +h[1] - 1)); var hd = /d=(\d{4}-\d{2}-\d{2})/.exec(location.hash); if (hd && +hd[1].slice(0, 4) === Y) { SEL = hd[1]; M = +SEL.slice(5, 7) - 1; VIEW = 'cal'; } } catch (e) { }
+  try { var h = /m=(\d+)/.exec(location.hash); if (h) M = Math.max(0, Math.min(11, +h[1] - 1)); var hd = /d=(\d{4}-\d{2}-\d{2})/.exec(location.hash); if (hd && Math.abs(+hd[1].slice(0, 4) - Y) <= 1) { Y = +hd[1].slice(0, 4); SEL = hd[1]; M = +SEL.slice(5, 7) - 1; VIEW = 'cal'; } } catch (e) { }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function n(x) { return String(Math.round(x * 10) / 10).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
   var monthIn = ['январе','феврале','марте','апреле','мае','июне','июле','августе','сентябре','октябре','ноябре','декабре'];
@@ -337,7 +340,9 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   function rowsFor(m, mode) { return (D.rows || []).filter(function (r) { return mode === 'ops' ? /[SDW]/.test(r[7]) : r[4][m] > 0 && !/[SDW]/.test(r[7]); }); }
   function pad(x) { return (x < 10 ? '0' : '') + x; }
   function pmOf(m) { return Y + '-' + pad(m + 1); }
-  function today() { return now.getUTCFullYear() + '-' + pad(now.getUTCMonth() + 1) + '-' + pad(now.getUTCDate()); }
+  function today() { var t = msk(); return t.getUTCFullYear() + '-' + pad(t.getUTCMonth() + 1) + '-' + pad(t.getUTCDate()); }
+  function curPm() { return today().slice(0, 7); }
+  function yOk(y) { var c = +today().slice(0, 4); return y === Y || y === c || y === c - 1; }   // листать неделями можно в прошлый год (декабрьские долги) и обратно
   function dm(d) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '.' + m[2] : esc(d); }
   // ключ пункта графика: участок | оборудование | мероприятие (электрооборудование — по названию), FNV-1a → base36 (pprHk в PPR_PLAN)
   function kP(r) { return r._k || (r._k = pprKP(r)); }
@@ -377,7 +382,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     return null;
   }
   function lateIn(m) {
-    if (J.st !== 'ok' || pmOf(m) < J0 || m > M0) return 0;
+    if (J.st !== 'ok' || pmOf(m) < J0 || pmOf(m) > curPm()) return 0;
     return plan(m).L.filter(function (o) { var x = st(o); return x && x.s === 'late'; }).length;
   }
   function pill(x, key, m) {
@@ -404,7 +409,8 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     if (!L.length) return h + '<div class="pp-sec pp-note">' + (pm < J0 ? 'Журнал ведётся с декабря 2026 — за ' + MN[M].toLowerCase() + ' записей нет.' : 'За ' + MN[M].toLowerCase() + ' записей пока нет.') + '</div>';
     var show = J.all ? L : L.slice(0, 5);
     h += '<div class="pp-sec pp-jl">' + show.map(function (r) {
-      var late = String(r.d).slice(0, 7) !== r.pm ? ' <span class="pp-p">за ' + MN[+String(r.pm).slice(5, 7) - 1].toLowerCase() + '</span>' : '';
+      var pmN = r.pm ? MN[+String(r.pm).slice(5, 7) - 1] : '';   // 10.12.2026 (ревью P3-14): запись без месяца плана не роняет страницу
+      var late = pmN && String(r.d).slice(0, 7) !== r.pm ? ' <span class="pp-p">за ' + pmN.toLowerCase() + (String(r.pm).slice(0, 4) !== String(Y) ? ' ' + esc(String(r.pm).slice(0, 4)) : '') + '</span>' : '';
       return '<div class="pp-jr"><b class="pp-jd">' + dm(r.d) + '</b><div class="pp-jb"><b>' + esc(r.eq) + '</b>' + late +
         (r.w ? '<span>' + esc(r.w) + '</span>' : '') + (r.k && r.k.length ? '<small>По графику: ' + esc(kNames(r.k)) + '</small>' : '') +
         '<small>Исполнитель: ' + esc(r.who) + (r.top ? ' · доливки: ' + esc(r.top) : '') + (r.ph !== '' && r.ph != null ? ' · pH ' + esc(String(r.ph).replace('.', ',')) : '') + '</small>' +
@@ -418,7 +424,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   var WDN = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'], WDF = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'];
   var MG = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
   var WHOS = [['', 'Все исполнители'], ['gm', 'Гл. механик'], ['k1', 'КИПиА-1'], ['k2', 'КИПиА-2'], ['k3', 'КИПиА-3'], ['op', 'Операторы и наладчики'], ['ext', 'Сторонние организации'], ['el', 'Электрооборудование'], ['oth', 'Прочие']];
-  var RESP = 'Сотрудник82 Ю. В. (Имя1 механик)';   // ведёт журнал и получает напоминания (бот MAX, №309); по исполнителям — когда будут ФИО в графике 2026
+  var RESP = 'Сотрудник81 Ю. В. (Имя1 механик)';   // ведёт журнал и получает напоминания (бот MAX, №309); по исполнителям — когда будут ФИО в графике 2026
   function grpOf(o) {
     var r = String(o.r || '');
     if (o.t === 'e') return 'el';
@@ -442,7 +448,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   function off(s) { return wdOf(s) > 4 && !PPR_WSAT[s] || !!PPR_HOL[s]; }
   function selDay() {
     if (SEL && +SEL.slice(5, 7) - 1 === M && +SEL.slice(0, 4) === Y) return SEL;
-    var t = today(); if (M === M0 && +t.slice(0, 4) === Y) return t;
+    var t = today(); if (pmOf(M) === t.slice(0, 7)) return t;
     var L = plan(M).L; return L.length ? L[0].d : Y + '-' + pad(M + 1) + '-01';
   }
   function works(k) { return k + ' ' + numberForm(k, 'работа', 'работы', 'работ'); }
@@ -460,7 +466,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     h += '<div class="pp-bar"><div class="pp-seg" role="group" aria-label="Вид календаря"><button type="button" data-cm="month" aria-pressed="' + (CM === 'month') + '">Месяц</button><button type="button" data-cm="week" aria-pressed="' + (CM === 'week') + '">Неделя</button></div>';
     if (CM === 'week') {
       var w0 = addD(d0, -wdOf(d0)), w6 = addD(w0, 6), lab = +w0.slice(8) + (w0.slice(5, 7) !== w6.slice(5, 7) ? ' ' + MG[+w0.slice(5, 7) - 1] : '') + ' – ' + +w6.slice(8) + ' ' + MG[+w6.slice(5, 7) - 1];
-      h += '<div class="pp-wn"><button type="button" class="pp-nav" data-wk="-7" aria-label="Предыдущая неделя"' + (+addD(w0, -1).slice(0, 4) !== Y ? ' disabled' : '') + '>‹</button><b>' + lab + '</b><button type="button" class="pp-nav" data-wk="7" aria-label="Следующая неделя"' + (+addD(w6, 1).slice(0, 4) !== Y ? ' disabled' : '') + '>›</button></div>';
+      h += '<div class="pp-wn"><button type="button" class="pp-nav" data-wk="-7" aria-label="Предыдущая неделя"' + (!yOk(+addD(w0, -1).slice(0, 4)) ? ' disabled' : '') + '>‹</button><b>' + lab + '</b><button type="button" class="pp-nav" data-wk="7" aria-label="Следующая неделя"' + (!yOk(+addD(w6, 1).slice(0, 4)) ? ' disabled' : '') + '>›</button></div>';
     }
     h += '<select class="pp-who" aria-label="Исполнитель по графику">' + WHOS.map(function (w) { return '<option value="' + w[0] + '"' + (w[0] === WHO ? ' selected' : '') + '>' + w[1] + '</option>'; }).join('') + '</select></div>';
     h += '<div class="pp-k"><div><b>' + mc.n + '</b><span>' + numberForm(mc.n, 'работа', 'работы', 'работ') + ' в ' + monthIn[M] + '</span></div><div><b>' + mc.eqn + '</b><span>единиц оборудования</span></div>' +
@@ -509,7 +515,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     function kpiMarks(list) {   // list: [{x}] — отметки месяца
       if (!on) return '';
       var d = list.filter(function (x) { return x && x.s === 'done'; }).length, l = list.filter(function (x) { return x && x.s === 'late'; }).length;
-      return '<div class="pp-kok"><b>' + d + '</b><span>выполнено из ' + list.length + ' по журналу</span></div>' + (M <= M0 ? '<div' + (l ? ' class="pp-klate"' : '') + '><b>' + l + '</b><span>просрочено</span></div>' : '');
+      return '<div class="pp-kok"><b>' + d + '</b><span>выполнено из ' + list.length + ' по журналу</span></div>' + (pmOf(M) <= curPm() ? '<div' + (l ? ' class="pp-klate"' : '') + '><b>' + l + '</b><span>просрочено</span></div>' : '');
     }
     if (VIEW === 'cal') {
       h += calBlock() + jBlock();
@@ -550,7 +556,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     var s = e.target.closest('button[data-mode]'); if (s) { MODE = s.getAttribute('data-mode'); draw(); return; }
     var vw = e.target.closest('button[data-view]'); if (vw) { VIEW = vw.getAttribute('data-view'); try { localStorage.setItem('t14.pprview', VIEW); } catch (x) { } hash(); draw(); return; }
     var cm = e.target.closest('button[data-cm]'); if (cm) { CM = cm.getAttribute('data-cm'); try { localStorage.setItem('t14.pprcm', CM); } catch (x) { } draw(); return; }
-    var wk = e.target.closest('button[data-wk]'); if (wk) { var nd = addD(selDay(), +wk.getAttribute('data-wk')); if (+nd.slice(0, 4) === Y) { SEL = nd; M = +nd.slice(5, 7) - 1; J.all = false; hash(); draw(); } return; }
+    var wk = e.target.closest('button[data-wk]'); if (wk) { var nd = addD(selDay(), +wk.getAttribute('data-wk')); if (!yOk(+nd.slice(0, 4))) return; if (+nd.slice(0, 4) !== Y) setYear(+nd.slice(0, 4)); SEL = nd; M = +nd.slice(5, 7) - 1; J.all = false; hash(); draw(); return; }
     var dy = e.target.closest('button[data-day]'); if (dy) {
       SEL = dy.getAttribute('data-day'); M = +SEL.slice(5, 7) - 1; hash(); draw();
       var dd = document.getElementById('ppDay'), rb = dd && dd.getBoundingClientRect();
@@ -581,8 +587,14 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     Object.keys(EXTRA).forEach(function (g) { o += '<optgroup label="' + esc(g) + '">' + EXTRA[g].map(function (x) { return '<option value="' + esc('x|' + x) + '">' + esc(x) + '</option>'; }).join('') + '</optgroup>'; });
     o += '<option value="other">Другое — вписать</option>';
     F.eq.innerHTML = o;
-    F.pm.innerHTML = MN.map(function (x, i) { return '<option value="' + pmOf(i) + '">' + x + ' ' + Y + '</option>'; }).join('');
+    fillPm();
   })();
+  function fillPm() {   // месяцы года страницы; в январе — ещё декабрь прошлого года (работы 30.12 вносят в первых числах января)
+    var t = today(), o = MN.map(function (x, i) { return '<option value="' + pmOf(i) + '">' + x + ' ' + Y + '</option>'; }).join('');
+    var pv = (+t.slice(0, 4) - 1) + '-12'; if (t.slice(5, 7) === '01' && +t.slice(0, 4) === Y) o = '<option value="' + pv + '">' + MN[11] + ' ' + pv.slice(0, 4) + '</option>' + o;
+    F.pm.innerHTML = o;
+  }
+  function setYear(y) { if (y === Y) return; Y = y; PC = {}; J.rows = []; J.st = 'idle'; IDX = {}; fillPm(); load(); }
   function eqText() {
     var v = F.eq.value, p = v.split('|');
     if (v === 'other') return F.eqx.value.trim();
@@ -613,7 +625,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   function setForm(o) {
     o = o || {};
     F.d.value = o.d || today(); F.d.max = today();
-    F.pm.value = o.pm || String(F.d.value).slice(0, 7); if (!F.pm.value) F.pm.value = pmOf(M0);
+    F.pm.value = o.pm || String(F.d.value).slice(0, 7); if (!F.pm.value) F.pm.value = curPm();
     F.eq.value = o.eq || ''; F.eqx.value = o.eqx || '';
     F.w.value = o.w || ''; F.who.value = o.who || ''; F.ph.value = o.ph || ''; F.n.value = o.n || '';
     var t = o.top && o.top.length ? o.top : [['', '']]; TOP.innerHTML = t.map(function (x) { return topRow(x[0], x[1]); }).join('');
@@ -634,7 +646,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   function closeForm() { try { DLG.close(); } catch (x) { DLG.removeAttribute('open'); } if (OPENER && document.contains(OPENER)) try { OPENER.focus(); } catch (e) { } }
   function bad(t, el) { MSG.textContent = t; MSG.className = 'imsg bad'; if (el) try { el.focus(); } catch (e) { } return false; }
   F.addEventListener('change', function (e) {
-    if (e.target === F.d && !pmTouched && F.d.value) { F.pm.value = String(F.d.value).slice(0, 7); if (F.pm.value !== String(F.d.value).slice(0, 7)) F.pm.value = pmOf(M0); drawK(checkedK()); }
+    if (e.target === F.d && !pmTouched && F.d.value) { F.pm.value = String(F.d.value).slice(0, 7); if (F.pm.value !== String(F.d.value).slice(0, 7)) F.pm.value = curPm(); drawK(checkedK()); }
     if (e.target === F.pm) { pmTouched = true; drawK(checkedK()); }
     if (e.target === F.eq) { drawK([]); if (F.eq.value === 'other') F.eqx.focus(); }
     saveDraft();
@@ -658,7 +670,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     var btn = F.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Сохраняю…'; MSG.textContent = ''; MSG.className = 'imsg';
     api('ppradd', { d: F.d.value, pm: F.pm.value, eq: eq, w: w, k: k, who: who, top: tops(), ph: ph, n: F.n.value.trim() }).then(function () {
       btn.disabled = false; btn.textContent = 'Сохранить запись'; dropDraft(); closeForm(); toast('Запись внесена в журнал ППР');
-      var pm = F.pm.value; M = +pm.slice(5, 7) - 1; load();
+      var pm = F.pm.value; if (+pm.slice(0, 4) !== Y) { M = +pm.slice(5, 7) - 1; SEL = ''; setYear(+pm.slice(0, 4)); hash(); } else { M = +pm.slice(5, 7) - 1; load(); }
     }, function (er) {
       btn.disabled = false; btn.textContent = 'Сохранить запись'; saveDraft();
       bad('Не сохранено: ' + String(er && er.message || 'нет связи с сервером').replace(/[.\s]+$/, '') + '. Запись осталась в форме — нажмите «Сохранить запись» ещё раз.');
@@ -666,7 +678,12 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   });
 
   draw();
-  function start() { load(); document.addEventListener('visibilitychange', function () { if (!document.hidden && (J.st !== 'ok' || Date.now() - J.at > 5 * 60e3)) load(); }); }
+  function start() { load(); document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var t = today(), m0 = +t.slice(5, 7) - 1;   // наступил новый день/месяц/год, пока вкладка была открыта
+    if (+t.slice(0, 4) !== Y && M0 === 11 && m0 === 0) { M0 = m0; M = m0; SEL = ''; setYear(+t.slice(0, 4)); hash(); return; }
+    if (m0 !== M0 && +t.slice(0, 4) === Y) { if (M === M0) { M = m0; SEL = ''; } M0 = m0; fillPm(); draw(); }
+    if (J.st !== 'ok' || Date.now() - J.at > 5 * 60e3) load(); }); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else setTimeout(start, 0);
 })();
 </script>

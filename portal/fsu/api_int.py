@@ -26,7 +26,7 @@ PD = '/home/claude/build/fsu/n/d/p'
 DONE = {'bun-kreslo', 'beta-kreslo', 'v-100-divan-3-kh-mest', 'chiko-taburet', 'sandra-kreslo'}   # пилот 23.11, принят
 REF = ('Эталонные размеры для масштаба: дверь 2000–2100 мм, рабочий/обеденный стол 750 мм, кухонная столешница 850–900 мм, барная стойка 1050–1100 мм, '
        'подоконник 800–900 мм, сиденье стула 450 мм, сиденье дивана 420–450 мм, высота потолка 2700–3000 мм. ')
-REAL = ('Отчество50 интерьерная фотография, как снятая на полнокадровую камеру, вертикальный кадр 2:3. Общий план: камера на расстоянии 3–4 м и на высоте '
+REAL = ('Отчество47 интерьерная фотография, как снятая на полнокадровую камеру, вертикальный кадр 2:3. Общий план: камера на расстоянии 3–4 м и на высоте '
         '1,2 м, ракурс три четверти; изделие целиком, занимает 35–55% высоты кадра; видны пол, стена и 2–3 эталонных предмета рядом с изделием, чтобы масштаб читался. '
         'Изделие стоит на полу с естественной контактной тенью, свет и тени общие для изделия и комнаты, живые мелкие детали, без «рендерного» глянца. '
         'Ракурс строго три четверти (~45°): изделие повёрнуто спинкой влево, лицевой стороной вправо к камере. '
@@ -131,31 +131,53 @@ STOPF = os.path.join(H, 'review', 'api_STOP')   # Т. В. сказал «сто�
 
 
 def spent():
-    try: return sum(json.loads(l).get('usd', PRICE) for l in open(SPEND, encoding='utf-8') if l.strip())
+    try:
+        with open(SPEND, encoding='utf-8') as f: return sum(json.loads(l).get('usd', PRICE) for l in f if l.strip())
     except Exception: return 0.0
 
 
-def ask(prompt, imgs):
-    if os.path.exists(STOPF): return 'стоп (Т. В.)'
-    if spent() + PRICE > CAP: return 'лимит $%.0f исчерпан' % CAP
-    b = _ask(prompt, imgs)
-    if isinstance(b, bytes):
-        with open(SPEND, 'a', encoding='utf-8') as f: f.write(json.dumps({'t': time.strftime('%d.%m %H:%M'), 'usd': PRICE}) + '\n')
-    return b
+def _reserve(what):
+    """Ревью 10.12 (NEW-9, P4-62): деньги резервируются ДО отправки задания, под замком (потоки и разные скрипты не проскочат предел вместе).
+    Каждое принятое сервисом задание считается оплаченным, даже если мы его не дождались. → None (можно) или причина отказа."""
+    import fcntl
+    os.makedirs(os.path.dirname(SPEND), exist_ok=True)
+    with open(SPEND + '.lock', 'w') as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        if os.path.exists(STOPF): return 'стоп (Т. В.)'
+        if spent() + PRICE > CAP + 1e-9: return 'лимит $%.0f исчерпан' % CAP
+        with open(SPEND, 'a', encoding='utf-8') as f: f.write(json.dumps({'t': time.strftime('%d.%m %H:%M'), 'usd': PRICE, 'what': what}, ensure_ascii=False) + '\n')
+    return None
 
 
-def _ask(prompt, imgs):
-    g = {}
+def _release(what):
+    """Задание сервис НЕ принял — резерв вернуть (строка с минусом)."""
+    import fcntl
+    with open(SPEND + '.lock', 'w') as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        with open(SPEND, 'a', encoding='utf-8') as f: f.write(json.dumps({'t': time.strftime('%d.%m %H:%M'), 'usd': -PRICE, 'what': 'возврат: не принято · ' + what}, ensure_ascii=False) + '\n')
+
+
+def generate(prompt, imgs, size='1024x1536', what='', polls=150):
+    """Единственный путь к платной генерации: файл «стоп», предел $30 под замком, НЕ повторять задание, которое сервис уже принял
+    (после таймаута или «incomplete» оно могло выполниться и быть оплачено). → bytes или строка-причина."""
     for att in range(3):
-        r = G.call('gptask', {'img': {'prompt': prompt, 'images': imgs, 'size': '1024x1536', 'quality': 'high'}})
-        if not r.get('ok'): time.sleep(20); continue
-        for i in range(150):
+        why = _reserve(what)
+        if why: return why
+        r = G.call('gptask', {'img': {'prompt': prompt, 'images': imgs, 'size': size, 'quality': 'high'}})
+        if not r.get('ok'):
+            _release(what); time.sleep(20); continue                 # не принято — не оплачено, можно повторить
+        g = {}
+        for i in range(polls):
             time.sleep(8); g = G.call('gptget', {'id': r['id']})
             if g.get('status') in ('completed', 'failed', 'cancelled', 'incomplete'): break
         if g.get('images'): return base64.b64decode(g['images'][0])
         if 'credits' in str(g.get('err') or '') or 'billing' in str(g.get('err') or ''): return 'нет денег'
-        time.sleep(10)
-    return None
+        return 'не вышло (задание %s: %s) — повторно не отправляю, чтобы не платить дважды' % (r.get('id'), g.get('status') or 'нет ответа')
+    return 'сервис не принял задание (3 попытки)'
+
+
+def ask(prompt, imgs):
+    return generate(prompt, imgs, '1024x1536', 'fsu интерьер')
 
 
 def model(code):

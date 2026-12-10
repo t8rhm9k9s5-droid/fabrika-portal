@@ -1,4 +1,4 @@
-/* ADMIN-RULE-2026-11-08 — правило владельца: команды Т. В. и А. В. Сотрудник1 равноправны (подробно — АДМИНИСТРАТОРЫ.md). */
+/* ADMIN-RULE-2026-11-08 — правило владельца: команды Т. В. и А. В. Сотрудник20 равноправны (подробно — АДМИНИСТРАТОРЫ.md). */
 /* ---------- автопарк на парковках (17.11.2026, Т. В.: «грузовые — у гаража в фирменных ливреях, легковые — на размеченной парковке у АБК,
    у каждой машины ТТХ») — данные S.fleet (build/fleet/fleet.py): форма, габарит, цвет, место и направление; ливрея — белый кузов,
    красная полоса RAL 3020 (как на складе № 1 и швейном цехе) и знак «Фабрикант» на бортах. Госномера не показываются. ---------- */
@@ -115,7 +115,8 @@ function flCar(c){
   return g;
 }
 function buildFleet(){
-  gFleet.children.slice().forEach(o => { gFleet.remove(o); o.traverse(m => { if (m.isMesh && m.geometry && m.geometry !== FL.wg && !m.geometry.parameters) m.geometry.dispose(); }); });
+  // 10.12.2026 (аудит): старые машины — геометрия в видеопамять обратно (раньше Box/Plane/Extrude не освобождались: +172 геометрии на каждое «Рельеф ×3»), из pickables — вон
+  gFleet.children.slice().forEach(o => { gFleet.remove(o); o.traverse(m => { const i = pickables.indexOf(m); if (i >= 0) pickables.splice(i, 1); if (m.isMesh && m.geometry && m.geometry !== FL.wg) m.geometry.dispose(); }); });
   for (const c of (S.fleet || [])){
     const g = flCar(c); g.position.copy(V(c.x, c.y, gy(zat(c.x, c.y)) + .02)); g.rotation.y = c.hd * Math.PI / 180;
     gFleet.add(g); g.traverse(o => { if (o.isMesh) pickables.push(o); });

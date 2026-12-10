@@ -7,7 +7,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
-const ROOT = path.resolve(__dirname, '..', '..', '..'), SITE = path.join(ROOT, 'site'), DATA = process.argv[2], BASE = 'http://t14.local/';
+const ROOT = [path.resolve(__dirname, '..'), path.resolve(__dirname, '..', '..', '..')].find(r => fs.existsSync(path.join(r, 'site'))) || path.resolve(__dirname, '..', '..', '..'), SITE = path.join(ROOT, 'site'), DATA = process.argv[2], BASE = 'http://t14.local/';
 const MIME = { html: 'text/html; charset=utf-8', js: 'application/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', json: 'application/json', woff2: 'font/woff2' };
 const SECS = ['sales', 'prod', 'quality', 'supply', 'log', 'online', 'fin', 'items', 'people', 'docs', 'site'];
 const SKIP = new Set(['_mock_sales.html', 'index.html', 'chat.html', 'admin.html']);

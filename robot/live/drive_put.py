@@ -53,7 +53,7 @@ def run(L, SITE, log, jload, jsave):
     nt = tidy(L, SITE, jobs, st, log)
     if nt: jsave('drive_put.json', st)
     todo = [j for j in jobs if isinstance(j, dict) and j.get('id') and j.get('src') and j['id'] not in st['done']
-            and not (j.get('tidy') and not os.path.isfile(os.path.join(SITE, str(j['src']))))]   # убранное задание без файла — не ошибка
+            and not (j.get('tidy') and not j.get('make') and not os.path.isfile(os.path.join(SITE, str(j['src']))))]   # убранное задание без файла — не ошибка; 10.12.2026 ревью P4-37: с make файл делается при отправке
     if not todo: return dict({'state': 'ok', 'done': len(st['done'])}, **({'tidy': nt} if nt else {}))
     import gdrive_1c as GD
     res = {'sent': 0, 'err': []}
@@ -62,9 +62,11 @@ def run(L, SITE, log, jload, jsave):
         if not SRC_OK.match(src) or '..' in src:                     # 30.10.2026 аудит P20
             res['err'].append('%s: путь не разрешён (только st/exp_*.bin)' % j['id']); continue
         path = os.path.join(SITE, src)
+        if j.get('make') == 'srv_copy':
+            import srv_copy as SC
+            path = SC.out_path(L, src)                                # 10.12.2026 ревью P4-45: копия — вне корня сайта
         if j.get('make') == 'srv_copy' and not os.path.isfile(path):   # 28.11.2026 (задача №96): копия .htaccess и PHP сайта для Claude — srv_copy.py
             try:
-                import srv_copy as SC
                 mk = SC.make(SITE, L, j, log)
             except Exception as e: mk = {'ok': False, 'err': '%s %s' % (e.__class__.__name__, str(e)[:120])}
             if not mk.get('ok'): res['err'].append('%s: копия не сделана: %s' % (j['id'], mk.get('err'))); continue
@@ -77,6 +79,9 @@ def run(L, SITE, log, jload, jsave):
         except Exception as e: r = {'ok': False, 'err': '%s %s' % (e.__class__.__name__, str(e)[:120])}
         if r.get('ok'):
             st['done'][j['id']] = {'t': time.strftime('%Y-%m-%dT%H:%M'), 'bytes': len(data), 'drive_id': r.get('id')}; res['sent'] += 1
+            if j.get('make') == 'srv_copy':                           # ревью P4-45: отправлена — копию с хостинга убрать
+                try: os.remove(path)
+                except OSError: pass
             log('на Диск 1c@:', j.get('name') or os.path.basename(path), '→', j.get('sub') or '(корень)', len(data), 'байт')
         else: res['err'].append('%s: %s' % (j['id'], str(r.get('err'))[:160]))
     jsave('drive_put.json', st)

@@ -12,7 +12,7 @@
 import hashlib, hmac, json, os, pathlib, re, secrets, shutil, ssl, subprocess, sys, tempfile, time, urllib.request, uuid
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 A = '/home/claude/app_build'; sys.path.insert(0, A)
-import access as ACC, drive_pack as DP, mimetypes
+import access as ACC, drive_pack as DP, mimetypes, sw_render as SWR
 MIME = {'.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
         '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
         '.pdf': 'application/pdf', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.txt': 'text/plain; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8',
@@ -68,7 +68,7 @@ def main():
             if rel in (m.get('pre') or []) or rel in (m.get('docs') or []): sys.exit('--drop: %s в списке предзагрузки или документов — не убираю' % rel)
             old = fl.pop(rel); full.pop(rel, None); changed[rel] = (old[0], None, old[2], 0)
             if part_name(fl): dirty.add(part_name(fl))
-    if not changed: sys.exit('изменений нет')
+    if not changed and '--public' not in sys.argv and '--bot' not in sys.argv: sys.exit('изменений нет')   # 28.11: только данные бота — тоже выпуск   # 27.11: только открытые страницы — тоже выпуск
     m['v'] = ver
     mj = json.dumps({'v': ver, 'files': m['files'], 'pre': m['pre'], 'docs': m['docs'], 'news': m.get('news', ''), **({'parts': m['parts']} if m.get('parts') else {})}, ensure_ascii=False).encode()
     iv = secrets.token_bytes(12); (out / 'm.bin').write_bytes(iv + aes.encrypt(iv, mj, None))
@@ -77,21 +77,32 @@ def main():
         assert json.loads(aes.decrypt((out / nm).read_bytes()[:12], (out / nm).read_bytes()[12:], None))['files'] == parts[nm]
         items.append((nm, str(out / nm)))
     assert not (set(full) - set(m['files']) - {k for v in parts.values() for k in v}) and len(full) == len(m['files']) + sum(len(v) for v in parts.values()), 'карты не сходятся'
-    (out / 'sw.js').write_text(pathlib.Path(A + '/enc/enc_sw.js').read_text(encoding='utf-8').replace('__VERSION__', ver), encoding='utf-8')
-    assert (out / 'sw.js').read_text(encoding='utf-8').replace(ver, want) == get('sw.js').decode('utf-8'), 'sw.js на хостинге отличается от шаблона — остановлено'
+    # 10.12.2026 (ревью P4-50): метки подставляет та же функция, что в build_enc.py (app_build/sw_render.py); размер «загрузки на устройство» — как в действующем sw.js
+    _live_sw = get('sw.js').decode('utf-8')
+    (out / 'sw.js').write_text(SWR.render_sw(pathlib.Path(A + '/enc/enc_sw.js').read_text(encoding='utf-8'), ver, SWR.offplan_of(_live_sw), pathlib.Path(A + '/sw_offline.js').read_text(encoding='utf-8')), encoding='utf-8')
+    assert (out / 'sw.js').read_text(encoding='utf-8').replace(ver, want) == _live_sw, 'sw.js на хостинге отличается от шаблона — остановлено'
     # реестр документов и карта сборки — под новую версию (названия документов — из прежнего реестра)
     regp = A + '/host/live/docs_registry.json'; old_reg = json.load(open(regp, encoding='utf-8')); titles = {i['p']: i.get('t', '') for i in old_reg['items']}
     DOC = ('.pdf', '.docx', '.xlsx', '.xls', '.doc', '.pptx', '.odt', '.ods')
     its = [{'p': p, 'b': v[0], 'sz': v[2], 'k': 'doc' if p.lower().endswith(DOC) else 'page' if p.endswith('.html') else 'asset', 't': titles.get(p, '') if p.lower().endswith(DOC) else ''} for p, v in sorted(full.items())]
     reg = {'v': 1, 't': time.strftime('%Y-%m-%dT%H:%M', time.gmtime(time.time() + 3 * 3600)), 'm_sha': hashlib.sha256((out / 'm.bin').read_bytes()).hexdigest(), 'n': len(its), 'docs': sum(1 for i in its if i['k'] == 'doc'), 'items': its}
-    for p in (regp, A + '/enc_map.json'): shutil.copy2(p, p + '.before-patch-' + ver[:8])
-    json.dump(reg, open(regp, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); json.dump(full, open(A + '/enc_map.json', 'w', encoding='utf-8'), ensure_ascii=False)
-    items += [('code/docs_registry.json', regp), ('m.bin', str(out / 'm.bin')), ('sw.js', str(out / 'sw.js'))]
+    # 10.12.2026 ревью NEW-10: реестр и карта сборки — сначала в папку пакета; рабочие файлы меняются только после успешного --send (tmp + os.replace)
+    reg_new, map_new = out / 'docs_registry.json', out / 'enc_map.json'
+    reg_new.write_text(json.dumps(reg, ensure_ascii=False, separators=(',', ':')), encoding='utf-8'); map_new.write_text(json.dumps(full, ensure_ascii=False), encoding='utf-8')
+    items += [('code/docs_registry.json', str(reg_new)), ('m.bin', str(out / 'm.bin')), ('sw.js', str(out / 'sw.js'))]
     if '--public' in sys.argv:   # 25.11.2026: открытая страница входа (index.html, login.html, 404.html в корне хостинга) — из каталога, только эти три имени
         pub = pathlib.Path(sys.argv[sys.argv.index('--public') + 1]); names = ('index.html', 'login.html', '404.html')
         assert all((pub / n).is_file() for n in names) and len({(pub / n).read_bytes() for n in names}) == 1, '--public: нужны три одинаковых файла index.html, login.html, 404.html'
         assert b'T14_ACCT_CFG' in (pub / 'index.html').read_bytes() and b'id="fp"' in (pub / 'index.html').read_bytes(), '--public: это не страница входа'
         items += [(n, str(pub / n)) for n in names]; print('страница входа: 3 файла,', (pub / 'index.html').stat().st_size, 'байт')
+    if '--bot' in sys.argv:   # 28.11.2026: данные ботов в корне хостинга (bd.bin — bot_live.py, уже зашифрован ключом бота) — только это имя
+        bi = sys.argv.index('--bot')
+        if bi + 1 >= len(sys.argv): sys.exit('--bot: укажите папку, где лежит bd.bin')
+        bp = pathlib.Path(sys.argv[bi + 1]) / 'bd.bin'
+        if not bp.is_file(): sys.exit('--bot: нужен bd.bin из bot_live.py (формат T14B1)')
+        with open(bp, 'rb') as bf:
+            if bf.read(6) != b'T14B1.': sys.exit('--bot: нужен bd.bin из bot_live.py (формат T14B1)')
+        items += [('bd.bin', str(bp))]; print('данные бота: bd.bin,', bp.stat().st_size, 'байт')
     tf = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8')
     json.dump({'rid': time.strftime('%Y%m%d%H%M', time.gmtime(time.time() + 3 * 3600)) + '-' + uuid.uuid4().hex[:8], 'i': 1, 'n': 1}, tf); tf.close()
     DP.KEY = bytes.fromhex(json.loads(pathlib.Path(A + '/deploy_secret.json').read_text())['k_deploy'])
@@ -106,5 +117,7 @@ def main():
         time.sleep(30); v = live_version()
         if v == ver: print('на хостинге версия', v, '— через %d с' % ((i + 1) * 30)); break
     else: sys.exit('за 20 минут версия не сменилась (сейчас %s)' % v)
+    for src, dst in ((reg_new, regp), (map_new, A + '/enc_map.json')):   # 10.12.2026 ревью NEW-10: версия встала — теперь рабочие файлы
+        shutil.copy2(dst, dst + '.before-patch-' + ver[:8]); shutil.copy2(str(src), dst + '.tmp'); os.replace(dst + '.tmp', dst)
     print(subprocess.run([sys.executable, A + '/drive_pack.py', '--done', pkg], capture_output=True, text=True).stdout.strip()[-300:])
 main()

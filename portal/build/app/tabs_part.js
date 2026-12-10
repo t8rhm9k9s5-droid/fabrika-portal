@@ -68,6 +68,14 @@
     v2d.addEventListener('click', ()=>{ location.href = 'plan.html'; }); views.appendChild(v2d);
   }
   [tTop, tSide].forEach(b=>{ if (b) b.hidden = true; });
+  // 10.12.2026, Т. В. (опрос): «Красивый вид» — вся площадка с запечённым светом и временем суток (t/b3d/index.html, там «Назад» — сюда).
+  //   Ссылка того же сайта без target: на iPhone с иконки переход остаётся в приложении. Адрес — index.html: сервис-воркер отдаёт t/b3d/ только так.
+  if (!window.__T14_FILE){
+    const bg = document.createElement('div'); bg.className = 'igroup ibeauty'; bg.style.marginTop = '16px';
+    const bv = irow('a', svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>'), '#ff9500', 'Красивый вид');
+    bv.href = 't/b3d/index.html'; bv.id = 'beautyLink'; bg.appendChild(bv); sv.appendChild(bg);
+    const bf = document.createElement('p'); bf.className = 'ifoot'; bf.textContent = 'Вся площадка с мягким светом и временем суток, окошки с данными — по нажатию на здание. Открывается дольше обычного вида.'; sv.appendChild(bf);
+  }
   sv.append(h4('К объекту'), places);
   const solo = places.querySelector('#solo');   // the sheet is not in the page yet: look inside it
   if (solo){

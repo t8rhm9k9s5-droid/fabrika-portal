@@ -15,14 +15,14 @@ def _rd(p, mode='r', **kw):   # 14.11.2026: CodeQL py/file-not-closed — фай
     with open(p, mode, **kw) as _f: return _f.read()
 try:
     import leaders as LD     # 03.11.2026: руководству бот вопросов не задаёт (leaders.json)
-except Exception:           # нет файла на хостинге — хотя бы владелец по имени («Сотрудник46 …»), чтобы не падал весь участок
+except Exception:           # нет файла на хостинге — хотя бы владелец по имени («Сотрудник33 …»), чтобы не падал весь участок
     import re as _re
     class LD:
         @staticmethod
         def is_lead(name=None, uid=None, mail=None, owner_uid=None, people=None):
             if uid not in (None, '') and owner_uid not in (None, '') and str(uid) == str(owner_uid): return 'владелец'
             if str(mail or '').lower() in ('user4@example.org', 'user3@example.org'): return 'владелец'
-            return 'владелец' if _re.match(r'^\s*Сотрудник46(?![а-яё])', str(name or ''), _re.I) else ''
+            return 'владелец' if _re.match(r'^\s*Сотрудник33(?![а-яё])', str(name or ''), _re.I) else ''
         @staticmethod
         def mails(): return {'user4@example.org', 'user3@example.org'}
 
@@ -61,7 +61,7 @@ def mask(t): return PHONE.sub('[тел.]', t or '')
 
 
 def _keys(cl, MC):
-    """клиент в пункте: «3. Ип Имя25 — …» (mx_ctl.subj_key) — Имя1 признак; иначе «в кавычках» и слова с большой буквы не в начале предложения (без моделей)"""
+    """клиент в пункте: «3. Ип Имя19 — …» (mx_ctl.subj_key) — Имя1 признак; иначе «в кавычках» и слова с большой буквы не в начале предложения (без моделей)"""
     ks = []
     sk = MC.subj_key(cl)
     if sk: ks += [w for w in sk if w]
@@ -176,6 +176,12 @@ def promises(msgs, today, MC):
     return out
 
 
+def _save_h(hp, H):
+    """history_all.json атомарно (tmp + replace), права 600"""
+    with open(hp + '.tmp', 'w', encoding='utf-8') as f: json.dump(H, f, ensure_ascii=False)
+    os.chmod(hp + '.tmp', 0o600); os.replace(hp + '.tmp', hp)
+
+
 def run(L, log, jload, jsave, publish, iso):
     import mx_ctl as MC
     home = os.path.dirname(L); M = os.path.join(home, '.fabrika_max')
@@ -261,7 +267,7 @@ def run(L, log, jload, jsave, publish, iso):
                 p['st'] = 'ответ получен'
     for p in P:
         if p['st'] == 'нет подтверждения' and any(p['id'] in a['ids'] for a in asks.values()): p['asked'] = True
-    # 28.10.2026, пользователь: «задай всем вопросы с 8-00 мск»; уточнение 07:20: «то, что по группе нашёл, в группе опубликуй, чтобы они по ним отработали. Имя7 и Джанова
+    # 28.10.2026, пользователь: «задай всем вопросы с 8-00 мск»; уточнение 07:20: «то, что по группе нашёл, в группе опубликуй, чтобы они по ним отработали. Попов и Джанова
     # не работают — им не надо. Только те, кто в группе есть. Сотрудник подразделения и даты, когда что должно было быть и не случилось. Или повторные записи одни и те же.»
     # → одно сообщение на подразделение: срок — клиент — что обещано; повторяющиеся записи (тот же текст в разные дни) — одной строкой с датами повторов.
     ASK_AT = datetime.datetime(2026, 10, 28, 8, 0, tzinfo=MC.MSK)
@@ -282,15 +288,15 @@ def run(L, log, jload, jsave, publish, iso):
         for m in msgs:
             if m.get('name') and m.get('uid') and not m.get('bot'): uid_of[m['name']] = str(m['uid'])
         def in_group(who):
-            if re.match(r'^Сотрудник46\b', who or '') or re.search(r'попов|джанов', (who or '').lower()): return False      # пользователь; Имя7 и Джанова не работают
+            if re.match(r'^Сотрудник33\b', who or '') or re.search(r'попов|джанов', (who or '').lower()): return False      # пользователь; Попов и Джанова не работают
             if LD.is_lead(name=who, uid=uid_of.get(who)): return False     # 03.11.2026: руководству напоминаний нет
             return members is None or uid_of.get(who) in members
         # 28.10, пользователь: «используй фамилии, имена из файла структуры — люди в филиалах менялись» (docs_brand/org.json, Коммерческий отдел → Филиалы)
-        OFFICE = {'Сотрудник62 Сотрудник22': 'ОП Сотрудник8 Имя3', 'Сотрудник52': 'ОП Екатеринбург', 'Сотрудник55 Сотрудник24': 'ОП Симферополь', 'ОП Самара Фабрикант': 'ОП Самара',
-                  'Сотрудник63 Сотрудник23 Фабрикант Самара': 'ОП Самара', 'Сотрудник47 Сотрудник20': 'ОП Краснодар', 'Сотрудник18 Сотрудник10': 'ОП Рязань'}
-        FIO = {'ОП Сотрудник8 Имя3': 'Сотрудник22 Сотрудник62 Отчество23, руководитель офиса продаж', 'ОП Екатеринбург': 'Сотрудник19 Сотрудник52 Отчество22, руководитель офиса продаж',
-               'ОП Самара': 'Сотрудник23 Сотрудник63 Отчество24, менеджер', 'ОП Краснодар': 'Сотрудник20 Сотрудник47 Отчество44, менеджер',
-               'ОП Симферополь': 'Сотрудник24 Сотрудник55 Отчество22, менеджер', 'ОП Рязань': 'Сотрудник10 Сотрудник18 Отчество10, директор по развитию'}
+        OFFICE = {'Сотрудник58 Сотрудник57': 'ОП Нижний Новгород', 'Сотрудник47': 'ОП Екатеринбург', 'Сотрудник50 Сотрудник62': 'ОП Симферополь', 'ОП Самара Фабрикант': 'ОП Самара',
+                  'Сотрудник60 Сотрудник59 Фабрикант Самара': 'ОП Самара', 'Сотрудник10 Сотрудник4': 'ОП Краснодар', 'Сотрудник11 Сотрудник8': 'ОП Рязань'}
+        FIO = {'ОП Нижний Новгород': 'Сотрудник57 Сотрудник58 Отчество19, руководитель офиса продаж', 'ОП Екатеринбург': 'Сотрудник56 Сотрудник47 Отчество18, руководитель офиса продаж',
+               'ОП Самара': 'Сотрудник59 Сотрудник60 Отчество20, менеджер', 'ОП Краснодар': 'Сотрудник4 Сотрудник10 Отчество10, руководитель сети офисов продаж',
+               'ОП Симферополь': 'Сотрудник62 Сотрудник50 Отчество18, менеджер', 'ОП Рязань': 'Сотрудник8 Сотрудник11 Отчество13, директор по развитию'}
         def nrm(t):
             t = re.sub(r'^\s*\d{1,2}\s*[.)]?\s*', '', (t or '').lower().replace('ё', 'е'))
             t = re.sub(r'\d+|(январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр)\w*|понедельник|вторник|сред[ау]|четверг|пятниц[ау]|суббот[ау]|завтра|сегодня', ' ', t)
@@ -324,22 +330,23 @@ def run(L, log, jload, jsave, publish, iso):
                 if rep: ln += '\n    ↻ та же запись была и раньше: %s — срок сдвигается, результата нет' % ', '.join(ddm(d) for d in rep)
                 lines.append(ln)
             text = (head + '\nПо отчётам в группе должны были состояться звонки и встречи — результата в группе нет:\n' + '\n'.join(lines) +
-                    '\n\nПрошу отработать: ответьте на это сообщение по каждому пункту — состоялось ли и итог, или новая дата. Поручение Т. В. Сотрудник7.')
+                    '\n\nПрошу отработать: ответьте на это сообщение по каждому пункту — состоялось ли и итог, или новая дата. Поручение Т. В. Сотрудник20.')
             if preview: pv[who] = text; continue
             code, j = MC.api(token, 'POST', '/messages', {'chat_id': cid}, {'text': text[:3950]}); res['calls'] += 1
-            if code and 200 <= code < 300:
-                mid = str(((j.get('message') or {}).get('body') or {}).get('mid') or '')
+            if (code and 200 <= code < 300) or MC.unknown(code, j):     # 10.12.2026 ревью ROB-5: «неизвестно» — тоже не повторять
+                mid = str((((j or {}).get('message') or {}).get('body') or {}).get('mid') or '')
                 ids = [x['id'] for r in rows for x in r[2] if x['st'] == 'нет подтверждения']
                 av['who'][who] = {'t': iso(now), 'mid': mid, 'n': len(rows), 'uid': uid_of.get(who), 'text': text}
                 if mid: asks[mid] = {'t': iso(now), 'who': who, 'ids': ids}
                 for r in rows:
                     for x in r[2]:
                         if x['st'] == 'нет подтверждения': x['asked'] = True
+                _save_h(hp, H)                                          # 10.12.2026 ревью ROB-5: сразу после каждой отправки (обрыв по времени — без повтора)
             else: av['errs'].append('%s %s %s' % (iso(now), who, code))
         if preview:
             jsave('promises_post_preview.json', {'t': iso(now), 'at': iso(ASK_AT), 'posts': pv})
         else:
-            av['members'] = 'api' if members is not None else 'нет списка участников — исключены только Имя7, Джанова'
+            av['members'] = 'api' if members is not None else 'нет списка участников — исключены только Попов, Джанова'
             if all(w in av['who'] for w in by): av['done'] = iso(now)
         if not preview:
             res['asked'] = len(av['who'])
@@ -359,7 +366,7 @@ def run(L, log, jload, jsave, publish, iso):
                 'Прошу отработать: ответьте на это сообщение по каждому пункту', 'Прошу отработать: ответьте в группе «Коммерческий отдел» на сообщение бота по каждому пункту'))
             code, j = MC.api(token, 'POST', '/messages', {'user_id': x['uid']}, {'text': txt[:3990]}); res['calls'] += 1
             dm[who] = {'t': iso(now), 'code': code, 'err': '' if code and 200 <= code < 300 else str((j or {}).get('message') or (j or {}).get('code') or '')[:160]}
-            ch = True
+            ch = True; _save_h(hp, H)                                   # 10.12.2026 ревью ROB-5
         if ch:
             res['dm'] = {k: v['code'] for k, v in dm.items()}
             log('история MAX: напоминания в личные сообщения —', sum(1 for v in dm.values() if v['code'] and 200 <= v['code'] < 300), 'из', len(dm))

@@ -24,9 +24,9 @@ except Exception:
 HERE = os.path.dirname(os.path.abspath(__file__))
 MSK = datetime.timezone(datetime.timedelta(hours=3))
 QUIET_DAYS = 45
-HEADS = {'ОП Рязань': ('Сотрудник28 Ю. А.', 'user20@example.org'), 'Сеть офисов продаж': ('Сотрудник5 М. И.', 'user11@example.org'),
-         'e-commerce': ('Сотрудник7 А. А.', 'user6@example.org'), 'Fabrikant UZ': ('Сотрудник10 К. В.', 'user14@example.org'),
-         'Имя5': ('Сотрудник7 Т. В.', ''), 'Руководство': ('Сотрудник7 Т. В.', '')}
+HEADS = {'ОП Рязань': ('Сотрудник12 Ю. А.', 'user23@example.org'), 'Сеть офисов продаж': ('Сотрудник4 М. И.', 'user9@example.org'),
+         'e-commerce': ('Сотрудник20 А. А.', 'user6@example.org'), 'Fabrikant UZ': ('Сотрудник8 К. В.', 'user17@example.org'),
+         'Маркетинг': ('Сотрудник20 Т. В.', ''), 'Руководство': ('Сотрудник20 Т. В.', '')}
 IGNORE_MAX = re.compile(r'попов|джанова|фабрикант|бот|claude', re.I)          # не работают (Т. В. 28.10) и боты
 
 
@@ -41,13 +41,13 @@ def _norm(n): return re.sub(r'[^а-яa-z]', '', (n or '').lower().replace('ё', 
 
 
 def _match(name, people):
-    """имя из MAX («Сотрудник63 Сотрудник23», «Сотрудник52») → человек из списка или None"""
+    """имя из MAX («Сотрудник60 Сотрудник59», «Сотрудник47») → человек из списка или None"""
     w = [_norm(x) for x in (name or '').split() if len(_norm(x)) > 2]
     for p in people:
         pw = [_norm(x) for x in p['name'].split()] + [_norm(x) for a in p.get('aliases') or [] for x in a.split()]
         if w and w[0] in pw[:1] or (len(w) > 1 and any(x in pw[:1] for x in w)): return p
     one = [p for p in people if len(w) == 1 and len(p['name'].split()) > 1 and w[0] == _norm(p['name'].split()[1])]
-    return one[0] if len(one) == 1 else None                              # только имя («Сотрудник52») — если совпадение одно
+    return one[0] if len(one) == 1 else None                              # только имя («Сотрудник47») — если совпадение одно
 
 
 def _banned(cfg, mail, name):
@@ -61,8 +61,8 @@ def _banned(cfg, mail, name):
 def check(ko, prev, members, last_seen, now):
     """→ (changes, snap). Чистая функция — для тестов."""
     people = [p for p in ko.get('people') or []]
-    cur = {p['name']: p for p in people if p.get('status') != 'уволен'}
     gone_st = {p['name']: p for p in people if p.get('status') == 'уволен'}
+    cur = {p['name']: p for p in people if p.get('status') != 'уволен' and p['name'] not in gone_st}   # 10.12.2026 ревью P4-21: запись «уволен» сильнее записи из исходного файла
     snap = {'names': sorted(cur), 't': now.strftime('%Y-%m-%dT%H:%M'), 'max': sorted(set(members.values())) if members else (prev or {}).get('max') or []}
     changes = []
     if prev and prev.get('names'):
@@ -109,13 +109,13 @@ def letter(c):
         body = ('Добрый день!\n\nПо еженедельной проверке штата коммерческого отдела: %s больше нет в списке сотрудников (уволен(а) или переведён(а)).\n\n'
                 'Что за ним(ней) было закреплено: %s.\n\nПрошу ответить на это письмо: кому передан этот функционал — по каждой зоне и обязанности одно ФИО, '
                 'с какой даты; переданы ли клиенты, сделки в работе, доступы (почта, 1С, маркетплейсы) и документы.\n\n'
-                'Автоматическая проверка портала «Фабрика» по поручению Т. В. Сотрудник7.') % (c['name'], c['what'])
+                'Автоматическая проверка портала «Фабрика» по поручению Т. В. Сотрудник20.') % (c['name'], c['what'])
     else:
         subj = 'Штат коммерческого отдела: функционал нового сотрудника — %s' % c['name']
         body = ('Добрый день!\n\nПо еженедельной проверке штата коммерческого отдела: новый сотрудник — %s%s.\n\n'
                 'Прошу ответить на это письмо: какой у него функционал (обязанности по пунктам), какие зоны ответственности за ним, '
                 'кто его замещает в отпуск и болезнь, с какой даты он работает, его почта.\n\n'
-                'Автоматическая проверка портала «Фабрика» по поручению Т. В. Сотрудник7.') % (c['name'], (' (' + c['what'] + ')') if c.get('what') else '')
+                'Автоматическая проверка портала «Фабрика» по поручению Т. В. Сотрудник20.') % (c['name'], (' (' + c['what'] + ')') if c.get('what') else '')
     return head, subj, body
 
 
@@ -158,7 +158,8 @@ def run(L, log, jload, jsave, publish, mail_send=None, iso=None, force=False):
             c['asked_t'] = now.strftime('%Y-%m-%dT%H:%M'); c['via'] = str(r)[:60]
             log('штат: вопрос', head[0], '—', subj[:80], r)
         if 'asked_t' in c and not str(c.get('via') or '').startswith('ok'):   # 05.12.2026 (проверка кода): письмо не ушло — не отмечать «спрошено»,
-            retry[key] = c; continue                                          #   повтор в следующий прогон (снимок штата уже другой — держим в retry)
+            c['tries'] = int((retry.get(key) or {}).get('tries') or 0) + 1      # 10.12.2026 ревью P4-46: не больше 3 повторов, потом — в отчёт как «не ушло»
+            if c['tries'] < 3: retry[key] = c; continue                       #   повтор в следующий прогон (снимок штата уже другой — держим в retry)
         retry.pop(key, None)
         asked[key] = {k: c.get(k) for k in ('asked_t', 'via', 'what', 'ask', 'to')}
         if str(c.get('via') or '').startswith('ok'): st['asked'] = asked; jsave('staff_watch.json', st)   # 03.12.2026 ревью п.2a: состояние сохраняется сразу после отправки (при обрыве по времени письмо не уйдёт повторно)

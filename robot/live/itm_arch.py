@@ -9,8 +9,8 @@
  • Вложения-документы (pdf, xls/xlsx, csv, doc/docx, odt/ods, zip/rar/7z, txt, xml) → ~/.fabrika_live/arch/files/<sha>.<расширение>
    (вне сайта, одинаковые файлы — один раз), не больше ARCH_CAP байт всего.
  • Известные отчёты (выпуск, ведомость, гальваника, склад, ПКС — те же правила, что у помощника) → ingest() из live.py: история на сайте.
-Сотрудник3 письма в этих папках архив тоже подбирает (по UID после последнего)."""
-import datetime, email, email.header, email.policy, email.utils, hashlib, imaplib, json, os, re, ssl, time
+Сотрудник2 письма в этих папках архив тоже подбирает (по UID после последнего)."""
+import datetime, shutil, email, email.header, email.policy, email.utils, hashlib, imaplib, json, os, re, ssl, time
 def _rd(p, mode='r', **kw):   # 14.11.2026: CodeQL py/file-not-closed — файл читается и сразу закрывается
     with open(p, mode, **kw) as _f: return _f.read()
 import itm as IT
@@ -23,13 +23,13 @@ MAX_MSG = 30 * 1024 * 1024
 # 03.11.2026 ~21:00, Т. В.: «Отчёты из ящика 1c@ не забраны». Письмо ПЭО «11_Гальваника НОЯБРЬ 2026» (03.11 08:51, без вложения: «выпуск …
 # за 02.11.2026 в 1С отсутствуют») ящик 1c@ прошёл раньше, чем робот научился читать такие письма (live.galv_none, 03.11) — за 02.11 гальваника
 # числилась «не пришла». Ящик Gmail (1c@): письма по этим запросам, которые уже пройдены, один раз ставятся на повторный разбор (как при сбое
-# разбора, fs['retry']): строка архива не задваивается, recv — тоже (повтор того же письма ничего не добавляет). Сотрудник3 запрос — новая версия.
+# разбора, fs['retry']): строка архива не задваивается, recv — тоже (повтор того же письма ничего не добавляет). Сотрудник2 запрос — новая версия.
 # 04.11.2026: Gmail режет «11_Гальваника» как одно слово — запрос subject:Гальваника письмо ПЭО «11_Гальваника НОЯБРЬ 2026» НЕ находил, повтор
 #   (REREAD_V=1) прошёл мимо него, за 02.11 «выпуска в 1С нет» не легло. Теперь — по отправителю; лишние письма ПЭО отсекает itm.report_like
 #   (нужно «гальваник» в теме/имени файла — подстрокой, «11_Гальваника» подходит). Новая версия — повтор ещё раз.
 REREAD_V = 3   # 23.11.2026: «Продажи в течение месяца» (окно 1С с 20.11) — робот их не разбирал (sales_day.parse_roll), разобрать один раз
 REREAD = ['subject:"Продажи в течение месяца" after:2026/11/19']
-# было (REREAD_V = 2): REREAD = ['from:(user19@example.org OR user18@example.org) after:2026/11/01']
+# было (REREAD_V = 2): REREAD = ['from:(user22@example.org OR user21@example.org) after:2026/11/01']
 
 
 def _ext(n):
@@ -43,7 +43,7 @@ def _ext(n):
 # «последний отчёт». Разобранное уже лежит в кэшах модулей (omts_cache2/omts_hist_cache, ytd_cache…), поэтому старый файл не нужен.
 # Первые сутки — только подсчёт (PRUNE_DRY): что удалилось бы; удаление включается после проверки.
 KEEP_DAYS = 3
-SVC_FROM = {'user12@example.org': 'Сторожевая служба (Сотрудник38 С. В.)', 'user34@example.org': 'Видеонаблюдение (регистраторы Dahua)'}
+SVC_FROM = {'user10@example.org': 'Сторожевая служба (Сотрудник19 С. В.)', 'user39@example.org': 'Видеонаблюдение (регистраторы Dahua)'}
 CCTV_LABEL, DONE_LABEL = 'Видеонаблюдение', 'Учтено на портале'   # 19.11.2026: ярлыки ящика 1c@ (созданы вручную)
 
 
@@ -65,8 +65,8 @@ def _file_1c(M, raw, mv, log):
     return n
 
 
-MTS_FROM = 'user40@example.org'   # 20.11.2026: детализации МТС (mts.py берёт .xls из arch/files) — после сохранения вложения в «Учтено на портале»
-CCTV_FROM = 'user34@example.org'   # 19.11.2026: письма регистраторов — снимки .jpg тоже в arch/files (cctv.py → портал)   # 13.11.2026, Т. В.: «расходы транспорта и обходы охраны — выводить на портал»
+MTS_FROM = 'user45@example.org'   # 20.11.2026: детализации МТС (mts.py берёт .xls из arch/files) — после сохранения вложения в «Учтено на портале»
+CCTV_FROM = 'user39@example.org'   # 19.11.2026: письма регистраторов — снимки .jpg тоже в arch/files (cctv.py → портал)   # 13.11.2026, Т. В.: «расходы транспорта и обходы охраны — выводить на портал»
 
 
 # 28.11.2026, реестр №137 «Робот: раскладывать ящик 1c@ сам после разбора». Почему ящик не разбирался:
@@ -84,12 +84,12 @@ CCTV_FROM = 'user34@example.org'   # 19.11.2026: письма регистрат
 # Режим — code/mail_cfg.json → "tidy_1c": "off" (выключено) | "plan" (только подсчёт) | иначе — работает.
 NOPORTAL_LABEL = 'Не для портала'
 HAND_LABELS = (DONE_LABEL, NOPORTAL_LABEL)
-# 28.11.2026 (проверка плана tidy_1c на живом ящике): письмо «Re: ИНДОРС» (Сотрудник5, 26.11, открытый вопрос) — прочитано, с ярлыками
+# 28.11.2026 (проверка плана tidy_1c на живом ящике): письмо «Re: ИНДОРС» (Сотрудник4, 26.11, открытый вопрос) — прочитано, с ярлыками
 #   «Учтено на портале» И «Портал: в работе»; раскладка унесла бы его из «Входящих». Не трогаются (считаются «ждут»):
 #   ярлык «Портал: в работе» (данные ещё вносятся), звёздочка (\\Flagged). Отчёт-ответ человека («Re:/Ответ:» не от рассылки 1С/МТС)
 #   прочитанным и в «Учтено» робот сам не кладёт — в ответе может быть вопрос; такое письмо разбирает Claude (ярлык руками).
 HOLD_LABELS = ('Портал: в работе',)
-AUTO_FROM = ('user2@example.org', 'user40@example.org')
+AUTO_FROM = ('user2@example.org', 'user45@example.org')
 # 29.11.2026 (агент pochta, хвост «Почему ящик 1c@ не разобран»): на 29.11 во «Входящих» 80 писем, из них 38 — ПРОЧИТАННЫЕ с ярлыком
 #   «Служебные» (их разобрал Claude 27.11: внёс на портал, ответил, прочитал) и 12 — наши же уведомления FetchMeter (user1@example.org → 1c@).
 #   Раскладка их не трогала: убирала только «Учтено на портале» / «Не для портала». Теперь прочитанное с тематическим ярлыком Claude
@@ -181,9 +181,10 @@ def _idx_scan(L, ts):
     rep, cam = list(ts.get('rep') or []), list(ts.get('cam') or [])
     try: size = os.path.getsize(p)
     except Exception: return set(rep), set(cam)
-    off = int(ts.get('off') or 0)
+    f, off, ts['gen'] = idx_open(L, ts.get('off'), ts.get('gen'))     # 10.12.2026: позиция — с учётом обрезки строк камер
+    size = os.fstat(f.fileno()).st_size
     if off > size: off, rep, cam = 0, [], []                       # реестр пересоздан — с начала
-    with open(p, 'rb') as f:
+    with f:
         f.seek(off)
         for ln in f:
             if not ln.endswith(b'\n'): break                          # строка дописывается — в следующий раз
@@ -196,6 +197,122 @@ def _idx_scan(L, ts):
             if fr == CCTV_FROM: cam.append(mid)
     ts['off'], ts['rep'], ts['cam'] = off, rep[-40000:], cam[-40000:]
     return set(ts['rep']), set(ts['cam'])
+
+
+# 10.12.2026, Т. В. (опрос): строки писем камер (cctv@) в реестре arch_index.jsonl — 30 дней, остальные — навсегда.
+#   Три участка читают реестр с запомненной позиции (tidy_1c.json 'off', sales_day_bf.json и rep_1c_bf.json 'pos'). Поэтому:
+#   — вырезаются только строки камер ДО самой ранней из трёх позиций → все позиции сдвигаются на одно и то же число байт;
+#   — сдвиг записан в state/arch_index_gen.json по «поколениям» (gen → байт, inode нового файла); читатель хранит рядом с позицией gen
+#     и при чтении вычитает сдвиги поколений новее своего (idx_pos) — даже если сохранил позицию уже после обрезки;
+#   — общий замок state/arch_index.lock: дописывание и открытие на чтение — общий (SH), обрезка — исключительный (EX, без ожидания).
+CAM_KEEP_DAYS = 30
+COMPACT_ON = True
+
+
+def idx_lock(L, ex=False, nb=False):
+    import fcntl
+    fh = open(os.path.join(L, 'state', 'arch_index.lock'), 'a')
+    try: fcntl.flock(fh, (fcntl.LOCK_EX if ex else fcntl.LOCK_SH) | (fcntl.LOCK_NB if nb else 0))
+    except OSError: fh.close(); return None
+    return fh
+
+
+def idx_gen(L):
+    """{'gen': n, 'sh': {gen: байт}, 'ino': {gen: inode}}; поколение, чей файл так и не встал (обрыв до замены), не считается"""
+    p = os.path.join(L, 'state', 'arch_index_gen.json')
+    try:
+        with open(p, encoding='utf-8') as f: g = json.load(f)
+    except Exception: g = {}
+    g = {'gen': int(g.get('gen') or 0), 'sh': dict(g.get('sh') or {}), 'ino': dict(g.get('ino') or {}), 'top': int(g.get('top') or g.get('gen') or 0)}
+    if g['gen']:
+        try: cur = os.stat(os.path.join(L, 'state', 'arch_index.jsonl')).st_ino
+        except OSError: cur = None
+        if g['ino'].get(str(g['gen'])) not in (None, cur):
+            g['sh'].pop(str(g['gen']), None); g['ino'].pop(str(g['gen']), None); g['gen'] -= 1
+    return g
+
+
+def idx_pos(L, pos, gen):
+    """позиция, сохранённая для поколения gen (None — запись до первой обрезки = поколение 0) → (позиция в текущем файле, текущее поколение)"""
+    g = idx_gen(L); cur = g['gen']
+    gen = 0 if gen is None else int(gen)                                   # запись без поколения — до первой обрезки (поколение 0)
+    pos = int(pos or 0)
+    for k in range(gen + 1, cur + 1): pos -= int(g['sh'].get(str(k)) or 0)
+    return max(0, pos), cur
+
+
+def idx_open(L, pos, gen):
+    """под общим замком: пересчитать позицию и открыть реестр (обрезка не встанет между ними) → (файл 'rb', позиция, поколение)"""
+    lk = idx_lock(L)
+    try:
+        pos, g = idx_pos(L, pos, gen)
+        f = open(os.path.join(L, 'state', 'arch_index.jsonl'), 'rb')
+    finally:
+        if lk: lk.close()
+    return f, pos, g
+
+
+READERS = (('tidy_1c.json', 'off'), ('sales_day_bf.json', 'pos'), ('rep_1c_bf.json', 'pos'))
+
+
+def compact_cams(L, log, jload, jsave, now=None, force=False):
+    """раз в сутки ночью (00:00–06:00 МСК): строки писем камер старше CAM_KEEP_DAYS — из реестра (только до самой ранней позиции читателей)"""
+    if not COMPACT_ON: return None
+    t = now or (datetime.datetime.utcnow() + datetime.timedelta(hours=3))
+    st = jload('arch_compact.json', {}) or {}
+    today = t.strftime('%Y-%m-%d')
+    if not force and (t.hour >= 6 or st.get('day') == today): return None
+    idx = os.path.join(L, 'state', 'arch_index.jsonl')
+    if not os.path.exists(idx): return None
+    lk = idx_lock(L, ex=True, nb=True)
+    if lk is None: return {'state': 'занято — в следующий прогон'}
+    try:
+        g = idx_gen(L); poss = []
+        for fn, key in READERS:
+            v = jload(fn, None)
+            if not isinstance(v, dict) or key not in v: poss.append(0); continue      # читателя нет — ничего не вырезаем перед ним
+            poss.append(idx_pos(L, v.get(key), v.get('gen'))[0])
+        # 10.12.2026 (рецензия): копия реестра пишется рядом — места должно хватать с запасом, иначе не начинаем (диск хостинга уже кончался 04.12)
+        _need = os.path.getsize(idx) + 200 * 1048576
+        if shutil.disk_usage(os.path.dirname(idx)).free < _need: return {'state': 'мало места для обрезки — пропущено'}
+        minpos = min(poss); edge = (t - datetime.timedelta(days=CAM_KEEP_DAYS)).strftime('%Y-%m-%dT%H:%M')
+        tmp = idx + '.compact.tmp'; cut = n = 0; off = 0
+        with open(idx, 'rb') as src, open(tmp, 'wb') as dst:
+            while off < minpos:
+                ln = src.readline()
+                if not ln or not ln.endswith(b'\n'): break
+                if off + len(ln) > minpos: src.seek(off); break                      # позиция внутри строки — дальше не трогаем
+                off += len(ln)
+                if CCTV_FROM.encode() in ln:
+                    try: r = json.loads(ln.decode('utf-8'))
+                    except Exception: r = None
+                    if isinstance(r, dict) and (r.get('fr') or '').lower() == CCTV_FROM and (r.get('t') or '') < edge:
+                        cut += len(ln); n += 1; continue
+                dst.write(ln)
+            src.seek(off)
+            while True:
+                b = src.read(1 << 20)
+                if not b: break
+                dst.write(b)
+            dst.flush(); os.fsync(dst.fileno())
+        if not cut:
+            os.remove(tmp); res = {'state': 'нечего вырезать', 'n': 0}
+        else:
+            # 10.12.2026 (рецензия): номер поколения не повторяется (top) — после обрыва между записью поколения и заменой файла читатель
+            #   мог сохранить позицию с несостоявшимся номером; повтори его новая обрезка — её сдвиг этому читателю не вычелся бы (пропуск строк).
+            ng = max(g['gen'], g['top']) + 1; g['gen'] = ng; g['top'] = ng; g['sh'][str(ng)] = cut; g['ino'][str(ng)] = os.stat(tmp).st_ino
+            gp = os.path.join(L, 'state', 'arch_index_gen.json')
+            with open(gp + '.tmp', 'w', encoding='utf-8') as f: json.dump(g, f); f.flush(); os.fsync(f.fileno())
+            os.replace(gp + '.tmp', gp)                                               # сначала поколение (с inode нового файла), потом файл
+            os.replace(tmp, idx)
+            res = {'state': 'ok', 'n': n, 'mb': round(cut / 1048576, 1), 'gen': ng}
+        log('реестр писем: строк камер старше %d дней удалено %d (%.1f МБ)' % (CAM_KEEP_DAYS, n, cut / 1048576))
+        jsave('arch_compact.json', dict(res, day=today, t=t.strftime('%Y-%m-%dT%H:%M')))
+        return res
+    finally:
+        try: os.remove(idx + '.compact.tmp')
+        except OSError: pass
+        lk.close()
 
 
 def tidy_1c(M, all_fl, inbox_raw, inbox_last, L, jload, jsave, log, budget=TIDY_BUDGET, now=None, md=None):
@@ -314,12 +431,13 @@ def prune(L, log, jload, jsave, keep_days=KEEP_DAYS):
     if not os.path.isdir(root): return None
     groups = {}
     if os.path.exists(idx):
-        with open(idx, encoding='utf-8') as _fi: _lines = _fi.readlines()
-        for ln in _lines:
+        _fi = open(idx, encoding='utf-8')               # 10.12.2026 аудит: построчно — реестр растёт, весь файл в память не грузим
+        for ln in _fi:
             try: r = json.loads(ln)
             except Exception: continue
             ks = [a['sha'] + _ext(a.get('n') or '') for a in r.get('a') or [] if a.get('sha')]
             if ks: groups.setdefault(_skey(r), []).append((r.get('t') or '', ks))
+        _fi.close()
     keep = set()
     for g in groups.values():
         for _t, ks in sorted(g)[-KEEP_LAST:]: keep.update(ks)
@@ -363,7 +481,7 @@ def pw_1c(L):
 # 18.11.2026, Т. В.: «сделай разбор всех папок роботом, без твоего участия». Копии писем itm@ бот раскладывает по ярлыкам «ИТМ/…» мимо «Входящих» —
 # отчёт ПДО за 17.11 («ИТМ/производство») робот не видел, бот сообщил «нет отчёта по выпуску». Теперь 1c@ читается целиком: «Входящие» и все ярлыки.
 # Не читаются только служебные папки Gmail: «Вся почта» (дубли всех писем), «Отправленные», «Черновики», «Корзина», «Спам», «Важное», «Помеченные».
-# Сотрудник3 ярлык начинается с писем за последние NEW_DAYS дней (не с 01.08), чтобы свежие отчёты пришли сразу, а не после долгого разбора архива.
+# Сотрудник2 ярлык начинается с писем за последние NEW_DAYS дней (не с 01.08), чтобы свежие отчёты пришли сразу, а не после долгого разбора архива.
 SKIP_1C = ('\\all', '\\sent', '\\drafts', '\\trash', '\\junk', '\\important', '\\flagged', '\\noselect')
 NEW_DAYS = 10
 
@@ -394,6 +512,8 @@ def run_box(L, ingest, log, jload, jsave, host, me, pw, pick, stname, label, who
         except Exception: pass  # необязательный шаг: сбой не мешает работе робота
     try: res['prune'] = prune(L, log, jload, jsave)            # 12.11.2026: файлы — не дольше KEEP_DAYS дней
     except Exception as e: res['prune'] = {'err': e.__class__.__name__}
+    try: res['compact'] = compact_cams(L, log, jload, jsave)   # 10.12.2026, Т. В.: строки камер в реестре — 30 дней (ночью, раз в сутки)
+    except Exception as e: res['compact'] = {'err': e.__class__.__name__}; log('  ! реестр писем, обрезка:', e.__class__.__name__, e)
     root = os.path.join(L, 'arch', 'files'); os.makedirs(root, exist_ok=True)
     try: os.chmod(os.path.join(L, 'arch'), 0o700)
     except Exception: pass  # необязательный шаг: сбой не мешает работе робота
@@ -411,6 +531,7 @@ def run_box(L, ingest, log, jload, jsave, host, me, pw, pick, stname, label, who
         fl = pick(all_fl)
         res['folders'] = [n for _, n in fl]
         pending = 0
+        _ilk = idx_lock(L)                                     # 10.12.2026: дописывание — под общим замком (обрезка реестра ждёт)
         with open(idx, 'a', encoding='utf-8') as out:
             for raw, name in fl:
                 if time.time() - t0 > budget or res['new'] >= limit: pending += 1; continue
@@ -516,6 +637,7 @@ def run_box(L, ingest, log, jload, jsave, host, me, pw, pick, stname, label, who
                     st['folders'][raw] = fs
                 st['folders'][raw] = fs
                 if mv: res['moved'] = res.get('moved', 0) + _file_1c(M, raw, mv, log)
+        if _ilk: _ilk.close()                                   # 10.12.2026: дописали — общий замок реестра отпущен
         if stname == 'arch_1c.json' and host == 'imap.gmail.com' and fl:   # 28.11.2026 (№137): раскладка 1c@ после разбора — тот же сеанс; сбой не мешает разбору
             try: res['tidy'] = tidy_1c(M, all_fl, fl[0][0], (st['folders'].get(fl[0][0]) or {}).get('last'), L, jload, jsave, log)
             except Exception as e:

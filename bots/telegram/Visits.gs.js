@@ -1,13 +1,12 @@
-// Посещения портала и ошибки на устройствах сотрудников (26.11.2026; слово Т. В. 25.11: «счётчик ставь», «ошибки на телефонах — устанавливай»).
-// Свой счётчик: сторонние сервисы статистики страница портала не подключает (политика безопасности страниц). Данные — в служебной таблице под 1c@:
-//   лист «visits» — кто, какую страницу, с какого устройства и на какой версии открыл (страница с устройства — не чаще раза в 30 минут);
-//   лист «errors» — ошибки скриптов на устройстве (не больше трёх за открытие страницы).
-// vshit, vserr — без входа (общий пароль) или с личным токеном; vssum — сводка, только администратор. Частота ограничена, строки старше VS_KEEP_DAYS убираются.
 var VS_KEEP_DAYS = 60, VS_TZ = 'Europe/Moscow';
+// 10.12.2026 ревью NEW-2: листы посещений и ошибок — в той же таблице, что users и mx; без предела строк анонимные vshit/vserr за несколько дней
+//   упёрли бы таблицу в 10 млн ячеек (вход и регистрация встали бы). Теперь строк не больше VS_MAX_ROWS: лишние старые удаляются пачкой.
+var VS_MAX_ROWS = { visits: 60000, errors: 5000 };
+function vsCap_(sh, name) { var n = sh.getLastRow() - 1, max = VS_MAX_ROWS[name] || 5000; if (n > max) sh.deleteRows(2, n - max + Math.ceil(max / 10)); }
 function vsSheet_(name, head) { var ss = db_(), sh = ss.getSheetByName(name); if (!sh) { sh = ss.insertSheet(name); sh.appendRow(head); } return sh; }
 function vsWho_(tok) { try { var u = tokUser_(String(tok || '')); return [u.name || '', u.login || '']; } catch (e) { return ['', '']; } }
 function vsLimit_(key, max) { var c = CacheService.getScriptCache(), k = key + Math.floor(Date.now() / 60000), n = Number(c.get(k) || 0); if (n >= max) return false; c.put(k, String(n + 1), 120); return true; }
-function vsCell_(s, n) { s = cleanName_(s, n); return /^[=+\-@]/.test(s) ? "'" + s : s; }       // текст в ячейку — никогда не формула
+function vsCell_(s, n) { s = cleanName_(s, n); return /^[=+\-@]/.test(s) ? "'" + s : s; }
 function vsPost_(op, q) {
   if (op === 'vssum') return vsSum_(tokUser_(q.tok, true), q);
   if (op !== 'vshit' && op !== 'vserr') throw new Error('нет такой операции');
@@ -15,12 +14,13 @@ function vsPost_(op, q) {
   if (!page) return { ok: true };
   if (!vsLimit_(op === 'vshit' ? 'vsh' : 'vse', op === 'vshit' ? 240 : 40)) return { ok: true, skip: 1 };
   var who = vsWho_(q.tok), row = [new Date(), vsCell_(who[0] || 'общий пароль', 80), vsCell_(who[1], 40), page, vsCell_(q.dev, 20), vsCell_(q.ver, 24)];
-  if (op === 'vshit') vsSheet_('visits', ['t', 'имя', 'логин', 'страница', 'устройство', 'версия']).appendRow(row);
-  else vsSheet_('errors', ['t', 'имя', 'логин', 'страница', 'устройство', 'версия', 'ошибка', 'файл', 'строка']).appendRow(row.concat([vsCell_(q.msg, 300), vsCell_(q.src, 80), Number(q.line) || 0]));
+  var vsh = op === 'vshit' ? vsSheet_('visits', ['t', 'имя', 'логин', 'страница', 'устройство', 'версия']) : vsSheet_('errors', ['t', 'имя', 'логин', 'страница', 'устройство', 'версия', 'ошибка', 'файл', 'строка']);
+  vsh.appendRow(op === 'vshit' ? row : row.concat([vsCell_(q.msg, 300), vsCell_(q.src, 80), Number(q.line) || 0]));
+  vsCap_(vsh, op === 'vshit' ? 'visits' : 'errors');
   return { ok: true };
 }
 function vsDay_(d) { return Utilities.formatDate(d, VS_TZ, 'yyyy-MM-dd'); }
-function vsTidy_(sh) {                              // портал чистит себя сам: строки старше VS_KEEP_DAYS уходят
+function vsTidy_(sh) {
   var n = sh.getLastRow(); if (n < 3) return;
   var ts = sh.getRange(2, 1, n - 1, 1).getValues(), lim = Date.now() - VS_KEEP_DAYS * 864e5, k = 0;
   while (k < ts.length && ts[k][0] instanceof Date && ts[k][0].getTime() < lim) k++;

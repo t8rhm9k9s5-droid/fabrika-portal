@@ -90,7 +90,7 @@ html[data-skin="v22"][data-skin][data-skin].t14-intro :is(.pz-k,.pk-grid,.fh-sec
 /* 15.11.2026: в режиме «эконом» transform:none больше не трогает содержимое SVG — иначе на плане 2D камеры, подписи и повёрнутые надписи
    (атрибут transform) съезжали в угол */
 html[data-skin="v22"][data-skin][data-skin][data-fx="lite"] *,html[data-skin="v22"][data-skin][data-skin][data-fx="lite"] *:hover{animation:none!important;transition:none!important}
-html[data-skin="v22"][data-skin][data-skin][data-fx="lite"] :not(svg):not(svg *),html[data-skin="v22"][data-skin][data-skin][data-fx="lite"] :not(svg):not(svg *):hover{transform:none!important}
+html[data-skin="v22"][data-skin][data-skin][data-fx="lite"] :not(svg):not(svg *):not(.tb-lens):not(.tabbar):not(.tabpanel):not(.isheet):not(.t14toast):not(.ds-dock),html[data-skin="v22"][data-skin][data-skin][data-fx="lite"] :not(svg):not(svg *):not(.tb-lens):not(.tabbar):not(.tabpanel):not(.isheet):not(.t14toast):not(.ds-dock):hover{transform:none!important}   /* 10.12.2026 (аудит): не трогать позиционирующий transform — «стекло» нижнего меню, центровка меню/панелей/окон/тоста (в «Эконом» плашка меню оставалась у «Главной», подпись активного пункта — белое на светлом) */
 @media (prefers-reduced-motion:reduce){html[data-skin="v22"][data-skin][data-skin] *{animation:none!important;transition:none!important}}
 @media (min-width:900px){html[data-skin="v22"][data-skin][data-skin] .v22-week{max-width:460px;margin:-4px 0 12px auto}html[data-skin="v22"][data-skin][data-skin] .v22-week button{padding:6px 4px;border-radius:14px}}
 @media (prefers-color-scheme:dark){

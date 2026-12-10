@@ -1,10 +1,10 @@
 <?php
 /* «Фабрика» — вебхук бота «Фабрикант» в MAX. Задание МАКСБОТ2610.
-   1) Группы: если в группе обращаются к Сотрудник81 Отчество42 (упоминание, ответ на его сообщение, «Сотрудник2», «Т. В.», «ТВ»),
+   1) Группы: если в группе обращаются к Сотрудник90 Отчество38 (упоминание, ответ на его сообщение, «Сотрудник33», «Т. В.», «ТВ»),
       бот пересылает сообщение ему в личные с заголовком «группа · автор». Владелец привязывается командой /owner КОД
       (код — в «Управлении» → «Бот MAX»).
    2) Канал: на комментарии бот отвечает по типу (вопрос, цена, жалоба, благодарность, прочее), фразы не повторяются подряд;
-      на ссылки и мат не отвечает. Вопросы, цены и жалобы уходят письмом маркетологам, копия — user58@example.org.
+      на ссылки и мат не отвечает. Вопросы, цены и жалобы уходят письмом маркетологам, копия — user1@example.org (на личные ящики копий нет).
    3) Личные сообщения: зеркало Telegram-бота (если включено в «Управлении») — обновление уходит в Google-скрипт «Фабрика»,
       ответы возвращаются через max/relay.php. Пока зеркало выключено — короткая справка о компании.
    MAX ждёт ответ 200 быстро: отвечаем сразу, работа — после ответа. */
@@ -13,6 +13,8 @@ require __DIR__ . '/lib.php';
 // 30.10.2026 аудит: константы — до кода запроса (const вне класса объявляется при выполнении строки, а запрос завершается exit раньше)
 const MX_GRP_FWD_HOUR = 20;                                              // H5: не больше обращений из одной группы за час (уведомление в Telegram и пересылка)
 const MX_MAIL_PER_SENDER = 2;                                            // H3: писем маркетологам от одного автора в сутки (МСК)
+const MX_NIGHT_FROM = 19, MX_NIGHT_TO = 7, MX_NIGHT_KEEP = 300, MX_NIGHT_PER_RUN = 2;
+const MX_NIGHT_TRIES = 3, MX_NIGHT_MAXAGE = 259200, MX_NIGHT_LEASE = 900, MX_NIGHT_RETRY = 1800;   // попыток; возраст, с которого письмо снимается (3 суток); «отправляется» живёт 15 мин; пауза между попытками (× номер попытки)   // 10.12.2026: тихие часы писем маркетологам (mx_comment_mail)
 const MX_OWNER_TRY_USER = 5, MX_OWNER_TRY_ALL = 20;                      // H12: попыток кода владельца — на одного пользователя / всего, потом код сгорает
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') { http_response_code(404); exit; }
@@ -50,9 +52,10 @@ set_time_limit(60);
 mx_hook_mode($via);
 if (!is_array($u)) exit;
 try { mx_update($u, $cfg); } catch (Throwable $e) { mx_log('ошибка: ' . $e->getMessage() . ' @' . $e->getLine()); }
+try { mx_night_flush(); } catch (Throwable $e) { mx_log('ночные письма: ' . $e->getMessage() . ' @' . $e->getLine()); }
 exit;
 
-// REDACTED_B64_42
+// REDACTED_B64_32
 /** 30.10.2026 аудит H6: в каком виде MAX присылает секрет (заголовок / адрес) — hook_mode.json (для «Управления», раз в час);
     секрет в адресе — предупреждение раз в сутки в bot.log и раз в 7 дней в fail.jsonl (робот сообщит владельцу). */
 function mx_hook_mode($via) {
@@ -63,6 +66,15 @@ function mx_hook_mode($via) {
     if ($via === 'qs' && ($s['qs_warn'] ?? '') !== $d) { $s['qs_warn'] = $d; $warn = true; $ch = true; }
     return $ch ? $s : null;
   });
+  // 10.12.2026 (аудит безопасности, п. 07): события идут через подписанный Google-скрипт (relay), а секрета в адресе (?s=) не было 7 дней —
+  //   запасной вход по ?s= выключается сам ("secret_qs": false в config.json), один раз. Заголовок X-Max-Bot-Api-Secret и relay — как раньше.
+  if ($via === 'relay') {
+    $hm = mx_load('hook_mode.json', []); $c0 = mx_cfg();
+    if (!array_key_exists('secret_qs', $c0) && $now - (int)($hm['qs'] ?? 0) > 7 * 86400) {
+      $r = mx_rmw('config.json', function ($c) { if (array_key_exists('secret_qs', $c)) return null; $c['secret_qs'] = false; return $c; });
+      if ($r !== false) mx_log('вебхук MAX: запасной вход по секрету в адресе (?s=) выключен — события идут через Google-скрипт, ?s= не было 7 дней');
+    }
+  }
   if (!$warn) return;
   $msg = 'вебхук MAX: секрет пришёл в адресе (?s=), а не в заголовке — он попадает в журнал Apache. Нужно сменить секрет (см. INSTALL_php.md, «Секрет вебхука»).';
   mx_log($msg); mx_fail('max_secret_url', 'Бот MAX: ' . $msg, false, [], 7 * 86400);
@@ -172,7 +184,7 @@ function mx_group($m, $cfg) {
   if (!mx_grp_on($g[$cid])) return;                                       // 30.10.2026 аудит H5: группа выключена — ничего не пересылаем
   $owner = (int)($cfg['owner']['user_id'] ?? 0);                        // 29.10.2026: владелец ещё не привязан — обращения по имени всё равно ловим (уведомление в Telegram)
   $sender = $m['sender'] ?? [];
-  if ($owner && (int)($sender['user_id'] ?? 0) === $owner) {                       // сам Сотрудник2 — не пересылаем; его ответ (reply) — в журнал для отчёта «без ответа»
+  if ($owner && (int)($sender['user_id'] ?? 0) === $owner) {                       // сам Сотрудник33 — не пересылаем; его ответ (reply) — в журнал для отчёта «без ответа»
     $lk = $m['link'] ?? null;
     if ($lk && ($lk['type'] ?? '') === 'reply') mx_grp_log(['k' => 'a', 'ts' => (int)($m['timestamp'] ?? 0), 'cid' => $cid, 'mid' => (string)($m['body']['mid'] ?? ''), 'rmid' => (string)($lk['message']['mid'] ?? '')]);
     return;
@@ -311,14 +323,97 @@ function mx_reply_comment($c, $text) {
   if (!mx_ok($code)) mx_log('ответ в чате ' . $code . ' ' . json_encode($j, JSON_UNESCAPED_UNICODE));
   return mx_ok($code);
 }
-function mx_comment_mail($c, $kind, $reply, $note, $set) {
+// 10.12.2026 (аудит, правило Т. В.): тихие часы для людей 19:00–07:00 МСК — письма маркетологам о комментариях ночью не уходят, а ждут в
+//   ~/.fabrika_max/mail_night.json и уходят утром (с 07:00, при первом событии бота, по 2 за событие — время ответа MAX не растёт).
+//   Обход — только прямое поручение Т. В.: файл робота ~/.fabrika_live/code/maxmail_night.json {"until": "ГГГГ-ММ-ДДTЧЧ:ММ" (МСК), "by": "Т. В."}.
+function mx_t() { return isset($GLOBALS['MX_T']) ? (int)$GLOBALS['MX_T'] : time(); }   // время (в пробе подменяется)
+function mx_night_now($ts = null) { $h = (int)gmdate('G', ($ts ?? mx_t()) + 3 * 3600); return $h >= MX_NIGHT_FROM || $h < MX_NIGHT_TO; }
+function mx_night_ok($ts = null) {
+  global $MAX_HOME;
+  $j = json_decode((string)@file_get_contents($MAX_HOME . '/.fabrika_live/code/maxmail_night.json'), true);
+  $u = is_array($j) ? (string)($j['until'] ?? '') : '';
+  return preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $u) && gmdate('Y-m-d\TH:i', ($ts ?? mx_t()) + 3 * 3600) < $u;
+}
+/** Утренний разбор очереди. Письмо снимается с очереди ТОЛЬКО после подтверждённой отправки (12.12.2026, замечание контролёра п. 3).
+    Порядок записи (письмо не теряется и не уходит дважды):
+    1) под замком очереди письму ставится метка «отправляется» (lease) — параллельный вебхук его не берёт;
+    2) отправка (лимиты дня и автора учитываются в mx_comment_mail);
+    3) успех — письмо убирается; сбой — метка снимается, попытка засчитывается, повтор не раньше чем через 30 мин × номер попытки;
+       лимит — метка снимается, попытка не засчитывается (письмо ждёт следующего события);
+    4) метка старше 15 минут — сбой случился между отправкой и записью очереди: письмо могло уйти, повторно НЕ шлём — снимаем с записью в журнал;
+    5) 3 неудачных попытки или возраст больше 3 суток — снимаем с записью в журнал и тревогой (fail.jsonl — владельцу скажет робот, не письмом). */
+function mx_night_id($it) { return (string)($it['id'] ?? md5(json_encode([$it['c'] ?? null, $it['kind'] ?? '', $it['t'] ?? 0]))); }
+function mx_night_flush() {
+  if (mx_night_now()) return;
+  $q = mx_load('mail_night.json', []); if (!$q) return;
+  $now = mx_t(); $take = []; $dead = [];
+  $r = mx_rmw('mail_night.json', function ($q) use (&$take, &$dead, $now) {
+    $take = []; $dead = []; $keep = []; $changed = false;
+    foreach ($q as $it) {
+      if (!is_array($it) || !isset($it['c'])) { $changed = true; continue; }
+      if (empty($it['id'])) { $it['id'] = mx_night_id($it); $changed = true; }
+      $age = $now - (int)($it['t'] ?? $now);
+      if (!empty($it['lease']) && $now - (int)$it['lease'] > MX_NIGHT_LEASE) { $dead[] = [$it, 'после отправки не записан итог — письмо могло уйти, повторно не шлём']; $changed = true; continue; }
+      if ($age > MX_NIGHT_MAXAGE) { $dead[] = [$it, 'не ушло за ' . (int)floor($age / 86400) . ' суток']; $changed = true; continue; }
+      if ((int)($it['tries'] ?? 0) >= MX_NIGHT_TRIES) { $dead[] = [$it, 'не ушло за ' . MX_NIGHT_TRIES . ' попытки']; $changed = true; continue; }
+      if (empty($it['lease']) && count($take) < MX_NIGHT_PER_RUN && $now >= (int)($it['nx'] ?? 0)) { $it['lease'] = $now; $take[] = $it; $changed = true; }
+      $keep[] = $it;
+    }
+    return $changed ? $keep : null;
+  });
+  if ($r === false) { $take = []; return; }                              // очередь не записать — ничего не отправляем (иначе письмо уйдёт без метки)
+  if ($dead) {
+    foreach ($dead as $d) mx_log('письмо маркетологам снято с очереди: ' . $d[1] . ' (' . mb_substr((string)($d[0]['c']['text'] ?? ''), 0, 60) . ')'); mx_stat('mail_night_drop');
+    mx_fail('max_night_drop', 'Бот MAX: ' . count($dead) . ' ночных писем маркетологам не ушли и сняты с очереди (' . $dead[0][1] . ') — см. bot.log', false, ['n' => count($dead)]);
+  }
+  $set = mx_settings(); $left = array_map('mx_night_id', $take);
+  foreach ($take as $it) {
+    $id = mx_night_id($it); $left = array_values(array_diff($left, [$id]));
+    $res = mx_comment_mail($it['c'], (string)$it['kind'], (string)$it['reply'], (string)$it['note'], $set, true);
+    $drop = null;
+    $ok = mx_rmw('mail_night.json', function ($q) use ($id, $res, $now, &$drop) {
+      foreach ($q as $i => $x) if (mx_night_id($x) === $id) {
+        if ($res === 'sent' || $res === 'drop') { unset($q[$i]); return array_values($q); }
+        unset($q[$i]['lease']);
+        if ($res === 'fail') {
+          $q[$i]['tries'] = (int)($x['tries'] ?? 0) + 1; $q[$i]['nx'] = $now + MX_NIGHT_RETRY * $q[$i]['tries'];
+          if ($q[$i]['tries'] >= MX_NIGHT_TRIES) { $drop = $x; unset($q[$i]); }
+        }
+        return array_values($q);
+      }
+      return null;
+    });
+    if ($ok === false) mx_log('ночная очередь: итог отправки не записан — письмо будет снято по метке без повтора');
+    if ($drop) { mx_log('письмо маркетологам снято с очереди: не ушло за ' . MX_NIGHT_TRIES . ' попытки (' . mb_substr((string)($drop['c']['text'] ?? ''), 0, 60) . ')'); mx_stat('mail_night_drop'); mx_fail('max_night_drop', 'Бот MAX: ночное письмо маркетологам не ушло за ' . MX_NIGHT_TRIES . ' попытки и снято с очереди — см. bot.log', false); }
+    if ($res === 'limit_day') break;                                     // дневной лимит исчерпан — остальным брать нечего
+  }
+  if ($left) mx_rmw('mail_night.json', function ($q) use ($left) {      // не дошли до отправки — метки снимаем
+    $ch = false; foreach ($q as $i => $x) if (in_array(mx_night_id($x), $left, true) && isset($x['lease'])) { unset($q[$i]['lease']); $ch = true; }
+    return $ch ? array_values($q) : null;
+  });
+}
+/** Письмо маркетологам. Возвращает: 'sent' (ушло), 'queued' (отложено до утра), 'limit' / 'limit_day' (не отправлено из-за лимита автора / дня),
+    'fail' (ошибка отправки), 'drop' (отправлять некому / очередь не записана). Днём результат вызывающему не нужен; ночной разбор по нему решает судьбу письма. */
+function mx_comment_mail($c, $kind, $reply, $note, $set, $fromNight = false) {
+  if (!$fromNight && mx_night_now() && !mx_night_ok()) {
+    $lost = 0;
+    $r = mx_rmw('mail_night.json', function ($q) use ($c, $kind, $reply, $note, &$lost) {
+      $q[] = ['id' => bin2hex(random_bytes(6)), 'c' => $c, 'kind' => $kind, 'reply' => $reply, 'note' => $note, 't' => mx_t()];
+      if (count($q) > MX_NIGHT_KEEP) { $lost = count($q) - MX_NIGHT_KEEP; $q = array_slice($q, -MX_NIGHT_KEEP); }
+      return array_values($q);
+    });
+    if ($r === false) { mx_log('письмо маркетологам: тихие часы, очередь не записана — письмо пропущено'); mx_stat('mail_skip'); return 'drop'; }
+    mx_log('письмо маркетологам отложено до 07:00 (тихие часы)' . ($lost ? '; очередь полна — старых снято ' . $lost : '')); mx_stat('mail_night');
+    return 'queued';
+  }
   $names = ['question' => 'вопрос', 'price' => 'цена / заказ', 'complaint' => 'жалоба', 'praise' => 'благодарность', 'general' => 'комментарий', 'link' => 'ссылка', 'bad' => 'грубость'];
   $to = array_values(array_unique(array_merge((array)$set['marketing'], (array)$set['head'])));
-  if (!$to) return;
+  $to = array_values(array_filter($to, 'mx_mail_ok_rcpt')); $ccx = array_values(array_filter((array)$set['cc'], 'mx_mail_ok_rcpt'));   // 12.12.2026: на личные ящики — никогда
+  if (!$to) return 'drop';
   // 30.10.2026 аудит H3: ИЗМЕНЕНИЕ ПОВЕДЕНИЯ — (1) mail_day_max теперь считает АДРЕСАТОВ (кому + копия + itm@, как их соберёт скрипт), а не письма:
   // лимит Google — 100 адресатов в сутки на всю почту скрипта; (2) от одного автора — не больше MX_MAIL_PER_SENDER писем в сутки (МСК).
   // Место в лимите занимается под замком до отправки и возвращается, если письмо не ушло.
-  $rc = mx_rcpt_count($to, (array)$set['cc']); $d = gmdate('Y-m-d', time() + 3 * 3600); $max = (int)($set['mail_day_max'] ?? 40);
+  $rc = mx_rcpt_count($to, $ccx); $d = gmdate('Y-m-d', mx_t() + 3 * 3600); $max = (int)($set['mail_day_max'] ?? 40);
   $uidS = (int)($c['sender']['user_id'] ?? 0); $sk = $uidS ? 'u' . $uidS : 'n' . substr(md5(mx_name($c['sender'] ?? [])), 0, 12);
   $why = ''; $got = false;
   mx_rmw('mail_day.json', function ($lim) use ($d, $sk, $rc, $max, &$why, &$got) {
@@ -328,7 +423,7 @@ function mx_comment_mail($c, $kind, $reply, $note, $set) {
     if ((int)($lim['u'][$sk] ?? 0) >= MX_MAIL_PER_SENDER) { $why = 'от этого автора сегодня уже ' . MX_MAIL_PER_SENDER . ' письма'; return null; }
     $lim['n'] = (int)$lim['n'] + $rc; $lim['u'][$sk] = (int)($lim['u'][$sk] ?? 0) + 1; $got = true; return $lim;
   });
-  if (!$got) { mx_log('письмо не отправлено: ' . ($why ?: 'нет замка mail_day.json')); mx_stat('mail_skip'); return; }
+  if (!$got) { mx_log('письмо не отправлено: ' . ($why ?: 'нет замка mail_day.json')); mx_stat('mail_skip'); return strpos($why, 'лимит дня') === 0 ? 'limit_day' : 'limit'; }
   $title = $c['chat'] !== '' ? mx_chat_title($c['chat']) : 'канал';
   $h = '<p>Комментарий в MAX — <b>' . mx_h($names[$kind] ?? $kind) . '</b></p>'
      . '<p><b>Канал:</b> ' . mx_h($title) . '<br><b>Автор:</b> ' . mx_h(mx_name($c['sender'])) . '<br><b>Время:</b> ' . mx_msk($c['ts']) . '</p>'
@@ -337,16 +432,19 @@ function mx_comment_mail($c, $kind, $reply, $note, $set) {
      . ($c['url'] ? '<p><a href="' . mx_h($c['url']) . '">Открыть в MAX</a></p>' : '')
      . '<p>Пожалуйста, ответьте автору по существу в MAX' . ($kind === 'complaint' ? ' и сообщите, как решили вопрос' : '') . '.</p>'
      . '<p style="color:#888;font-size:12px">Письмо отправлено автоматически ботом «Фабрикант» в MAX (настройка — techfabrikant.ru, «Управление» → «Бот MAX»).</p>';
-  $ok = mx_mail($to, (array)$set['cc'], 'MAX: ' . ($names[$kind] ?? $kind) . ' в комментариях — ' . mb_substr(preg_replace('/\s+/u', ' ', $c['text']), 0, 60), $h);
-  if ($ok) { mx_stat('mail'); return; }
+  $ok = mx_mail($to, $ccx, 'MAX: ' . ($names[$kind] ?? $kind) . ' в комментариях — ' . mb_substr(preg_replace('/\s+/u', ' ', $c['text']), 0, 60), $h);
+  if ($ok) { mx_stat('mail'); return 'sent'; }
   mx_rmw('mail_day.json', function ($lim) use ($d, $sk, $rc) {           // не ушло — место в лимите возвращаем
     if (($lim['d'] ?? '') !== $d) return null;
     $lim['n'] = max(0, (int)($lim['n'] ?? 0) - $rc); if (isset($lim['u'][$sk])) $lim['u'][$sk] = max(0, (int)$lim['u'][$sk] - 1); return $lim;
   });
+  return 'fail';
 }
+/** Получатель письма бота: личные ящики владельца (itm@, owner@) не допускаются никогда. */
+function mx_mail_ok_rcpt($e) { $e = strtolower(trim((string)$e)); return $e !== '' && !preg_match('/^(user31@example\.org|owner@)/', $e); }
 /** Адресаты письма так, как их соберёт скрипт (maxmail): кому ∪ копия ∪ itm@ (всегда в копии). */
 function mx_rcpt_count($to, $cc) {
-  $a = ['user58@example.org' => 1];
+  $a = ['user1@example.org' => 1];   // 10.12.2026: копия — 1c@ (itm@ убран)
   foreach (array_merge((array)$to, (array)$cc) as $e) { $e = strtolower(trim((string)$e)); if ($e !== '') $a[$e] = 1; }
   return count($a);
 }
@@ -382,7 +480,7 @@ function mx_dialog($u, $m, $cfg) {
     $last[$uid] = time(); if (count($last) > 3000) { asort($last); $last = array_slice($last, -2000, null, true); } $hello = true; return $last;
   });
   if (!$hello) return;
-  [$hc] = mx_send_user($uid, "Здравствуйте! Это бот «Фабрикант».\n\nМебель для офиса и дома, цены и наличие: <a href=\"https://fabrikant.su\">fabrikant.su</a>, +7 000 000-00-17.\nВаше сообщение мы получили — менеджер ответит в рабочее время.");
+  [$hc] = mx_send_user($uid, "Здравствуйте! Это бот «Фабрикант».\n\nМебель для офиса и дома, цены и наличие: <a href=\"https://fabrikant.su\">fabrikant.su</a>, +7 000 000-00-09.\nВаше сообщение мы получили — менеджер ответит в рабочее время.");
   $set = mx_settings();
   // 30.10.2026 аудит H3: письмо — только если справка действительно ушла
   if (mx_ok($hc) && $text !== '' && in_array('dialog', (array)($set['mail_types'] ?? []), true)) mx_comment_mail(['chat' => '', 'post' => '', 'mid' => '', 'sender' => $user, 'text' => $text, 'ts' => $m['timestamp'] ?? 0, 'url' => ''], 'question', '', 'личное сообщение боту — ответ справкой', $set);

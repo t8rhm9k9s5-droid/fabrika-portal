@@ -1,9 +1,3 @@
-/* Shared bot control. Disabled until explicit owner configuration. */
-
-/* === PartitionedFeedStore.gs === */
-/* OFFLINE CANDIDATE ONLY. All APIs require caller-held ScriptLock, including reads.
- * No cache, deletion, root replacement, network delivery, or runtime initialization.
- */
 function pfs_fail_(s){throw new Error('partitioned feed: '+s);}
 function pfs_assertLock_(lock){if(!lock||typeof lock.hasLock!=='function'||!lock.hasLock())pfs_fail_('ScriptLock required');}
 function pfs_config_(names,cap){
@@ -48,21 +42,15 @@ function pfs_createNode_(s,prefix,rows){
   if(rows.length)sh.getRange(2,1,rows.length,2).setValues(rows);
   SpreadsheetApp.flush();var n=pfs_node_(s,id,prefix);if(JSON.stringify(pfs_rows_(s,n))!==JSON.stringify(rows))pfs_fail_('child verification');return n;
 }
-/* Explicit provisioning only. Returns root ID; caller must save/verify it separately.
- * A provisioning error can leave an orphan. Never automatically rerun or adopt it.
- */
 function pfs_initializeExplicit_(names,capacity,lock){pfs_assertLock_(lock);var c=pfs_config_(names,capacity),s={root:'',names:c.names,cap:c.cap,lock:lock};return pfs_createNode_(s,'',[]).id;}
 function pfs_split_(s,n,rows){
   if(n.m.depth>=256)pfs_fail_('hash collision bucket exhausted');
   var buckets=[[],[]];rows.forEach(function(r){buckets[Number(pfs_key_(s,r[0]).charAt(n.m.depth))].push(r);});
   var a=pfs_createNode_(s,n.m.prefix+'0',buckets[0]),b=pfs_createNode_(s,n.m.prefix+'1',buckets[1]);
-  // Verify parent has not changed. This is not a distributed compare-and-swap.
   var current=pfs_node_(s,n.id,n.m.prefix);if(JSON.stringify(current.m)!==JSON.stringify(n.m)||JSON.stringify(pfs_rows_(s,current))!==JSON.stringify(rows))pfs_fail_('split parent changed');
   var published=pfs_meta_(s,n.id,n.m.prefix,'branch',[a.id,b.id]);
-  // NEVER catch/revert/retry this write: an exception can mean it committed.
   n.sh.getRange(1,1).setValue(JSON.stringify(published));SpreadsheetApp.flush();
   if(JSON.stringify(pfs_node_(s,n.id,n.m.prefix).m)!==JSON.stringify(published))pfs_fail_('ambiguous split publication');
-  // Parent rows are retained forever, immutable and ignored once branch published.
 }
 function pfs_put_(s,key,record){
   pfs_assertLock_(s.lock);var j=pfs_json_(record);
@@ -77,42 +65,10 @@ function pfs_update_(s,key,mutator){
   pfs_assertLock_(s.lock);if(typeof mutator!=='function')pfs_fail_('mutator');
   var before=pfs_get_(s,key);if(!before)pfs_fail_('update missing key');
   var original=pfs_json_(before.record);var next=mutator(before.record);if(next===undefined)return before;var j=pfs_json_(next);
-  // Re-resolve after callback too. Callback must not write store or release lock.
   var n=pfs_leaf_(s,key),rs=pfs_rows_(s,n);
   for(var i=0;i<rs.length;i++)if(rs[i][0]===key){if(rs[i][1]!==original)pfs_fail_('update changed');n.sh.getRange(i+2,2).setValue(j);SpreadsheetApp.flush();var got=pfs_get_(s,key);if(!got||JSON.stringify(got.record)!==j)pfs_fail_('ambiguous update');return got;}
   pfs_fail_('update disappeared');
 }
-function pfs_successor_(prefix){var i=prefix.lastIndexOf('0');return i<0?null:prefix.slice(0,i)+'1';}
-/* Find lexicographically first leaf at/after boundary, or containing boundary. */
-function pfs_seek_(s,boundary){
-  function walk(id,prefix){
-    if(prefix<boundary&&boundary.indexOf(prefix)!==0)return null;
-    var n=pfs_node_(s,id,prefix);if(n.m.type==='leaf')return n;
-    return walk(n.m.children[0],prefix+'0')||walk(n.m.children[1],prefix+'1');
-  }return walk(s.root,'');
-}
-function pfs_scan_(s,cursor,maxRecords,maxLeaves){
-  pfs_assertLock_(s.lock);if(!Number.isSafeInteger(maxRecords)||maxRecords<1||maxRecords>256||!Number.isSafeInteger(maxLeaves)||maxLeaves<1||maxLeaves>16)pfs_fail_('scan budget');
-  if(cursor!==null&&cursor!==undefined&&(!cursor||cursor.v!==2||cursor.root!==s.root||typeof cursor.prefix!=='string'||!(/^[01]{0,256}$/).test(cursor.prefix)||!Number.isSafeInteger(cursor.position)||cursor.position<0||cursor.position>s.cap||typeof cursor.nodeId!=='string'))pfs_fail_('scan cursor');
-  var boundary=cursor?cursor.prefix:'',out=[],leaves=0,c=cursor||null;
-  while(leaves<maxLeaves&&out.length<maxRecords){
-    var n=pfs_seek_(s,boundary);if(!n)return {records:out,cursor:null,done:true};
-    var rs=pfs_rows_(s,n),pos=c&&c.prefix===n.m.prefix&&c.nodeId===n.id?c.position:0;
-    if(pos>rs.length)pfs_fail_('scan position');
-    leaves++;
-    while(pos<rs.length&&out.length<maxRecords){out.push({key:rs[pos][0],record:JSON.parse(rs[pos][1]),cursor_after:{v:2,root:s.root,prefix:n.m.prefix,nodeId:n.id,position:pos+1}});pos++;}
-    if(pos<rs.length)return {records:out,cursor:{v:2,root:s.root,prefix:n.m.prefix,nodeId:n.id,position:pos},done:false};
-    boundary=pfs_successor_(n.m.prefix);if(boundary===null)return {records:out,cursor:null,done:true};
-    c={v:2,root:s.root,prefix:boundary,nodeId:'',position:0};
-  }return {records:out,cursor:c,done:false};
-}
-
-
-/* === RexControl.gs === */
-/* OFFLINE CANDIDATE. No entrypoint, credentials, storage or network provisioned.
- * Trust boundary: dependencies and context MUST be supplied by authenticated
- * server code, never deserialized from the client request. See INSTALL_RU.md.
- */
 var RexControl = (function () {
   'use strict';
   var ACTIONS = {
@@ -179,7 +135,6 @@ var RexControl = (function () {
   }
   function readProjection(q,r) {
     if (!obj(r)) return reject('read_unavailable');
-    // Never pass through unknown adapter fields, API errors, URLs or credentials.
     if (q.action === 'status.read') {
       if (!integer(r.observed_at) || typeof r.stale !== 'boolean' || !obj(r.counts) || !Array.isArray(r.held_reasons)) return reject('read_unavailable');
       var counts={};
@@ -211,8 +166,6 @@ var RexControl = (function () {
     }
     return {ok:true,state:'observed',items:items};
   }
-  // Explicit message fields only. Attachment access tokens and signed URLs are
-  // deliberately not exposed as generic message metadata.
   function projectMessage(v) {
     var out={id:v.id,target_id:v.target_id,text:v.text};
     if(own(v,'timestamp')){if(!integer(v.timestamp)||v.timestamp<0)throw Error('timestamp');out.timestamp=v.timestamp;}
@@ -236,7 +189,6 @@ var RexControl = (function () {
     try {
       if(!obj(context) || context.authenticated!==true || !ident(context.actor_id)) return reject('authentication');
       var now=d.now(), bad=validate(q,now); if(bad) return reject(bad);
-      // Load fresh server-side policy for every call. Client cannot name its role.
       var policy=d.policy.get(context.actor_id);
       if(!obj(policy) || policy.enabled!==true || ['observer','operator'].indexOf(policy.role)===-1 || !Array.isArray(policy.scopes)) return reject('authorization');
       var policySnapshot=canon(policy);
@@ -245,15 +197,11 @@ var RexControl = (function () {
       var allowed=policy.scopes.some(function(s){return obj(s) && s.bot===q.bot && s.target_id===q.target_id && Array.isArray(s.actions) && s.actions.indexOf(q.action)!==-1;});
       if(!allowed) return reject('scope');
       var digest=buildBinding(q,context.actor_id,d);
-      // Resolver must verify authenticated owner approval or a precisely scoped
-      // read grant. A caller-supplied authorization object is never accepted.
       var a=d.authorizations.getVerified(q.authorization_ref,context.actor_id);
       if(!obj(a) || a.active!==true || a.binding_hash!==digest || a.actor_id!==context.actor_id || !integer(a.expires_at) || a.expires_at<=now || (mutation && a.kind!=='owner_action_approval') || (!mutation && ['owner_action_approval','read_grant'].indexOf(a.kind)===-1)) return reject('approval');
       if(!mutation) {
         var observed=readProjection(q,d.readOnly.read(q));
         if(!observed.ok) return observed;
-        // Read results are withheld until slow storage/provider work has finished.
-        // Authentication itself belongs to the trusted server composition.
         var readPolicy=d.policy.get(context.actor_id);
         var readApproval=d.authorizations.getVerified(q.authorization_ref,context.actor_id);
         var readNow=d.now();
@@ -263,13 +211,10 @@ var RexControl = (function () {
         if(q.action==='chats.list') observed.items=observed.items.filter(function(v){return policy.scopes.some(function(s){return v.id===q.target_id && s.bot===q.bot && s.target_id===v.id && Array.isArray(s.actions) && s.actions.indexOf('chats.list')!==-1;});});
         return observed;
       }
-      // This adapter MUST atomically reserve the ID globally and durably verify
-      // the claim before created=true. It is not provided by this module.
       var claim=d.journal.claim({command_id:q.command_id,actor_id:context.actor_id,binding_hash:digest,state:'executing',issued_at:now,authorization_ref:q.authorization_ref,action:q.action,bot:q.bot,target_id:q.target_id});
       if(!obj(claim) || typeof claim.created!=='boolean' || !obj(claim.record) || claim.record.command_id!==q.command_id || claim.record.binding_hash!==digest || claim.record.actor_id!==context.actor_id) return reject('journal_conflict');
       if(!claim.created) return summary(claim.record,true);
       if(claim.record.state!=='executing') return reject('journal_invalid');
-      // Recheck revocation/expiry after claim and BEFORE the external effect.
       var again=d.authorizations.getVerified(q.authorization_ref,context.actor_id), fresh=d.policy.get(context.actor_id), effectNow=d.now();
       if(!integer(effectNow) || effectNow<now || effectNow>=q.expires_at || !again || again.active!==true || again.binding_hash!==digest || again.actor_id!==context.actor_id || again.kind!=='owner_action_approval' || !integer(again.expires_at) || again.expires_at<=effectNow || !fresh || canon(fresh)!==policySnapshot || d.policy.effectsEnabled()!==true) {
         d.journal.finish(q.command_id,digest,{state:'failed_certain',result:{}});
@@ -288,13 +233,6 @@ var RexControl = (function () {
   return {execute:execute,canonical:canon,binding:buildBinding};
 })();
 if (typeof module !== 'undefined') module.exports=RexControl;
-
-
-/* === RexControlStorage.gs === */
-/* OFFLINE: actual PFS journal/status adapter. No runtime initialization or hooks.
- * Requires unchanged PartitionedFeedStore.gs and ALL writers in one GAS project.
- * Sheets readback/ScriptLock assumptions remain platform release gates.
- */
 function rcj_fail_(m){throw new Error('rex control storage: '+m);}
 function rcj_hash_(s){return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,String(s),Utilities.Charset.UTF_8).map(function(b){return ('0'+((b+256)%256).toString(16)).slice(-2);}).join('');}
 function rcj_id_(v){return typeof v==='string'&&/^[A-Za-z0-9_.:-]{1,100}$/.test(v);}
@@ -333,13 +271,10 @@ function rcj_outcome_(action,o){
 }
 function rcj_claim_(s,input){
  if(!input||input.state!=='executing'||!rcj_id_(input.command_id))rcj_fail_('claim input');
- // Build only the allowed fields; no arbitrary client data or secrets retained.
  var r={v:1,root:s.cfg.root,generation:s.cfg.generation,command_id:input.command_id,actor_id:input.actor_id,binding_hash:input.binding_hash,state:'executing',issued_at:input.issued_at,authorization_ref:input.authorization_ref,action:input.action,bot:input.bot,target_id:input.target_id};
  rcj_record_(s,r,r.command_id);
  var key=rcj_key_('rc1',r.command_id),old=pfs_get_(s.pfs,key);
  if(old)return {created:false,record:rcj_record_(s,old.record,r.command_id)};
- // Failure after publication propagates. A later lookup sees executing and MUST
- // NOT resume sending. No claim lease expiry or reset-to-new exists.
  var saved=pfs_put_(s.pfs,key,r),read=pfs_get_(s.pfs,key);
  if(!read||!rcj_same_(saved.record,read.record))rcj_fail_('claim readback');
  rcj_record_(s,read.record,r.command_id);
@@ -373,8 +308,6 @@ function rcj_adapter_(cfg){
   finish:function(id,h,o){return rcj_withLock_(cfg,function(s){return rcj_finish_(s,id,h,o);});}
  };
 }
-/* Status snapshots are separate immutable-to-reader values. Producer publishing
- * is explicit, reviewed work; this file never scans, repairs, or opens SWQ. */
 function rcr_validate_(s,r,bot,target){
  if(!r||r.v!==1||r.root!==s.cfg.root||r.generation!==s.cfg.generation||r.bot!==bot||r.target_id!==target||!Number.isSafeInteger(r.revision)||r.revision<1||!Number.isSafeInteger(r.observed_at)||r.observed_at<0||typeof r.stale!=='boolean'||!r.counts||typeof r.counts!=='object'||Array.isArray(r.counts)||!Array.isArray(r.held_reasons))rcj_fail_('snapshot');
  var ck=Object.keys(r.counts),allowed=['pending','uncertain','quarantined','held'];
@@ -382,19 +315,6 @@ function rcr_validate_(s,r,bot,target){
  var reasons=['historical','coverage_unknown','cutover_unknown','schema_mismatch','identity_conflict','outcome_unknown','paused','storage_unavailable'];
  if(r.held_reasons.length>20||r.held_reasons.some(function(k){return reasons.indexOf(k)<0;}))rcj_fail_('snapshot reasons');
  return r;
-}
-function rcr_publish_(s,bot,target,body,expectedRevision){
- if(['max','telegram'].indexOf(bot)<0||!rcj_id_(target)||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!body)rcj_fail_('snapshot identity');
- var key=rcj_key_('rs1',bot+':'+target),found=pfs_get_(s.pfs,key);
- if(found)rcr_validate_(s,found.record,bot,target);
- if((found?found.record.revision:0)!==expectedRevision)rcj_fail_('snapshot revision conflict');
- var r={v:1,root:s.cfg.root,generation:s.cfg.generation,bot:bot,target_id:target,revision:expectedRevision+1,observed_at:body.observed_at,stale:body.stale,counts:body.counts,held_reasons:body.held_reasons};
- rcr_validate_(s,r,bot,target);
- if(found&&r.observed_at<found.record.observed_at)rcj_fail_('snapshot time regression');
- if(found)pfs_update_(s.pfs,key,function(old){if(!rcj_same_(old,found.record))rcj_fail_('snapshot changed');return r;});
- else pfs_put_(s.pfs,key,r);
- var read=pfs_get_(s.pfs,key);if(!read||!rcj_same_(read.record,r))rcj_fail_('snapshot publish readback');
- return read.record;
 }
 function rcr_statusAdapter_(cfg,now,maxAgeMs){
  rcj_cfg_(cfg);cfg={root:cfg.root,generation:cfg.generation};
@@ -409,13 +329,6 @@ function rcr_statusAdapter_(cfg,now,maxAgeMs){
   });
  }};
 }
-
-
-/* === RexControlTrust.gs === */
-/* OFFLINE contract-enforcing wrappers. NOT an authentication implementation.
- * Providers must be trusted server objects and must verify external identity /
- * approval cryptographically or via an authorized platform. No client objects.
- */
 function rct_resolvers_(providers,now){
  if(!providers||typeof providers.verifyIdentity!=='function'||typeof providers.readPolicy!=='function'||typeof providers.readApproval!=='function'||typeof providers.readEffectsEnabled!=='function'||typeof now!=='function')throw Error('rex trust providers missing');
  function copy(v){return JSON.parse(JSON.stringify(v));}
@@ -440,19 +353,10 @@ function rct_resolvers_(providers,now){
   authorizations:{getVerified:function(reference,actor){
    if(!id(reference)||!id(actor))throw Error('rex approval identity');var a=providers.readApproval(reference,actor);
    if(!a||a.verified!==true||a.reference!==reference||a.actor_id!==actor||typeof a.active!=='boolean'||typeof a.binding_hash!=='string'||!/^[a-f0-9]{64}$/.test(a.binding_hash)||!Number.isSafeInteger(a.expires_at)||['owner_action_approval','read_grant'].indexOf(a.kind)<0)throw Error('rex approval unverified');
-   // `verified` is an attestation from the trusted provider, not a JSON claim
-   // accepted from callers. These wrappers themselves prove no authenticity.
    return copy({active:a.active,actor_id:actor,binding_hash:a.binding_hash,expires_at:a.expires_at,kind:a.kind});
   }}
  };
 }
-
-
-/* === RexControlAdapters.gs === */
-/* OFFLINE / UNBOUND / DISABLED. Additive to RexControl, RexControlStorage,
- * RexControlTrust and unchanged PartitionedFeedStore. No entrypoint or transport.
- * ALL command / queue writers MUST execute in ONE GAS project. See ADDENDUM_RU.md.
- */
 function rca_obj_(v){return !!v&&typeof v==='object'&&!Array.isArray(v)&&(Object.getPrototypeOf(v)===Object.prototype||Object.getPrototypeOf(v)===null);}
 function rca_copy_(v){return JSON.parse(RexControl.canonical(v));}
 function rca_fields_(v,keys){return rca_obj_(v)&&Object.keys(v).every(function(k){return keys.indexOf(k)>=0;});}
@@ -473,9 +377,6 @@ function rcq_read_(s,bot,target){
  var found=pfs_get_(s.pfs,rcq_key_(bot,target));if(!found)throw Error('operator queue missing');
  return rcq_record_(s,found.record,bot,target);
 }
-/* Explicit OFFLINE provisioning helper. Never called by create/handle/effects.
- * Initial pause is mandatory. Failure can mean the row exists: do not auto-retry.
- */
 function rcq_initExplicit_(cfg,bot,target,lock){
  var s=rcj_open_(cfg,lock);if(['max','telegram'].indexOf(bot)<0||!rca_decimal_(target,false))throw Error('operator queue target');
  var key=rcq_key_(bot,target);if(pfs_get_(s.pfs,key))throw Error('operator queue already exists');
@@ -490,13 +391,9 @@ function rca_claim_(s,q){
  return r;
 }
 function rcq_change_(cfg,q,recheck){
- // Only this operator gate changes. Legacy consumers, group.on/appr, timers,
- // SSI/SWQ/Feed roots, pending rows and uncertain commands are never touched.
  return rcj_withLock_(cfg,function(s){
   rca_claim_(s,q);var old=rcq_read_(s,q.bot,q.target_id);
   if(old.revision!==q.expected_revision||old.revision===Number.MAX_SAFE_INTEGER)return rca_noEffect_();
-  // Storage reads may consume the approval lifetime. Revalidate immediately
-  // before the CAS write, without acquiring another lock or changing state.
   if(typeof recheck!=='function'||recheck()!==true)return rca_noEffect_();
   var next=rca_copy_(old);next.revision++;next.paused=q.action==='queue.pause';next.last_command_id=q.command_id;
   var saved=pfs_update_(s.pfs,rcq_key_(q.bot,q.target_id),function(current){if(!rcj_same_(current,old))throw Error('operator queue CAS conflict');return next;});
@@ -505,9 +402,6 @@ function rcq_change_(cfg,q,recheck){
  });
 }
 function rca_receipt_(q,response,botId){
- // The port returns raw platform response {status, body}. 200/accepted alone is
- // NOT a receipt. Any ambiguity AFTER calling it remains uncertain, including
- // rate limits and 4xx. No HTTP failure or exception triggers another send.
  if(!rca_obj_(response)||response.status!==200||!rca_obj_(response.body))return rca_unknown_();
  var body=response.body,m,id,target,sender,reply;
  if(q.bot==='telegram'){
@@ -523,8 +417,6 @@ function rca_receipt_(q,response,botId){
   reply=null;
   if(rca_obj_(m.link)&&m.link.type==='reply'&&rca_obj_(m.link.message)){
    var linked=m.link.message,flat=linked.mid,nested=rca_obj_(linked.body)?linked.body.mid:undefined;
-   // MAX documents LinkedMessage.message as MessageBody (flat mid). Retain
-   // the previously accepted shape, but reject contradictory receipts.
    if(flat!==undefined&&nested!==undefined&&flat!==nested)return rca_unknown_();
    reply=flat!==undefined?flat:nested;
   }
@@ -536,21 +428,16 @@ function rca_receipt_(q,response,botId){
 function rca_effects_(cfg,ports,botIds,recheckIdentity){
  cfg=rca_copy_(cfg);botIds=rca_copy_(botIds);
  return {execute:function(q){
-  // Core validates complete command schema and exact approval first. Repeat the
-  // small effect allowlist so direct/accidental use cannot dispatch arbitrary APIs.
   if(!q||['message.send','message.reply','queue.pause','queue.resume'].indexOf(q.action)<0||['max','telegram'].indexOf(q.bot)<0||!rca_decimal_(q.target_id,false)||!Number.isSafeInteger(q.expected_revision)||q.expected_revision<0)return rca_noEffect_();
   if(q.action==='queue.pause'||q.action==='queue.resume'){
    if(!rca_fields_(q.payload,[])||Object.keys(q.payload).length)return rca_noEffect_();
    if(recheckIdentity()!==true)return rca_noEffect_();
-   // Exceptions after entering CAS are deliberately NOT converted to no-effect.
    return rcq_change_(cfg,q,recheckIdentity);
   }
   if(!rca_fields_(q.payload,q.action==='message.reply'?['text','reply_to_id']:['text'])||typeof q.payload.text!=='string'||!q.payload.text.trim()||q.payload.text.length>4000)return rca_noEffect_();
   if(q.action==='message.reply'&&(!rcj_id_(q.payload.reply_to_id)||(q.bot==='telegram'&&(!rca_decimal_(q.payload.reply_to_id,true)||!Number.isSafeInteger(Number(q.payload.reply_to_id))))))return rca_noEffect_();
   var port=ports[q.bot],botId=botIds[q.bot];
   if(!port||!rca_decimal_(botId,true)||(q.bot==='telegram'?typeof port.sendMessage!=='function':typeof port.postMessage!=='function'))return rca_noEffect_();
-  // expected_revision is the operator dispatch gate revision for this exact bot
-  // and target. Missing state fails closed; a pause never revokes an in-flight call.
   var admitted=rcj_withLock_(cfg,function(s){rca_claim_(s,q);var gate=rcq_read_(s,q.bot,q.target_id);return !gate.paused&&gate.revision===q.expected_revision;});
   if(!admitted||recheckIdentity()!==true)return rca_noEffect_();
   var request,response;
@@ -558,19 +445,17 @@ function rca_effects_(cfg,ports,botIds,recheckIdentity){
    if(q.bot==='telegram'){
     request={chat_id:q.target_id,text:q.payload.text,link_preview_options:{is_disabled:true}};
     if(q.action==='message.reply')request.reply_parameters={message_id:Number(q.payload.reply_to_id),allow_sending_without_reply:false};
-    response=port.sendMessage(request); // ONE call; no parse_mode, trim or fallback.
+    response=port.sendMessage(request);
    }else{
     request={query:{chat_id:q.target_id,disable_link_preview:'true'},body:{text:q.payload.text}};
     if(q.action==='message.reply')request.body.link={type:'reply',mid:q.payload.reply_to_id};
-    response=port.postMessage(request); // ONE call; no format/default HTML or fallback.
+    response=port.postMessage(request);
    }
    return rca_receipt_(q,response,botId);
   }catch(ignore){return rca_unknown_();}
  }};
 }
 function rca_create_(config,providers,ports,now,readOnly){
- // These arguments are SERVER composition, never deserialized from HTTP input.
- // This package does not supply an HTTP route, credentials, verifier or grant store.
  if(!rca_obj_(config)||typeof now!=='function')throw Error('operator composition');
  var cfg=rca_copy_(config),enabled=cfg.enabled===true;
  if(!enabled)return {handle:function(){return {ok:false,state:'rejected',code:'service_disabled'};}};
@@ -580,7 +465,6 @@ function rca_create_(config,providers,ports,now,readOnly){
   if(!status||typeof status.read!=='function')throw Error('operator read composition');
  return {handle:function(request,transport){
   try{
-   // Resolver state belongs to this invocation, including its identity expiry.
    var identityExpiresAt=null,lastTime=null;
    function checkedNow(){var at=now();if(!Number.isSafeInteger(at)||at<0||(lastTime!==null&&at<lastTime))throw Error('operator clock regression');lastTime=at;return at;}
    var trusted={verifyIdentity:function(incoming){
@@ -589,7 +473,6 @@ function rca_create_(config,providers,ports,now,readOnly){
     identityExpiresAt=identity.expires_at;return identity;
    },readPolicy:providers.readPolicy,readApproval:providers.readApproval,readEffectsEnabled:providers.readEffectsEnabled};
    var trust=rct_resolvers_(trusted,checkedNow);
-   // Stable copy prevents caller-owned input changing after approval calculation.
    var q=rca_copy_(request),context=trust.authenticate(transport),started=checkedNow();
    if(!Number.isSafeInteger(started)||started<0)throw Error('operator clock');
    var originalPolicy=RexControl.canonical(trust.policy.get(context.actor_id));
@@ -599,7 +482,6 @@ function rca_create_(config,providers,ports,now,readOnly){
      var before=checkedNow();if(!Number.isSafeInteger(before)||before<started)return false;
      var freshIdentity=trust.authenticate(transport),freshPolicy=trust.policy.get(context.actor_id);
      var approval=trust.authorizations.getVerified(q.authorization_ref,context.actor_id),enabled=trust.policy.effectsEnabled(),at=checkedNow();
-     // All potentially slow provider reads happen BEFORE the final timestamp.
      return Number.isSafeInteger(at)&&at>=before&&at>=started&&at>=q.issued_at&&at<q.expires_at&&Number.isSafeInteger(identityExpiresAt)&&identityExpiresAt>at&&freshIdentity.actor_id===context.actor_id&&RexControl.canonical(freshPolicy)===originalPolicy&&enabled===true&&approval.active===true&&approval.kind==='owner_action_approval'&&approval.actor_id===context.actor_id&&approval.binding_hash===binding&&approval.expires_at>at;
     }catch(ignore){return false;}
    }
@@ -608,8 +490,6 @@ function rca_create_(config,providers,ports,now,readOnly){
      var before=checkedNow();if(!Number.isSafeInteger(before)||before<started)return false;
      var freshIdentity=trust.authenticate(transport),freshPolicy=trust.policy.get(context.actor_id);
      var approval=trust.authorizations.getVerified(q.authorization_ref,context.actor_id),at=checkedNow();
-     // One bounded final pass after storage and ALL slow provider reads. Reads
-     // accept read grants and deliberately do not depend on the effects switch.
      return Number.isSafeInteger(at)&&at>=before&&at>=started&&at>=q.issued_at&&at<q.expires_at&&Number.isSafeInteger(identityExpiresAt)&&identityExpiresAt>at&&freshIdentity.actor_id===context.actor_id&&RexControl.canonical(freshPolicy)===originalPolicy&&approval.active===true&&['owner_action_approval','read_grant'].indexOf(approval.kind)>=0&&approval.actor_id===context.actor_id&&approval.binding_hash===binding&&approval.expires_at>at;
     }catch(ignore){return false;}
    }
@@ -620,14 +500,6 @@ function rca_create_(config,providers,ports,now,readOnly){
   }catch(ignore){return {ok:false,state:'rejected',code:'dependency_unavailable'};}
  }};
 }
-
-
-/* === RexControlHttpPorts.gs === */
-/* CANDIDATE, NOT WIRED. Server-only composition for RexControlAdapters.
- * No endpoint, no authentication/approval provider, no init, no retry.
- * Creating this object performs no network requests or credential reads.
- * Call only from the verified single executor AFTER RexControl authorization.
- */
 function rch_createPorts_(config,fetchOnce,readToken) {
  function fail(){throw Error('operator transport unavailable');}
  function object(v){return v&&typeof v==='object'&&!Array.isArray(v);}
@@ -638,7 +510,7 @@ function rch_createPorts_(config,fetchOnce,readToken) {
  var c=JSON.parse(JSON.stringify(config));
  if(c.enabled!==true) return {telegram:{sendMessage:fail},max:{postMessage:fail}};
  if(['https://platform-api.max.ru','https://platform-api2.max.ru'].indexOf(c.max_origin)<0||!object(c.allowed_targets)||!['telegram','max'].every(function(k){return Array.isArray(c.allowed_targets[k])&&c.allowed_targets[k].length<=100&&c.allowed_targets[k].every(id);}))fail();
- if(c.max_owner_dialog!==undefined&&(!keys(c.max_owner_dialog,['chat_id','user_id'])||Object.keys(c.max_owner_dialog).length!==2||c.max_owner_dialog.chat_id!=='678987782'||c.max_owner_dialog.user_id!=='140426852'||c.allowed_targets.max.indexOf(c.max_owner_dialog.chat_id)<0))fail();
+ if(c.max_owner_dialog!==undefined&&(!keys(c.max_owner_dialog,['chat_id','user_id'])||Object.keys(c.max_owner_dialog).length!==2||c.max_owner_dialog.chat_id!=='900000092'||c.max_owner_dialog.user_id!=='900000082'||c.allowed_targets.max.indexOf(c.max_owner_dialog.chat_id)<0))fail();
  function allowed(bot,target){return id(target)&&c.allowed_targets[bot].indexOf(target)>=0;}
  function post(bot,url,body,headers){
   var response,raw;
@@ -674,14 +546,6 @@ function rch_createPorts_(config,fetchOnce,readToken) {
   }}
  };
 }
-
-
-/* === RexControlBridge.gs === */
-/* Additive single-project bridge. No doPost override and no auto-enable.
- * Dispatch only op=rexctl to rexctl_handleEnvelope_(parsedBody).
- * Gateway authenticates the assistant and signs with its actor-specific key.
- * All state and gateway keys remain in Script Properties; no secrets in output.
- */
 var RXB_ACTIONS_=['status.read','chats.list','messages.read','groups.list','message.send','message.reply','queue.pause','queue.resume'];
 var RXB_OWNER_='user1@example.org';
 function rxb_fail_(){throw Error('control unavailable');}
@@ -710,7 +574,7 @@ function rxb_policy_(p,c,actor,q){
  v=rxb_clone_(v);
  if(c.max_read_all_groups===true&&q&&q.bot==='max'){
   if(q.action==='groups.list'&&q.target_id==='max-groups')v.scopes.push({bot:'max',target_id:'max-groups',actions:['groups.list']});
-  else if(['chats.list','messages.read'].indexOf(q.action)>=0&&q.target_id!=='678987782'&&rxb_maxKnown_(q.target_id))v.scopes.push({bot:'max',target_id:q.target_id,actions:[q.action]});
+  else if(['chats.list','messages.read'].indexOf(q.action)>=0&&q.target_id!=='900000092'&&rxb_maxKnown_(q.target_id))v.scopes.push({bot:'max',target_id:q.target_id,actions:[q.action]});
  }
  return v;
 }
@@ -726,7 +590,6 @@ function rxb_credentials_(p,c,bot){
  }else rxb_token_(p,bot);
 }
 function rxb_telegramOnce_(){rxb_fail_();}
-
 function rxb_envelope_(e,c,keys,now){
  if(!rxb_exact_(e,['op','version','actor_id','issuer_id','issued_at','expires_at','nonce','request','signature'])||e.op!=='rexctl'||e.version!=='rex-gateway-v1'||['rex','claude'].indexOf(e.actor_id)<0||!rxb_id_(e.issuer_id)||!rxb_id_(e.nonce)||!Number.isSafeInteger(e.issued_at)||!Number.isSafeInteger(e.expires_at)||e.issued_at>now+5000||e.expires_at<=now||e.expires_at<=e.issued_at||e.expires_at-e.issued_at>60000)rxb_fail_();
  if(!c.principals.some(function(x){return x.actor_id===e.actor_id&&x.issuer_id===e.issuer_id;}))rxb_fail_();
@@ -772,26 +635,17 @@ function rexctl_handleEnvelope_(envelope){
   rxb_envelope_(e,c,rxb_json_(p,'REXCTL_GATEWAY_KEYS_V1'),clock());
   var policy=rxb_policy_(p,c,e.actor_id,e.request);if(!rxb_scope_(policy,e.request))rxb_fail_();
   if(e.request.bot==='telegram'&&c.telegram_mode==='legacy_bridge'&&['message.send','message.reply'].indexOf(e.request.action)>=0)rxb_fail_();
-  // Validate live credentials before the durable nonce reservation; never print them.
   rxb_credentials_(p,c,e.request.bot);
   var providers=rxb_providers_(p,c,e,clock);
   providers.readApproval(e.request.authorization_ref,e.actor_id);
-  var ports=rch_createPorts_({enabled:true,max_origin:c.max_origin,allowed_targets:c.allowed_targets,max_owner_dialog:e.request.bot==='max'&&e.request.target_id==='678987782'?rxb_ownerMaxDialog_(p,c):undefined},function(url,options){return UrlFetchApp.fetch(url,options);},function(bot){return rxb_token_(p,bot);});
+  var ports=rch_createPorts_({enabled:true,max_origin:c.max_origin,allowed_targets:c.allowed_targets,max_owner_dialog:e.request.bot==='max'&&e.request.target_id==='900000092'?rxb_ownerMaxDialog_(p,c):undefined},function(url,options){return fm_fetch_(url,options);},function(bot){return rxb_token_(p,bot);});
   if(c.telegram_mode==='legacy_bridge')ports.telegram={sendMessage:function(input){return rxb_telegramOnce_();}};
-  var reads=rxb_reads_(c,p,clock,function(url,options){return UrlFetchApp.fetch(url,options);});
+  var reads=rxb_reads_(c,p,clock,function(url,options){return fm_fetch_(url,options);});
   var server=rca_create_({enabled:true,journal:c.journal,bot_ids:c.bot_ids,principals:c.principals,status_max_age_ms:60000},providers,ports,clock,reads);
   rxb_claimNonce_(p,e,clock);
   return server.handle(e.request,e);
  }catch(ignore){return {ok:false,state:'rejected',code:'control_unavailable'};}
 }
-
-
-/* === RexControlMaxGroups.gs === */
-/* MAX read scope follows the event-derived registry plus live membership.
- * The registry is not proof of current membership and on/appr govern forwarding,
- * not permission to read. Never infer membership from those automation flags.
- * This module does not alter groups, subscriptions, operator gates or sends.
- */
 function rxb_maxRegistry_(){
  if(typeof mx_groups!=='function')rxb_fail_();
  var groups=mx_groups();if(!rxb_obj_(groups)||Object.keys(groups).length>10000)rxb_fail_();
@@ -806,7 +660,7 @@ function rxb_requestTarget_(c,q){
  if(q.action==='groups.list')return c.max_read_all_groups===true&&q.bot==='max'&&q.target_id==='max-groups';
  if(!rxb_target_(q.target_id))return false;
  if(c.allowed_targets[q.bot].indexOf(q.target_id)>=0)return true;
- return c.max_read_all_groups===true&&q.bot==='max'&&['chats.list','messages.read'].indexOf(q.action)>=0&&q.target_id!=='678987782'&&rxb_maxKnown_(q.target_id);
+ return c.max_read_all_groups===true&&q.bot==='max'&&['chats.list','messages.read'].indexOf(q.action)>=0&&q.target_id!=='900000092'&&rxb_maxKnown_(q.target_id);
 }
 function rxb_maxMembership_(c,p,target,fetchOnce){
  if(!rxb_target_(target))rxb_fail_();
@@ -822,7 +676,7 @@ function rxb_maxMembership_(c,p,target,fetchOnce){
 }
 function rxb_maxGroupPage_(c,p,q,fetchOnce){
  if(c.max_read_all_groups!==true||q.bot!=='max'||q.target_id!=='max-groups'||!rxb_obj_(q.payload)||!Number.isSafeInteger(q.payload.limit)||q.payload.limit<1||q.payload.limit>10||(q.payload.after_id!==undefined&&!rxb_target_(q.payload.after_id)))rxb_fail_();
- var groups=rxb_maxRegistry_(),ids=Object.keys(groups).filter(function(id){return rxb_target_(id)&&id!=='678987782';}).sort();
+ var groups=rxb_maxRegistry_(),ids=Object.keys(groups).filter(function(id){return rxb_target_(id)&&id!=='900000092';}).sort();
  var remaining=ids.filter(function(id){return q.payload.after_id===undefined||id>q.payload.after_id;}),page=remaining.slice(0,q.payload.limit),items=[];
  page.forEach(function(id){
   var member=rxb_maxMembership_(c,p,id,fetchOnce);if(!member)return;
@@ -831,10 +685,6 @@ function rxb_maxGroupPage_(c,p,q,fetchOnce){
  });
  return {items:items,next_after:remaining.length>page.length?page[page.length-1]:null,inventory_source:'event_registry',complete_inventory:false};
 }
-
-
-/* === RexControlReadPorts.gs === */
-/* Only owner-configured exact targets. No portal reads and no Telegram history. */
 function rxb_reads_(c,p,clock,fetchOnce){
  function id(v){if(typeof v==='number'&&!Number.isSafeInteger(v))rxb_fail_();var s=String(v);if(!rxb_target_(s))rxb_fail_();return s;}
  function get(url,headers){var r=fetchOnce(url,{method:'get',headers:headers,followRedirects:false,muteHttpExceptions:true,validateHttpsCertificates:true});if(r.getResponseCode()!==200)rxb_fail_();var s=r.getContentText();if(typeof s!=='string'||s.length>262144)rxb_fail_();var v=JSON.parse(s);if(!rxb_obj_(v))rxb_fail_();return v;}
@@ -859,8 +709,6 @@ function rxb_reads_(c,p,clock,fetchOnce){
    if(typeof title!=='string'||!title||title.length>200)rxb_fail_();if(checkMembership&&!rxb_maxMembership_(c,p,q.target_id,fetchOnce))rxb_fail_();return {items:[{id:q.target_id,title:title}]};
   }
   if(q.action==='messages.read'&&q.bot==='max'){
-   // Raw documented MAX millisecond bounds; this is not a lossless cursor.
-   // Same-timestamp boundaries can overlap: consumers must deduplicate by mid.
    if(q.payload.before_id!==undefined)rxb_fail_();
    var query='';['from','to'].forEach(function(k){if(q.payload[k]!==undefined){if(!Number.isSafeInteger(q.payload[k])||q.payload[k]<0)rxb_fail_();query+='&'+k+'='+q.payload[k];}});
    data=get(c.max_origin+'/messages?chat_id='+encodeURIComponent(q.target_id)+'&count='+q.payload.limit+query,{Authorization:token});
@@ -886,10 +734,6 @@ function rxb_reads_(c,p,clock,fetchOnce){
   rxb_fail_();
  }};
 }
-
-
-/* === RexControlOwner.gs === */
-/* Editor-only operations. No remotely dispatched approval or enable route. */
 function rxb_owner_(){if(Session.getActiveUser().getEmail()!==RXB_OWNER_||Session.getEffectiveUser().getEmail()!==RXB_OWNER_)rxb_fail_();}
 function rexctl_inspectSetup(){
  rxb_owner_();var p=PropertiesService.getScriptProperties(),groups=[],tg=[],maxToken=false,tgToken=false,legacy=false,configured=false;
@@ -897,7 +741,6 @@ function rexctl_inspectSetup(){
  try{rxb_token_(p,'telegram');tgToken=true;}catch(ignore){}
  try{rxb_credentials_(p,{telegram_mode:'legacy_bridge'},'telegram');legacy=true;}catch(ignore){}
  if(typeof mx_groups==='function'){var source=mx_groups();Object.keys(source).forEach(function(id){var g=source[id];if(rxb_target_(id)&&g)groups.push({id:id,title:String(g.title||'').slice(0,200)});});}
- // Read raw existing registry only; never call tgUsers_(), which can repair state.
  try{var users=JSON.parse(p.getProperty('tg_users')||'{}');Object.keys(users).forEach(function(k){var u=users[k];if(u&&rxb_target_(String(u.chat||''))&&!tg.some(function(v){return v.id===String(u.chat);}))tg.push({id:String(u.chat),title:String(u.name||u.first_name||u.username||'').slice(0,200)});});}catch(ignore){}
  try{rxb_config_(p,false);configured=true;}catch(ignore){}
  var out={owner_verified:true,configured:configured,max_token_present:maxToken,telegram_token_present:tgToken,telegram_legacy_bridge_ready:legacy,max_eligible_targets:groups,max_inventory_source:'event_registry',max_membership_verified:false,telegram_local_known_targets:tg,shared_control_enabled:false};
@@ -937,7 +780,6 @@ function rexctl_approveExactCommand(actor,command){
  var hash=RexControl.binding(q,actor,{sha256:rcj_hash_}),a={reference:q.authorization_ref,actor_id:actor,active:true,binding_hash:hash,kind:'owner_action_approval',created_at:now,expires_at:q.expires_at,approved_by:RXB_OWNER_},key='REXCTL_APPROVAL_'+q.authorization_ref;
  var lock=LockService.getScriptLock();if(!lock.tryLock(2000))rxb_fail_();
  try{if(p.getProperty(key)!==null)rxb_fail_();var all=p.getProperties(),count=0;var expired=[];Object.keys(all).forEach(function(k){if(k.indexOf('REXCTL_APPROVAL_')===0){var prior;try{prior=JSON.parse(all[k]);}catch(ignore){rxb_fail_();}if(!rxb_obj_(prior)||!Number.isSafeInteger(prior.expires_at)||prior.expires_at<0)rxb_fail_();if(prior.expires_at<=now)expired.push(k);else count++;}});if(count>=32)rxb_fail_();expired.forEach(function(k){p.deleteProperty(k);if(p.getProperty(k)!==null)rxb_fail_();});p.setProperty(key,JSON.stringify(a));if(p.getProperty(key)!==JSON.stringify(a))rxb_fail_();}finally{lock.releaseLock();}
- // This exact command/hash is reviewable; no bot token or gateway key is exposed.
  return {ok:true,actor_id:actor,command:q,binding_hash:hash,expires_at:a.expires_at};
 }
 function rexctl_setEnabled(enabled,effects){
@@ -947,8 +789,6 @@ function rexctl_setEnabled(enabled,effects){
  try{if(RexControl.canonical(c)!==RexControl.canonical(rxb_config_(p,false)))rxb_fail_();if(enabled){var s=rcj_open_(c.journal,lock);['max','telegram'].forEach(function(bot){c.allowed_targets[bot].forEach(function(target){rcq_read_(s,bot,target);});});}c.enabled=enabled;c.effects_enabled=effects;p.setProperty('REXCTL_CONFIG_V1',JSON.stringify(c));if(p.getProperty('REXCTL_CONFIG_V1')!==JSON.stringify(c))rxb_fail_();}finally{lock.releaseLock();}
  return {ok:true,enabled:enabled,effects_enabled:effects};
 }
-
-/* Explicit owner-only switch. Does not enable sends or change forwarding flags. */
 function rexctl_setMaxGroupReadEnabled(enabled){
  rxb_owner_();if(typeof enabled!=='boolean')rxb_fail_();var p=PropertiesService.getScriptProperties(),c=rxb_config_(p,false),snapshot=RexControl.canonical(c);
  if(enabled){rxb_maxRegistry_();rxb_credentials_(p,c,'max');}
@@ -956,13 +796,7 @@ function rexctl_setMaxGroupReadEnabled(enabled){
  try{if(RexControl.canonical(rxb_config_(p,false))!==snapshot)rxb_fail_();c.max_read_all_groups=enabled;p.setProperty('REXCTL_CONFIG_V1',JSON.stringify(c));if(p.getProperty('REXCTL_CONFIG_V1')!==JSON.stringify(c))rxb_fail_();}finally{lock.releaseLock();}
  return {ok:true,max_read_all_groups:enabled,outbound_targets_unchanged:true};
 }
-
-
-/* === RexOwnerMaxDialog.gs === */
-/* Exact owner dialog provisioning. No messages, schedules, group changes or
- * existing gate resets. Route is a separate property so published webhook v10
- * keeps its existing strict REXCTL_CONFIG_V1 schema. */
-var RXOM_CHAT_='678987782',RXOM_USER_='140426852',RXOM_BOT_='539375202';
+var RXOM_CHAT_='900000092',RXOM_USER_='900000082',RXOM_BOT_='900000085';
 var RXOM_ROUTE_='REXCTL_OWNER_MAX_DIALOG_ROUTE_V1',RXOM_STAGE_='REXCTL_OWNER_MAX_DIALOG_STAGE_V1';
 function rxb_ownerMaxDialog_(p,c){
  var v=rxb_json_(p,RXOM_ROUTE_);
@@ -971,7 +805,7 @@ function rxb_ownerMaxDialog_(p,c){
 }
 function rxom_evidence_(p,c){
  var r=rxb_json_(p,'REX_REPORT_COMMERCIAL_MAX_20261108');
- if(p.getProperty('OWNER_UID')!==RXOM_USER_||c.bot_ids.max!==RXOM_BOT_||r.kind!=='owner_exact_report_v1'||r.command_id!=='report-commercial-max-20261108-timur'||r.state!=='succeeded'||r.target_user_id!==RXOM_USER_||r.bot_id!==RXOM_BOT_||r.recipient_chat_id!==RXOM_CHAT_||r.recipient_user_id!==RXOM_USER_||!rxb_id_(r.platform_message_id))rxb_fail_();
+ if(p.getProperty('OWNER_UID')!==RXOM_USER_||c.bot_ids.max!==RXOM_BOT_||r.kind!=='owner_exact_report_v1'||r.command_id!=='report-commercial-max-20261108-employee4'||r.state!=='succeeded'||r.target_user_id!==RXOM_USER_||r.bot_id!==RXOM_BOT_||r.recipient_chat_id!==RXOM_CHAT_||r.recipient_user_id!==RXOM_USER_||!rxb_id_(r.platform_message_id))rxb_fail_();
  return r;
 }
 function rxom_gateSnapshot_(store,targets){
@@ -1024,11 +858,6 @@ function rxom_resumeNewGate_(){
  stage.state='ready';stage.at=Date.now();p.setProperty(RXOM_STAGE_,JSON.stringify(stage));if(p.getProperty(RXOM_STAGE_)!==JSON.stringify(stage))rxb_fail_();
  return rexctl_ownerMaxDialogStatus();
 }
-
-
-/* Manual editor helpers. The underlying operation verifies the real owner.
- * No group forwarding/autonomy, outbound target, token or trigger is changed.
- */
 function rexctl_enableAllMaxGroupReads(){
  var result=rexctl_setMaxGroupReadEnabled(true);console.log(JSON.stringify(result));return result;
 }

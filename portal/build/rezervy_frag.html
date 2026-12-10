@@ -112,6 +112,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   <a class="back" href="stock.html">Склад</a>
   <div id="rzView"></div>
 </main>
+<script src="assets/metrics.js"></script><!-- 10.12.2026: общая пометка «данные устарели» (T14M.staleTag) -->
 <script id="rz-data" type="application/json">__REZERVY__</script>
 <script id="rz-ctl" type="application/json">__REZCTL__</script>
 <script id="rz-rep" type="application/json">__REZREP__</script>
@@ -121,15 +122,17 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   var D = {}; try { D = JSON.parse(document.getElementById('rz-data').textContent); } catch (e) { D = {}; }
   var CITIES = D.cities || [], BANDS = D.bands || [];
   var C = null; try { C = JSON.parse(document.getElementById('rz-ctl').textContent); } catch (e) { C = null; }
-  if (C && !C.mgrs) C = null;
+  /* ревью 10.12: нет deadlines / b1 / b2 у менеджера — пустые значения, а не пустая страница */
+  function normC(c) { if (!c || !Array.isArray(c.mgrs)) return null; c.deadlines = c.deadlines || {}; c.mgrs.forEach(function (m) { ['b1', 'b2'].forEach(function (k) { var b = m[k] = m[k] || {}; ['n', 'q', 'open', 'ans', 'ok'].forEach(function (f) { b[f] = +b[f] || 0; }); }); m.m = String(m.m == null ? '' : m.m); }); return c; }
+  C = normC(C);
   var P = null; try { P = JSON.parse(document.getElementById('rz-rep').textContent); } catch (e) { P = null; }
   if (P && !P.summary) P = null;
   var PTAB = 'again', PALL = {};
   /* «сейчас» по МСК; для проверки можно открыть страницу с ?now=2026-12-07T14:00 */
   function nowMs() { var q = /[?&]now=([^&#]+)/.exec(location.search), t = q ? Date.parse(decodeURIComponent(q[1]) + (/[zZ+]|-\d\d:?\d\d$/.test(decodeURIComponent(q[1])) ? '' : '+03:00')) : NaN; return isNaN(t) ? Date.now() : t; }
-  function dl(s) { return Date.parse(String(s).replace(' ', 'T') + ':00+03:00'); }
+  function dl(s) { var x = String(s == null ? '' : s).replace(' ', 'T'); return /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(x) ? Date.parse((x.length === 16 ? x + ':00' : x) + '+03:00') : NaN; }
   var DOW = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
-  function dlMs(ms) { var d = new Date(ms + 3 * 3600000); return DOW[d.getUTCDay()] + ' ' + String(d.getUTCDate()).padStart(2, '0') + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') + ' ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
+  function dlMs(ms) { if (isNaN(ms)) return '—'; var d = new Date(ms + 3 * 3600000); return DOW[d.getUTCDay()] + ' ' + String(d.getUTCDate()).padStart(2, '0') + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') + ' ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
   function dlTxt(s) { return dlMs(dl(s)); }
   function left(ms) { var m = Math.round(ms / 60000), a = Math.abs(m), d = Math.floor(a / 1440), h = Math.floor(a % 1440 / 60), mm = a % 60; return (d ? d + ' д ' : '') + (h ? h + ' ч' : (d ? '' : mm + ' мин')); }
   /* свод: по каждому менеджеру — просрочено / ждём / ответили / принято */
@@ -139,7 +142,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
       var r = {m: m.m, b1: m.b1, b2: m.b2, late: 0, open: 0, ans: 0, ok: 0, due: null};
       [['b1', C.deadlines.B1], ['b2', C.deadlines.B2]].forEach(function (c) {
         var b = m[c[0]], t = dl(c[1]); r.open += b.open; r.ans += b.ans; r.ok += b.ok;
-        if (b.open > 0) { if (now > t) { r.late += b.open; if (!r.lateFrom || t < r.lateFrom) r.lateFrom = t; R.lateQ += b.q * b.open / (b.n || 1); } else if (r.due === null || t < r.due) r.due = t; }
+        if (b.open > 0 && !isNaN(t)) { if (now > t) { r.late += b.open; if (!r.lateFrom || t < r.lateFrom) r.lateFrom = t; R.lateQ += b.q * b.open / (b.n || 1); } else if (r.due === null || t < r.due) r.due = t; }
       });
       r.dueTxt = r.late ? 'с ' + dlMs(r.lateFrom) : r.due ? dlMs(r.due) : '—';
       r.n = m.b1.n + m.b2.n; r.q = m.b1.q + m.b2.q;
@@ -200,19 +203,22 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   }
   function repPage() {
     var h = '<h1>Повторные резервы за ноябрь</h1><p class="lead">Что повторяется в резервах за период ' + esc(P.period) + ': снятые и поставленные снова, дубли, частые постановки и резервы старше 30 дней.</p>';
-    h += '<p class="meta">Данные 1С на ' + esc(P.asof) + ' · ' + esc(P.src) + '</p><div class="rp-sum">';
+    h += '<p class="meta">Данные 1С на ' + esc(P.asof) + ' · ' + esc(P.src) + '' + rzStale(P.asof) + '</p><div class="rp-sum">';
     (P.summary || []).forEach(function (l, i) { var sub = /^\s+/.test(l); h += '<p class="' + (sub ? 'sub' : i === 0 ? 'first' : '') + '">' + esc(l.replace(/^\s+•?\s*/, sub ? '• ' : '')) + '</p>'; });
     h += '</div><div class="tabs" role="tablist" aria-label="Повторные резервы">';
     PTABS.forEach(function (t) { h += '<button type="button" role="tab" aria-selected="' + (t[0] === PTAB) + '" data-tab="' + t[0] + '">' + t[1] + '<span>' + (P[t[0]] ? n(P[t[0]].rows.length) : 0) + '</span></button>'; });
     h += '</div><div role="tabpanel">' + repTable(PTAB) + '</div>';
     return h;
   }
-  var SLUG = {'Рязань': 'ryazan', 'Москва (Денежниково)': 'moskva', 'Краснодар': 'krasnodar', 'Сотрудник8 Имя3': 'nn', 'Самара': 'samara', 'Екатеринбург': 'ekb', 'Симферополь': 'simf'};
+  var SLUG = {'Рязань': 'ryazan', 'Москва (Денежниково)': 'moskva', 'Краснодар': 'krasnodar', 'Нижний Новгород': 'nn', 'Самара': 'samara', 'Екатеринбург': 'ekb', 'Симферополь': 'simf'};
   var V = document.getElementById('rzView'), BACK = document.querySelector('#rz > .back');
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function n(x) { return Math.round(+x || 0).toLocaleString('ru-RU').replace(/ /g, ' '); }
   function pct(a, b) { return b ? Math.round(a / b * 100) : 0; }
+  function rzStale(a) { /* 10.12.2026, решение Т. В.: «данные от ДД.ММ — устарели» после 3 рабочих дней (T14M.staleTag) */ try { var m = /(\d\d)\.(\d\d)\.(\d{4})/.exec(String(a || '')), d = m ? m[3] + '-' + m[2] + '-' + m[1] : String(a || '').slice(0, 10); var t = window.T14M && T14M.staleTag ? T14M.staleTag(d) : ''; return t ? ' ' + t : ''; } catch (e) { return ''; } }
   function dt(s) { return s ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(2, 4) : ''; }
+  function pl(k, a, b, c) { k = Math.abs(+k || 0); return k % 10 === 1 && k % 100 !== 11 ? a : (k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 10 || k % 100 >= 20)) ? b : c; }
+  function slug(c) { return SLUG[c.name] || 'g' + CITIES.indexOf(c); }
   function skl(k) { return k % 10 === 1 && k % 100 !== 11 ? 'склад' : (k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 10 || k % 100 >= 20)) ? 'склада' : 'складов'; }
   function bar(t, scale) {
     var tot = scale || t.ost || 1, w = function (v) { return (Math.max(v, 0) / tot * 100).toFixed(2) + '%'; }, fresh = t.rez - t.old;
@@ -224,10 +230,10 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     var T = {ost: 0, rez: 0, free: 0, old: 0};
     CITIES.forEach(function (c) { for (var k in T) T[k] += c.tot[k]; });
     var h = '<h1>Склады по городам</h1><p class="lead">В резерве ' + n(T.rez) + ' шт., из них <b>' + n(T.old) + ' шт. (' + pct(T.old, T.rez) + '%) висят дольше 3 суток</b>. На складах всего ' + n(T.ost) + ' шт., свободно ' + n(T.free) + '. Нажмите на город — внутри все его склады.</p>';
-    h += '<p class="meta">Данные 1С на ' + esc(D.asof) + ' · склады материалов не входят</p>' + ctlTile() + repTile() + legend() + '<div class="grid">';
+    h += '<p class="meta">Данные 1С на ' + esc(D.asof) + ' · склады материалов не входят' + rzStale(D.asof) + '</p>' + ctlTile() + repTile() + legend() + '<div class="grid">';
     CITIES.forEach(function (c) {
       var t = c.tot;
-      h += '<a class="city" href="#' + SLUG[c.name] + '"><div class="top"><h3>' + esc(c.name) + '</h3><span class="n">' + c.whs.length + ' ' + skl(c.whs.length) + '</span></div>';
+      h += '<a class="city" href="#' + slug(c) + '"><div class="top"><h3>' + esc(c.name) + '</h3><span class="n">' + c.whs.length + ' ' + skl(c.whs.length) + '</span></div>';
       h += '<div class="big">' + n(t.ost) + ' <small>шт. на складах</small></div>' + bar(t);
       h += '<div class="kv"><div><b>' + n(t.rez) + '</b><span>в резерве</span></div><div class="ol"><b>' + n(t.old) + '</b><span>резерв &gt; 3 сут</span></div><div><b>' + n(t.free) + '</b><span>свободно</span></div></div>';
       if (t.nostock > 0) h += '<div class="al">Ещё ' + n(t.nostock) + ' шт. в резерве без товара на складе — ошибка 1С</div>';
@@ -243,7 +249,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     var t = c.tot, mx = Math.max.apply(null, c.whs.map(function (w) { return w.ost; }).concat([1]));
     var z = function (v) { return v ? n(v) : '<span class="z">—</span>'; };
     var h = '<h1>' + esc(c.name) + '</h1><p class="lead">' + c.whs.length + ' ' + skl(c.whs.length) + '. ' + (t.old ? 'Дольше 3 суток в резерве <b>' + n(t.old) + ' шт.</b> — ' + pct(t.old, t.rez) + '% резерва.' : 'Резервов дольше 3 суток нет.') + (t.nostock ? ' Ещё ' + n(t.nostock) + ' шт. в резерве без товара на складе.' : '') + '</p>';
-    h += '<p class="meta">Данные 1С на ' + esc(D.asof) + '</p>';
+    h += '<p class="meta">Данные 1С на ' + esc(D.asof) + '' + rzStale(D.asof) + '</p>';
     h += '<div class="sum"><div><b>' + n(t.ost) + '</b><span>на складах, шт.</span></div><div><b>' + n(t.rez) + '</b><span>в резерве</span></div><div class="ol"><b>' + n(t.old) + '</b><span>резерв &gt; 3 суток</span></div><div><b>' + n(t.free) + '</b><span>свободно</span></div></div>' + bar(t) + legend();
     h += '<p class="h">Склады</p><div class="tw"><table><thead><tr><th>Склад</th><th>На складе</th><th>В резерве</th><th>из них &gt; 3 сут</th><th>Свободно</th><th>Резерв по срокам, сут</th><th>Резерв без товара</th><th>Минус-остатки</th></tr></thead><tbody>';
     c.whs.forEach(function (w) {
@@ -254,7 +260,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     h += '<div class="lg">' + BANDS.map(function (b, i) { return '<span><i class="b' + i + '"></i>' + esc(b) + '</span>'; }).join('') + '</div>';
     if (c.old_n) {
       h += '<p class="h">Резерв дольше 3 суток: кто держит</p><div class="two"><div class="list">';
-      (c.holders || []).forEach(function (x) { h += '<div class="row"><div>' + esc(x[0]) + '<small>' + x[3] + ' ' + (x[3] === 1 ? 'заказ' : 'заказов') + ' · самый старый ' + x[2] + ' сут</small></div><b>' + n(x[1]) + ' шт.</b></div>'; });
+      (c.holders || []).forEach(function (x) { h += '<div class="row"><div>' + esc(x[0]) + '<small>' + x[3] + ' ' + pl(x[3], 'заказ', 'заказа', 'заказов') + ' · самый старый ' + x[2] + ' сут</small></div><b>' + n(x[1]) + ' шт.</b></div>'; });
       h += '</div><div class="list">';
       (c.big || []).forEach(function (x) { h += '<div class="row"><div>' + esc(x[4]) + ' <small>' + esc(x[5]) + '</small><small>' + esc(x[0]) + ' · ' + esc(x[1]) + ' от ' + dt(x[2]) + ' · склад «' + esc(x[7]) + '»</small></div><b>' + n(x[6]) + ' шт. · ' + x[3] + ' сут</b></div>'; });
       h += '</div></div><p class="meta">Слева — держатели по сумме; справа — ' + (c.big || []).length + ' самых крупных резервов из ' + c.old_n + '.</p>';
@@ -262,7 +268,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     return h;
   }
   function render(noScroll) {
-    var s = location.hash.slice(1), c = CITIES.filter(function (x) { return SLUG[x.name] === s; })[0], k = s === 'kontrol' && C, q = s === 'povtory' && P;
+    var s = location.hash.slice(1), c = CITIES.filter(function (x) { return slug(x) === s; })[0], k = s === 'kontrol' && C, q = s === 'povtory' && P;
     V.innerHTML = k ? ctl() : q ? repPage() : c ? city(c) : home();
     if (BACK) { BACK.href = c || k || q ? '#' : 'stock.html'; BACK.textContent = c || k || q ? 'Все города' : 'Склад'; }
     if (!noScroll) window.scrollTo(0, 0);
@@ -274,6 +280,6 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   });
   window.addEventListener('hashchange', function () { render(); }); render();
   /* свежий свод без пересборки страницы: если рядом лежит rezctl.json (его кладёт задача после обновления tracker.json) — подхватываем */
-  if (C && C.live) try { fetch('rezctl.json', {cache: 'no-store'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j && j.mgrs && JSON.stringify(j) !== JSON.stringify(C)) { C = j; render(true); } }).catch(function () {}); } catch (e) {}
+  if (C && C.live) try { fetch('rezctl.json', {cache: 'no-store'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j && j.mgrs && JSON.stringify(normC(j)) !== JSON.stringify(C)) { C = j; render(true); } }).catch(function () {}); } catch (e) {}
 })();
 </script>

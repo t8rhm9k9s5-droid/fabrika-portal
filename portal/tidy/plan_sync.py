@@ -9,10 +9,13 @@ a = p.index('const DATA=') + 11; D, e = json.JSONDecoder().raw_decode(p[a:]); ol
 B3 = {b['k']: b for b in site['buildings']}; B2 = D['b']; L0 = D['loc0']; ms = D['geo']['ms']; rep = []
 sv = lambda pt: [round(pt[0] - L0[0], 2), round(L0[1] - pt[1], 2)]                       # локальные метры 3D → координаты плана
 msk = lambda q: [round(ms[0][0] * q[0] + ms[0][1] * q[1] + ms[0][2], 2), round(ms[1][0] * q[0] + ms[1][1] * q[1] + ms[1][2], 2)]
+ll = D['geo']['ll']   # локальные метры плана → широта, долгота (как llAt на странице)
+cll = lambda pts: [round(ll[i][0] * sum(q[0] for q in pts) / len(pts) + ll[i][1] * sum(q[1] for q in pts) / len(pts) + ll[i][2], 6) for i in (0, 1)]
 dpath = lambda pts: 'M' + ' L'.join('%.2f %.2f' % (x, y) for x, y in pts) + ' Z'
 def card(k):
     b = B3[k]; pts = [sv(q) for q in b['poly']]
     c = {'name': b['name'], 'src': b.get('src'), 'zones': b.get('zones') or [], 'area': b.get('area'), 'lat': b.get('lat'), 'lon': b.get('lon'), 'corners': [msk(q) for q in pts], 'poly': pts, 'cad': b.get('cad') or []}
+    if c['lat'] is None or c['lon'] is None: c['lat'], c['lon'] = cll(pts)   # 10.12.2026 (ревью P4-17): у объекта модели нет координат — центр контура
     for f in ('note', 'lit', 'spec', 'kind', 'parent'):
         if b.get(f) is not None: c[f] = b[f]
     return c

@@ -68,11 +68,11 @@ from pypdf._cmap import get_encoding
 from pypdf.generic import ArrayObject, ByteStringObject, FloatObject, NameObject, NumberObject, TextStringObject
 
 CATALOGS = {
-    'REDACTED_HEX_20',
-    'REDACTED_HEX_21',
+    'REDACTED_HEX_18',
+    'REDACTED_HEX_19',
 }
-CHAIRS = 'REDACTED_HEX_22'
-PRODUCTION = 'REDACTED_HEX_23'
+CHAIRS = 'REDACTED_HEX_20'
+PRODUCTION = 'REDACTED_HEX_21'
 
 def charmap(page, font):
     f = page['/Resources']['/Font'][font]
@@ -194,8 +194,8 @@ def revise_publication(src, dest):
 
 
 from pypdf.annotations import Link
-PRICE='REDACTED_HEX_24'
-SALE='REDACTED_HEX_25'
+PRICE='REDACTED_HEX_22'
+SALE='REDACTED_HEX_23'
 
 def revise_cover(src,dest,price):
     data=Path(src).read_bytes(); source_hash=hashlib.sha256(data).hexdigest()

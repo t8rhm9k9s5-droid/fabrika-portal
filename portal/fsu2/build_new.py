@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Сотрудник3 каталог techfabrikant.ru/fsu/ (Т. В. 21.11.2026: «мне нужен новый сайт тут /fsu/, пока начнём с каталога»; главная — вариант B «По пространствам»;
+"""Сотрудник2 каталог techfabrikant.ru/fsu/ (Т. В. 21.11.2026: «мне нужен новый сайт тут /fsu/, пока начнём с каталога»; главная — вариант B «По пространствам»;
 в каждой карточке 5–7 фото + 1–2 в интерьере; недостающие ракурсы и интерьеры — ИИ, с мелкой подписью «визуализация»).
 Вход: копия сайта (build/fsu: _api, _fidx, страницы, в т. ч. p-* и k-*), work/fsu/assort/photo_gap.json, ИИ-снимки work/fsu/ai/<код>/<вид>.png.
 Выход: work/fsu2/out/ — только новые файлы каталога (n/…) и index.html с маршрутизатором; остальные страницы копии (компания, проекты, podbor,
@@ -35,12 +35,12 @@ PMAP = (_rj(os.path.join(_A, 'price_map.json')).get('map') or {}) if os.path.exi
 DIMF = (_rj(os.path.join(_A, 'dims_fill.json')).get('items') or {}) if os.path.exists(os.path.join(_A, 'dims_fill.json')) else {}
 DIMR = (_rj(os.path.join(_A, 'dims_review.json')).get('items') or {}) if os.environ.get('FSU_DIMS_REVIEW') == '1' and os.path.exists(os.path.join(_A, 'dims_review.json')) else {}
 PR = _rj(os.path.join(_A, 'prais_rows.json')) if os.path.exists(os.path.join(_A, 'prais_rows.json')) else []
-# 28.11.2026 (агент anufriev, ответы технолога 18.11 и 20.11): ошибки выгрузки 1С 17.11 на карточках (assort/dims_cf.json: fix/drop)
+# 28.11.2026 (агент employee22, ответы технолога 18.11 и 20.11): ошибки выгрузки 1С 17.11 на карточках (assort/dims_cf.json: fix/drop)
 #   и характеристики из ответов сотрудников (assort/char_add.json — опора против опрокидывания)
 DIMC = (_rj(os.path.join(_A, 'dims_cf.json')).get('items') or {}) if os.path.exists(os.path.join(_A, 'dims_cf.json')) else {}
 CHADD = (_rj(os.path.join(_A, 'char_add.json')).get('items') or {}) if os.path.exists(os.path.join(_A, 'char_add.json')) else {}
 COLS = _rj(os.path.join(_A, 'colors.json')) if os.path.exists(os.path.join(_A, 'colors.json')) else {}
-OKNIGHT = {'katrin-kreslo', 'samba-box4-stul', 'chestermen-kreslo', 'metro-urna', 'kombi-urna', 'domik-urna', 'karandash-urna-213351698', 'opora-urna-statsionarnaya', 'zamok-urna', 'atlant-kreslo-1030986919', 'milan-kreslo'}
+OKNIGHT = {'katrin-kreslo', 'samba-box4-stul', 'chestermen-kreslo', 'metro-urna', 'kombi-urna', 'domik-urna', 'karandash-urna-900000126', 'opora-urna-statsionarnaya', 'zamok-urna', 'atlant-kreslo-1030986919', 'milan-kreslo'}
 try: OKNIGHT |= set(_rj(os.path.join(FSU, 'assort', 'oknight.json')))   # 22.11.2026: ночные интерьеры хитов (80% объёма), проверены Claude, Т. В. смотрит утром
 except (OSError, ValueError): pass   # нет файла — только встроенный список
 # 28.11.2026 (№437, агент sait2): контент FTP fabrikant.su → карточки. assort/info_add.json {код: [пути]} — новая инфографика маркетплейсов
@@ -92,7 +92,7 @@ GROUPS = [  # код, название, разделы копии, подраз�
                                  ('igrovye', 'Игровые', ['игровые', '~игров']), ('detskie', 'Детские', ['для детей', '~детск'])]),
     ('stulya', 'Стулья', [131, 321], [('sektsii', 'Секции и многоместные', ['~местн', '~на раме', '~секци']), ('taburety', 'Табуреты', ['~табурет']), ('barnye', 'Барные и полубарные', ['барные', '~бар']), ('skladnye', 'Складные и штабелируемые', ['~склад', '~штабел']),
                                      ('derevyannye', 'На деревянном каркасе', ['#321', '~дерев', '~венск', '~ wd', '$derevo']), ('uchenicheskie', 'Ученические', ['учебное', 'школа', '~учен']),
-                                     ('kafe', 'Для кафе и ресторанов', ['в кафе', 'HoReCa', 'в ресторан']), ('ofisnye', 'Имя2 и для посетителей', ['для офиса', 'для посетителей', 'для бизнеса', '*'])]),
+                                     ('kafe', 'Для кафе и ресторанов', ['в кафе', 'HoReCa', 'в ресторан']), ('ofisnye', 'Офисные и для посетителей', ['для офиса', 'для посетителей', 'для бизнеса', '*'])]),
     ('myagkaya-mebel', 'Мягкая мебель', [133], [('divany', 'Диваны', ['~диван', '~2-х мест', '~3-х мест']), ('pufy', 'Пуфы и банкетки', ['~пуф', '~банкет']),
                                                ('moduli', 'Модульные системы', ['~модул', '~секци', '~угл', '~угол']), ('kresla', 'Кресла', ['~кресл'])]),
     ('stoly', 'Столы и основания', [132], [('stoly', 'Столы', ['^stol']), ('podstolya', 'Подстолья и основания', ['^podst']), ('uchenicheskie', 'Ученические столы и каркасы', ['^uchen'])]),
@@ -107,7 +107,7 @@ GROUPS = [  # код, название, разделы копии, подраз�
 ]
 SEC2G = {s: g[0] for g in GROUPS for s in g[2]}
 OLDSEC = {SECS[s]['code']: SEC2G.get(s) for s in SECS if s in SEC2G}   # старый код раздела → новая группа
-SPACES = [('ofis', 'Имя2', ['для офиса', 'для руководителя', 'компьютерное', 'конференц-зал', 'для посетителей', 'для кассиров', 'для бизнеса'], []),
+SPACES = [('ofis', 'Офис', ['для офиса', 'для руководителя', 'компьютерное', 'конференц-зал', 'для посетителей', 'для кассиров', 'для бизнеса'], []),
           ('horeca', 'Кафе, рестораны, отели', ['HoReCa', 'в кафе', 'в ресторан', 'в отель', 'барные'], []),
           ('dom', 'Дом', ['для дома', 'игровые'], []), ('shkoly', 'Школы и аудитории', ['учебное', 'школа', 'в аудиторию', 'для детей'], [138, 135]),
           ('medicina', 'Медицина и лаборатории', ['в лабораторию'], [320]), ('zaly-ozhidaniya', 'Залы ожидания и театры', ['для холла'], [140, 137])]
@@ -205,11 +205,31 @@ LITK = ('sun', 'moon', 'day', 'night')   # 21.11.2026, Т. В.: «Солнце/�
 def LIT(p): return '/work/fsu/ai/' in p and os.path.basename(p)[:-4] in LITK
 
 
+SITE_N = [os.path.join(BASE, 'n'), '/home/claude/build/live_mirror/fsu/n']   # ревью 10.12 (P4-63): собранный и действующий «Сайт» — запасной источник готовых картинок
+
+
+def _from_site(p, k, a, m, b, hf):
+    """Исходник удалён (опись info_cached.json) и кэша нет (чистка кэша 10.12) — взять готовые i/m/t из собранного сайта. → (k, h) или None."""
+    for n in SITE_N:
+        src = [os.path.join(n, 'i', k + '.webp'), os.path.join(n, 'i', 'm', k + '.webp'), os.path.join(n, 'i', 't', k + '.webp')]
+        if all(os.path.exists(x) for x in src):
+            for x, y in zip(src, (a, m, b)):
+                try: os.link(x, y)
+                except OSError: shutil.copy2(x, y)
+            open(hf, 'w').write(str(MAN[p]['h'])); return k, MAN[p]['h']
+    return None
+
+
 def conv(p):
-    k = key(p) + 'v2'; a, m, b, hf = [os.path.join(CACHE, d, k + '.webp') for d in ('i2', 'm2', 't2')] + [os.path.join(CACHE, 'h', k)]
+    try: k = key(p) + 'v2'   # ревью 10.12 (P4-63): нет ни файла, ни записи в описи — пропуск с причиной, а не падение всей сборки
+    except OSError as e: return None, 'нет файла: %s' % e
+    a, m, b, hf = [os.path.join(CACHE, d, k + '.webp') for d in ('i2', 'm2', 't2')] + [os.path.join(CACHE, 'h', k)]
     if os.path.exists(a) and os.path.exists(m) and os.path.exists(b):
         if not os.path.exists(hf): open(hf, 'w').write(str(dhash(Image.open(b))))
         return k, int(open(hf).read())
+    if not os.path.exists(p) and p in MAN:
+        r = _from_site(p, k, a, m, b, hf)
+        return r if r else (None, 'нет исходника и кэша (удалены чисткой), нет и в собранном сайте — восстановить: python3 work/fsu/fetch_all_0512.py')
     try:
         im = Image.open(p); im.load()
         if im.mode in ('P', 'LA', 'RGBA', 'PA') or 'transparency' in im.info:
@@ -272,6 +292,7 @@ with CF.ProcessPoolExecutor(O.jobs) as ex:
     for p, (k, e) in zip(sorted(need), ex.map(conv, sorted(need), chunksize=8)):
         if k: K2[p] = k; DH[p] = e
         else: bad.append((p, e))
+if bad: print('ВНИМАНИЕ: %d картинок пропущено (нет файла или не читается), первые: %s' % (len(bad), '; '.join('%s — %s' % (os.path.basename(p), str(e)[:80]) for p, e in bad[:5])), flush=True)   # ревью 10.12 (P4-63)
 DUPD = int(os.environ.get('FSU_DUPD', '3')); dups = 0
 for c, L in gal.items():   # повторы: расстояние Хэмминга ≤ 5 из 64 — оставляем первый (реальные фото идут раньше ИИ)
     keep = []
@@ -382,6 +403,7 @@ for it in ITEMS:
                 else: _g['v'][_i][1] = _val
         for _n, _k in (('Ширина', 'w'), ('Глубина', 'dp')):
             if _n in (_cf.get('drop') or []): e[_k] = None
+        if 'Высота' in (_cf.get('drop') or []) and not _cf.get('h'): e['h'] = [None, None]   # ревью 10.12 (P3-35): удалённая технологом высота не остаётся в плитках и подборе
         if _cf.get('h'): e['h'] = _cf['h']
     for _n, _val in ((CHADD.get(c) or {}).get('v') or []):   # 28.11.2026: характеристики из ответов сотрудников
         _gt = CHADD[c].get('group') or 'Конструкция'

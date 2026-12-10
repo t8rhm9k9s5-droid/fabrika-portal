@@ -32,8 +32,8 @@ for k in D.DEPT_ORDER:
 
 org = dict(company=D.COMPANY, generated=now, source="data_fabrikant.py",
            leadership=[person(p) for p in D.LEADERSHIP], directors=[person(p) for p in D.DIRECTORS],
-           reception=person(D.SECRETARY), production_director=person(D.ROMANOV_V),
-           tech_director=person(D.MASHINSKY_A), tech_depts=list(D.TECH_DEPTS),   # 12.11.2026: технический директор и его службы
+           reception=person(D.SECRETARY), production_director=person(D.EMPLOYEE10_V),
+           tech_director=person(D.EMPLOYEE3_A), tech_depts=list(D.TECH_DEPTS),   # 12.11.2026: технический директор и его службы
            departments=depts, areas=[area(a) for a in D.AREAS], night_shift=area(D.NIGHT),
            night_schedule=D.NIGHT_SCHEDULE, people_in_departments=sum(x["count"] for x in depts))
 _cg1_json_value_39 = org

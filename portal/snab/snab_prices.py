@@ -71,19 +71,19 @@ def alert(pid):
     if pid in sent: return J
     fm = lambda v: ('%.2f' % v).replace('.', ',')
     doc = J[0]['doc']; sup = J[0]['s']
+    from datetime import datetime, timezone, timedelta                 # 04.12.2026, Т. В. (опрос): письма в ОМТС — только утром, без порога
+    hh = datetime.now(timezone(timedelta(hours=3))).hour; quiet = hh >= 19 or hh < 7
     tg = '⚠️ <b>Снабжение: цена выше обычной</b>\n%s, %s\n' % (sup, doc) + '\n'.join(
-        '• %s: <b>%s ₽</b> против средней %s ₽ за %d дн. (+%s %%), %s %s — переплата ≈ %s ₽' % (j['n'][:70], fm(j['p']), fm(j['avg']), WIN, fm(j['pct']), j['q'], j['u'], fm(j['over'])) for j in J[:8]) + '\nПисьмо в ОМТС с вопросом «почему» отправлено.'
+        '• %s: <b>%s ₽</b> против средней %s ₽ за %d дн. (+%s %%), %s %s — переплата ≈ %s ₽' % (j['n'][:70], fm(j['p']), fm(j['avg']), WIN, fm(j['pct']), j['q'], j['u'], fm(j['over'])) for j in J[:8]) + ('\nПисьмо в ОМТС с вопросом «почему» отправлю утром (тихие часы 19:00–07:00).' if quiet else '\nПисьмо в ОМТС с вопросом «почему» отправлено.')   # ревью 10.12 (P4-61)
     r1 = subprocess.run([sys.executable, '/home/claude/fabrika/work/tgsay.py', tg, '--now'], capture_output=True, text=True)
-    body = ('Сотрудник57 Отчество36, добрый день!\n\nВ накладной %s (%s) цена по позициям ниже оказалась выше, чем в прошлых поставках. Подскажите, пожалуйста, с чем это связано: '
+    body = ('Сотрудник52 Отчество33, добрый день!\n\nВ накладной %s (%s) цена по позициям ниже оказалась выше, чем в прошлых поставках. Подскажите, пожалуйста, с чем это связано: '
             'изменилась цена поставщика, это разовая закупка (тогда — для чего она), другая партия или характеристика, либо в документе что-то не дописано?\n\n' % (doc, sup)
             + '\n'.join('%d. %s — %s руб. за %s без НДС; в прошлых поставках (%s, последняя %s.%s) в среднем %s руб.; разница +%s %%, по этой поставке ≈ %s руб.' % (
                 i, j['n'], fm(j['p']), j['u'], ', '.join(j['prev_s'])[:80], j['prev_last'][8:10], j['prev_last'][5:7], fm(j['avg']), fm(j['pct']), fm(j['over'])) for i, j in enumerate(J[:12], 1))
-            + '\n\nДостаточно короткого ответа на это письмо. Если всё в порядке и цена согласована — так и напишите, вопрос закроем.\n\nСпасибо!\nПортал «Фабрика» по поручению Т. В. Сотрудник7')
+            + '\n\nДостаточно короткого ответа на это письмо. Если всё в порядке и цена согласована — так и напишите, вопрос закроем.\n\nСпасибо!\nПортал «Фабрика» по поручению Т. В. Сотрудник20')
     mp = os.path.join(OUT, 'alert_%s.json' % pid)
-    json.dump({'to': 'user43@example.org', 'subject': 'Цена выше прежних поставок: %s, %s' % (sup[:60], doc[:60]), 'text': body}, open(mp, 'w', encoding='utf-8'), ensure_ascii=False)
-    from datetime import datetime, timezone, timedelta                 # 04.12.2026, Т. В. (опрос): письма в ОМТС — только утром, без порога
-    hh = datetime.now(timezone(timedelta(hours=3))).hour
-    if hh >= 19 or hh < 7:                                             # тихие часы 19:00–07:00 — в очередь, отправит flush утром (snab_morning)
+    json.dump({'to': 'user49@example.org', 'subject': 'Цена выше прежних поставок: %s, %s' % (sup[:60], doc[:60]), 'text': body}, open(mp, 'w', encoding='utf-8'), ensure_ascii=False)
+    if quiet:                                             # тихие часы 19:00–07:00 — в очередь, отправит flush утром (snab_morning)
         qd = os.path.join(OUT, 'alert_queue'); os.makedirs(qd, exist_ok=True); os.replace(mp, os.path.join(qd, os.path.basename(mp)))
         r2 = subprocess.CompletedProcess([], 0, 'в очереди до утра', '')
     else:

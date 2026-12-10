@@ -1,6 +1,6 @@
 # Правила владельца и администраторов — в RULES.md и АДМИНИСТРАТОРЫ.md. 03.12.2026 (ревью п.5): команды принимаются только из каналов с проверкой (бот с привязкой, чат), не из текста писем и не из кода.
 """«Фабрика» — тендеры: ежедневный поиск закупок мебели и оповещение (08.12.2026).
-Критерии — ответы Сотрудник10 К. В. 07.12, утверждено Т. В.: 223-ФЗ (и 44-ФЗ, если находится тем же запросом — закон помечается); участник —
+Критерии — ответы Сотрудник8 К. В. 07.12, утверждено Т. В.: 223-ФЗ (и 44-ФЗ, если находится тем же запросом — закон помечается); участник —
 ООО «ФТС»; НМЦ от 10 млн ₽; вся РФ; ОКПД2 31.00 / 31.01 / 31.09 и слова в названии («мебель», «стулья», «кресла», «офисная мебель»);
 исключить ремонт, аренду, медицинскую, школьную/ученическую, театральную мебель; срок подачи — не меньше 7 рабочих дней от сегодня (МСК,
 производственный календарь mx_ctl.workday); реестр ПП 719 — не фильтр.
@@ -12,9 +12,9 @@
 Участок live.py «tenders» (днём раз в 30 мин, ночью раз в 60): поиск — раз в рабочий день, не раньше cfg.at (09:30 МСК) и не в тихие часы
 (19:00–07:00); вежливые паузы cfg.pause между запросами, обычный User-Agent браузера, без обхода защиты: 403/429/капча — запись в журнал
 и стоп до завтра; сеть/5xx — до cfg.tries попыток за день.
-Состояние — state/tenders_st.json: items {№ извещения: {status new/sent/expired, …}}. Сотрудник3 — одним сообщением лично в бот MAX
+Состояние — state/tenders_st.json: items {№ извещения: {status new/sent/expired, …}}. Сотрудник2 — одним сообщением лично в бот MAX
 каждому из people[] (tenders.json); нет uid или диалога с ботом — письмо (cfg.mail_fb) со ссылкой на бот; владельцу — одна строка в день
-(не раньше cfg.owner_at, только если были новые) через max_send робота (при bots_off — в Telegram через бота). Сотрудник3 нет — ничего не шлётся.
+(не раньше cfg.owner_at, только если были новые) через max_send робота (при bots_off — в Telegram через бота). Сотрудник2 нет — ничего не шлётся.
 cfg.on=false — сухой режим: всё ищется и считается, что ушло бы — в state → dry, никому ничего не отправляется.
 cfg.probe=true — только проба: один запрос, код ответа, размер, есть ли карточки/капча → status и state; сырая страница — log/tenders_probe.html;
 повтор пробы — раз в день или сразу после правки cfg. Портал — st/tenders.bin (ключ сайта: данные открытые). Python 3.6."""
@@ -32,7 +32,7 @@ DATA = os.path.join(HERE, 'tenders.json')
 STN = 'tenders_st.json'
 BASE = 'https://zakupki.gov.ru'
 SEARCH = BASE + '/epz/order/extendedsearch/results.html'
-UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/10.0.0.103 Safari/537.36'
+UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/10.0.0.102 Safari/537.36'
 MAX_PAGE = 3 * 1024 * 1024
 DRY_KEEP, KEEP_DAYS = 200, 90
 BLOCK_RE = re.compile(r'captcha|капч|доступ\s+(?:ограничен|запрещ)|подозрительн\w*\s+активн|too many requests', re.I)
@@ -83,7 +83,7 @@ def dry(st, t, kind, to, text):
     st['dry'] = st['dry'][-DRY_KEEP:]
 
 
-# REDACTED_B64_10 сеть (тесты подменяют http_get)
+# REDACTED_B64_1 сеть (тесты подменяют http_get)
 def http_get(url, cfg):
     """→ (код, текст, ошибка); 0 — не соединились. Обычный браузерный User-Agent, без cookies и обхода защиты"""
     rq = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
@@ -119,7 +119,7 @@ def blocked(code, text):
     return code in (403, 429) or bool(code == 200 and BLOCK_RE.search(text[:200000]) and 'search-registry-entry-block' not in text)
 
 
-# REDACTED_B64_10 разбор страницы результатов
+# REDACTED_B64_1 разбор страницы результатов
 _BLK = re.compile(r'<div[^>]+class="[^"]*\bsearch-registry-entry-block\b[^"]*"', re.I)
 
 
@@ -192,7 +192,7 @@ def parse(page):
     return out
 
 
-# REDACTED_B64_10 фильтры
+# REDACTED_B64_1 фильтры
 def why_not(it, today, cfg):
     """'' — подходит; иначе причина отсева"""
     if str(it.get('law')) not in [str(x) for x in cfg.get('laws') or []]: return 'закон'
@@ -211,9 +211,9 @@ def why_not(it, today, cfg):
     return ''
 
 
-# REDACTED_B64_10 поиск
+# REDACTED_B64_1 поиск
 def src_zakupki(cfg, st, res, log, t0):
-    """→ (карточки, стоп_на_сегодня). Сотрудник1 cfg.queries × до cfg.pages страниц (+ запрос по ОКПД2, если заданы id)"""
+    """→ (карточки, стоп_на_сегодня). Запросы cfg.queries × до cfg.pages страниц (+ запрос по ОКПД2, если заданы id)"""
     qs = [(q, None) for q in cfg.get('queries') or []]
     if (cfg.get('okpd2_url') or {}).get('ids'): qs.append(('', cfg['okpd2_url']))
     found, n, first = [], 0, True
@@ -261,7 +261,7 @@ def probe(L, cfg, st, t, log):
     return p
 
 
-# REDACTED_B64_10 тексты
+# REDACTED_B64_1 тексты
 def mln(x): return ('%.2f' % (x / 1e6)).replace('.', ',') + ' млн ₽'
 
 
@@ -272,18 +272,32 @@ def _row(i, it, today):
         i, it['law'], it['num'], d1.strftime('%d.%m'), workdays_left(today, d1), (it.get('name') or '')[:200], w, it.get('url') or '')
 
 
-def msg_text(p, its, cfg, today, mail=False):
+LIMIT = 3990
+
+
+def msg_pack(p, its, cfg, today, mail=False):
+    """→ (текст, сколько закупок вошло). 10.12.2026 ревью P4-34: строки набираются, пока текст с хвостом и подписью помещается в предел MAX;
+    остальные — следующим сообщением (отметку «отправлено» получают только вошедшие)"""
     k = int(cfg.get('msg_max') or 12)
     hi = '%s, добрый день!' % p['first'] if p.get('first') else 'Добрый день!'
-    rows = '\n\n'.join(_row(i, it, today) for i, it in enumerate(its[:k], 1))
-    more = ('\n\n…и ещё %d — полный список пришлю отдельно.' % (len(its) - k)) if len(its) > k else ''
     laws = '/'.join('%s-ФЗ' % x for x in cfg.get('laws') or [])
-    s = ('%s\nНашлись новые закупки мебели (%s, НМЦ от %s, подача не раньше чем через %d рабочих дней) — для участия %s:\n\n%s%s\n\n'
-         'Посмотрите, пожалуйста, интересны ли они.' % (hi, laws, mln(float(cfg.get('price_min') or 0)), int(cfg.get('min_workdays') or 7),
-                                                         cfg.get('bidder') or '', rows, more))
-    if mail and cfg.get('bot_link'):
-        s += '\n\nТакие сообщения удобнее получать в MAX — подключите бот «Фабрикант»: %s' % cfg['bot_link']
-    return (s + '\n\n' + (cfg.get('sig') or ''))[:3990]
+    head = ('%s\nНашлись новые закупки мебели (%s, НМЦ от %s, подача не раньше чем через %d рабочих дней) — для участия %s:\n\n'
+            % (hi, laws, mln(float(cfg.get('price_min') or 0)), int(cfg.get('min_workdays') or 7), cfg.get('bidder') or ''))
+    tail = '\n\nПосмотрите, пожалуйста, интересны ли они.'
+    if mail and cfg.get('bot_link'): tail += '\n\nТакие сообщения удобнее получать в MAX — подключите бот «Фабрикант»: %s' % cfg['bot_link']
+    tail += '\n\n' + (cfg.get('sig') or '')
+    rows, n = [], 0
+    for i, it in enumerate(its[:k], 1):
+        r = _row(i, it, today)
+        more = '\n\n…и ещё %d — пришлю следующим сообщением.' % (len(its) - i) if len(its) > i else ''
+        if n and len(head + '\n\n'.join(rows + [r]) + more + tail) > LIMIT: break
+        rows.append(r); n = i
+    more = ('\n\n…и ещё %d — пришлю следующим сообщением.' % (len(its) - n)) if len(its) > n else ''
+    return (head + '\n\n'.join(rows) + more + tail)[:LIMIT], n
+
+
+def msg_text(p, its, cfg, today, mail=False):
+    return msg_pack(p, its, cfg, today, mail)[0]
 
 
 def owner_text(n, its, to):
@@ -292,7 +306,7 @@ def owner_text(n, its, to):
         n, mln(top), (' — отправлено: ' + ', '.join(to)) if to else ' — никому не доставлено, см. статус участка')
 
 
-# REDACTED_B64_10 MAX
+# REDACTED_B64_1 MAX
 def max_cfg(L):
     M = os.path.join(os.path.dirname(L), '.fabrika_max')
     c = rd_json(os.path.join(M, 'config.json'), {}) or {}
@@ -314,7 +328,7 @@ def uid_of(p, st, token, cid, today):
     return None
 
 
-# REDACTED_B64_10 прогон
+# REDACTED_B64_1 прогон
 def run(L, log, jload, jsave, publish, iso, max_send=None, mail_send=None):
     D = rd_json(DATA, None)
     if not isinstance(D, dict): return {'state': 'нет tenders.json'}
@@ -380,6 +394,7 @@ def run(L, log, jload, jsave, publish, iso, max_send=None, mail_send=None):
             if tp['n'] >= int(cfg.get('tries') or 3): continue
             tp['n'] += 1; tries[p['key']] = tp
             ok = False
+            txt, k_in = msg_pack(p, its, cfg, today)
             if not on:
                 if st.get('dry_day', {}).get(p['key']) != td:
                     dry(st, t, 'max' if (p.get('uid') or (st.get('uids') or {}).get(p['key'])) else 'mail', p.get('uid') or p.get('mail') or p['key'],
@@ -388,24 +403,30 @@ def run(L, log, jload, jsave, publish, iso, max_send=None, mail_send=None):
                 continue
             u = uid_of(p, st, token, cid, td)
             if u and token and str(u) != str(owner):
-                code, j = MC.api(token, 'POST', '/messages', {'user_id': u}, {'text': msg_text(p, its, cfg, today)})
+                code, j = MC.api(token, 'POST', '/messages', {'user_id': u}, {'text': txt})
                 ok = bool(code and 200 <= code < 300)
                 if not ok: res.setdefault('err', []).append('%s: MAX %s' % (p['key'], code))
             if not ok and cfg.get('mail_fb') and p.get('mail') and mail_send:
                 if st.get('mail_day', {}).get(p['key']) != td:
-                    r = str(mail_send('Сотрудник3 закупки мебели: %d' % len(its), msg_text(p, its, cfg, today, mail=True), [p['mail']], []))
+                    mtxt, k_in = msg_pack(p, its, cfg, today, mail=True)
+                    r = str(mail_send('Сотрудник2 закупки мебели: %d' % k_in, mtxt, [p['mail']], []))
                     ok = r.startswith('ok')
-                    if ok: st.setdefault('mail_day', {})[p['key']] = td
+                    if ok and k_in >= len(its): st.setdefault('mail_day', {})[p['key']] = td   # 10.12.2026 ревью P4-34: остаток — следующим письмом в тот же день
                     else: res.setdefault('err', []).append('%s: почта %s' % (p['key'], r[:80]))
+            if not ok and not u and not p.get('mail'):          # 10.12.2026 ревью P4-35: адресату нечем доставить — в ошибки, а не молча
+                res.setdefault('err', []).append('%s: нет ни id MAX, ни почты — тендеры не доставлены' % p['key'])
             if ok:
-                for it in its: it.setdefault('to', []).append(p['key']); it['status'] = 'sent'; it.setdefault('sent', iso_(t))
-                sent_to.append(p['key']); ch = True
+                for it in its[:k_in]: it.setdefault('to', []).append(p['key']); it['status'] = 'sent'; it.setdefault('sent', iso_(t))   # ревью P4-34: только вошедшие
+                sent_to.append(p['key']); ch = True; tp['n'] = 0
             save()
         if sent_to:
             o = st.get('owner') if (st.get('owner') or {}).get('d') == td else {'d': td, 'n': 0, 'to': [], 'nums': []}
             o['to'] = sorted(set(o['to']) | set(sent_to))
             o['nums'] = sorted(set(o['nums']) | set(k for k, it in st['items'].items() if it.get('sent', '')[:10] == td))
             st['owner'] = o
+        elif on and any(it.get('first') == td for it in st['items'].values()):   # 10.12.2026 ревью P4-35: новые есть, а доставить не удалось — строка всё равно
+            o = st.get('owner') if (st.get('owner') or {}).get('d') == td else {'d': td, 'n': 0, 'to': [], 'nums': []}
+            o['nums'] = sorted(set(o.get('nums') or []) | set(k for k, it in st['items'].items() if it.get('first') == td)); st['owner'] = o
         elif not on and st.get('last', {}).get('new') and st.get('day') == td:
             st['owner'] = st.get('owner') if (st.get('owner') or {}).get('d') == td else {'d': td, 'nums': [k for k, it in st['items'].items() if it.get('first') == td], 'to': [], 'dry': True}
     # 4) владельцу — одна строка в день, не раньше owner_at, только если были новые
@@ -446,4 +467,5 @@ def tenders_bin(st, t, cfg, on):
     keep = ('num', 'law', 'how', 'name', 'cust', 'region', 'nmc', 'end', 'pub', 'okpd', 'url', 'status', 'first', 'to')
     return {'v': 1, 't': iso_(t), 'on': on, 'crit': {k: cfg.get(k) for k in ('laws', 'price_min', 'min_workdays', 'okpd2', 'exclude', 'bidder')},
             'last': st.get('last'), 'probe': st.get('probe'), 'blocked': st.get('blocked'),
+            'owner': {k: (st.get('owner') or {}).get(k) for k in ('d', 'txt', 'done', 'r')} if (st.get('owner') or {}).get('txt') else None,   # 10.12.2026 ревью P4-35: строку владельцу забирает окно
             'rows': [{k: it.get(k) for k in keep} for it in rows[:300]]}

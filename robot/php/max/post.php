@@ -43,6 +43,7 @@ if ($f === 'many') mx_post_out(409, ['ok' => false, 'error' => 'нескольк
 [$c, $j] = mx_send_chat($cid, (string)$e['text']);
 $ok = mx_ok($c);
 mx_log('публикация по команде Claude (' . $id . ') в группе ' . $cid . ' ' . $title . ': ' . ($ok ? 'ok' : 'ошибка ' . $c));
+if (!$ok && $c === 0 && !empty($j['unknown'])) mx_post_out(202, ['ok' => null, 'error' => 'результат неизвестен (MAX не ответил вовремя) — id сохранён, повтор с тем же id не опубликует второй раз; проверьте группу', 'title' => $title]);   // 10.12.2026 ревью ROB-2
 if (!$ok) {
   mx_rmw('post_ids.json', function ($ids) use ($id) { unset($ids[$id]); return $ids; });   // не ушло — можно повторить с тем же id
   mx_post_out(502, ['ok' => false, 'error' => 'MAX ' . $c, 'title' => $title]);

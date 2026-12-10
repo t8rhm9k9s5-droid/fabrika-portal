@@ -24,7 +24,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
 .ig-pr .ig-card::before{counter-increment:p;content:counter(p);position:absolute;left:14px;top:14px;width:26px;height:26px;border-radius:50%;background:var(--ios-fill);display:grid;place-items:center;font:600 13px var(--f-body);color:var(--ios-label)}
 .ig-pr b{display:block;font:600 15px var(--f-body);color:var(--ios-label);margin-bottom:3px}
 .ig-pr p{margin:0;font-size:14px;color:var(--ios-2)}
-.ig-p{display:grid;gap:10px}
+.ig-p{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}   /* 10.12.2026 (аудит): длинный заголовок раздвигал карточки за край экрана телефона */
 .ig-p details{background:var(--ios-group);border-radius:16px;box-shadow:0 0 0 .5px var(--ios-sep)}
 .ig-p summary{list-style:none;cursor:pointer;padding:13px 16px;display:flex;gap:10px;align-items:center}
 .ig-p summary::-webkit-details-marker{display:none}

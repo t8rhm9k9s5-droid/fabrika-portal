@@ -98,13 +98,13 @@ REPORTS = [
 CHECK_AT = CFG.get('check_at') or '10:35'
 # 04.11.2026: Gmail считает «11_Гальваника» одним словом — «Гальваника» в запросе такое письмо не находит; перечисляем «01_…12_Гальваника».
 GALV_Q = '(Гальваника OR ' + ' OR '.join('%02d_Гальваника' % m for m in range(1, 13)) + ')'
-QUERY = ('(((from:user30@example.org subject:Отчет) OR ((from:user19@example.org OR from:user18@example.org) ' + GALV_Q + ')'
+QUERY = ('(((from:user35@example.org subject:Отчет) OR ((from:user22@example.org OR from:user21@example.org) ' + GALV_Q + ')'
          ' OR (from:user2@example.org (subject:"Складские остатки" OR subject:"Жилпромсервис отчеты" OR subject:"ПКС свободные остатки"))'
          ' OR ((from:user4@example.org OR from:user3@example.org) (subject:"ПКС свободные остатки" OR subject:"Складские остатки"))'
-         ' OR (from:user32@example.org filename:zip)'
-         ' OR ((from:user6@example.org OR from:user37@example.org) filename:xlsx (отзывов OR отзывы))) has:attachment'   # 03.11.2026: выгрузка отзывов Ozon (А. Сотрудник7, e-commerce) шла в owner@ — st/ozrev.bin не появлялся
-         ' OR ((from:user19@example.org OR from:user18@example.org) ' + GALV_Q + ')) after:')   # 03.11.2026: письмо ПЭО «выпуска в 1С нет» — без вложения
-GALV_FROM = ('user19@example.org', 'user18@example.org')
+         ' OR (from:user37@example.org filename:zip)'
+         ' OR ((from:user6@example.org OR from:user42@example.org) filename:xlsx (отзывов OR отзывы))) has:attachment'   # 03.11.2026: выгрузка отзывов Ozon (А. Сотрудник20, e-commerce) шла в owner@ — st/ozrev.bin не появлялся
+         ' OR ((from:user22@example.org OR from:user21@example.org) ' + GALV_Q + ')) after:')   # 03.11.2026: письмо ПЭО «выпуска в 1С нет» — без вложения
+GALV_FROM = ('user22@example.org', 'user21@example.org')
 GALV_DATE = re.compile(r'за\s+(\d{1,2})\.(\d{1,2})(?:\.(\d{4}|\d{2}))?(?!\d)', re.I)
 GALV_NO = re.compile(r'отсутству\w*|\bнет\b|не\s+внес[её]н\w*|не\s+провед[её]н\w*|не\s+заведен\w*|не\s+заведён\w*', re.I)
 GALV_WHAT = re.compile(r'выпуск\w*|данн\w*|1\s*[СC]\b', re.I)
@@ -114,7 +114,7 @@ GALV_SINCE = re.compile(r'(?<![А-Яа-яЁёA-Za-z])(?:начиная\s+)?[сc]
 def galv_none(frm, subj, text, sent, has_pdf):
     """03.11.2026 (Т. В.: робот должен отличать «отчёт не пришёл» от «ПЭО сообщила, что выпуска в 1С нет»): письмо ПЭО с темой «…Гальваника…»
     без PDF, где сказано, что выпуск за дату в 1С отсутствует / нет / не внесён / не проведён → дата 'ГГГГ-ММ-ДД' (за неё отчёт считается пришедшим,
-    выпуска нет), иначе None. Пример: 03.11 08:51 Сотрудник69 «11_Гальваника НОЯБРЬ 2026»: «…выпуск по участку гальванического покрытия
+    выпуска нет), иначе None. Пример: 03.11 08:51 Сотрудник68 «11_Гальваника НОЯБРЬ 2026»: «…выпуск по участку гальванического покрытия
     за 02.11.2026 в 1С отсутствуют»."""
     if has_pdf or (frm or '').lower() not in GALV_FROM or 'гальваник' not in (subj or '').lower(): return None
     t = re.sub(r'\s+', ' ', text or '')
@@ -132,7 +132,7 @@ def galv_none(frm, subj, text, sent, has_pdf):
 
 
 def galv_none_since(frm, subj, text, sent, has_pdf):
-    """05.11.2026 (сверка 15:05: письмо Сотрудник69 05.11 09:00 «выпуска нет c 02.11» не распознано — galv_none понимает только «за ДД.ММ»,
+    """05.11.2026 (сверка 15:05: письмо Сотрудник68 05.11 09:00 «выпуска нет c 02.11» не распознано — galv_none понимает только «за ДД.ММ»,
     из-за этого ушло ложное «гальваника за 03.11 не пришла»): «выпуска в 1С нет с ДД.ММ» → все даты от ДД.ММ по день до письма
     (за них отчёт считается пришедшим, выпуска нет); иначе []. Те же условия, что у galv_none: ПЭО, тема «…Гальваника…», без PDF."""
     if has_pdf or (frm or '').lower() not in GALV_FROM or 'гальваник' not in (subj or '').lower(): return []
@@ -199,12 +199,26 @@ def _jwrite(p, v):
     os.replace(tmp, p)
 
 
+def _fixing(p):
+    """10.12.2026 ревью ROB-6: файл только что отложен как испорченный (*.corrupt-<время> моложе минуты) — его восстанавливает другой процесс"""
+    import glob
+    try: return any(time.time() - os.path.getmtime(x) < 60 or time.time() - os.path.getctime(x) < 60 for x in glob.glob(glob.escape(p) + '.corrupt-*'))
+    except Exception: return False
+
+
 def jload(n, d, peek=False, _again=True):
     """peek=True — только посмотреть (без переименований и оповещений; при любой ошибке — d)"""
     p = os.path.join(STATE, n)
     crit = n in CRIT_STATE
     try: return _jread(p)
     except FileNotFoundError:
+        if crit and not peek and _fixing(p):                            # 10.12.2026 ревью ROB-6: другой процесс сейчас восстанавливает файл из .bak —
+            for _ in range(8):                                          #   подождать и прочитать заново, а не вернуть «пусто» (дубли писем, ложные «не получен»)
+                time.sleep(0.5)
+                try: return _jread(p)
+                except FileNotFoundError: continue
+                except Exception: break
+            raise StateCorrupt(n)
         if crit and not peek and os.path.exists(p + '.corrupt'):         # 30.10.2026 аудит P8: файл был битым и не восстановлен — блок стоит
             alert('state:' + n, 'Фабрика: файл состояния %s повреждён, резервной копии нет — зависимый блок робота остановлен (чтобы не было повторов '
                   'писем и пакетов). Разобрать: ~/.fabrika_live/state/%s.corrupt (см. INSTALL_py.md, «Повреждённые файлы состояния»).' % (n, n), critical=True)
@@ -242,10 +256,10 @@ def jsave(n, v):
         except Exception as e: log('  ! .bak', n, e.__class__.__name__, e)
 
 
-# REDACTED_B64_10 30.10.2026 аудит P12 (DESIGN 7): оповещения владельцу
+# REDACTED_B64_1 30.10.2026 аудит P12 (DESIGN 7): оповещения владельцу
 # alert(key, text, critical=False): не чаще раза в 6 ч на ключ (state/alerts_sent.json, атомарно, под замком — участки параллельны);
 # некритичные с 20:00 до 08:00 МСК копятся и уходят в 08:00 одним сообщением (alert_flush — в конце каждого участка); критичные — сразу.
-# Каналы — прежние: max_send (владельцу в MAX) и mail_send (cfg.json → alert_to, как проверка 10:35). Сотрудник3 адресатов нет.
+# Каналы — прежние: max_send (владельцу в MAX) и mail_send (cfg.json → alert_to, как проверка 10:35). Сотрудник2 адресатов нет.
 ALERT_EVERY = 6 * 3600
 
 
@@ -383,8 +397,8 @@ def prev_workday(d):
     return d
 
 
-# REDACTED_B64_10 1) mail
-# 04.11.2026, Т. В. Сотрудник7: «user3@example.org — лично мой ящик… Почту ты пока читаешь, пока не перестанет туда служебная почта приходить.
+# REDACTED_B64_1 1) mail
+# 04.11.2026, Т. В. Сотрудник20: «user3@example.org — лично мой ящик… Почту ты пока читаешь, пока не перестанет туда служебная почта приходить.
 # Во всём остальном owner@ не используешь вообще». Поэтому: ЧТЕНИЕ отчётов из Gmail владельца (cfg.json → mail) — пока остаётся (OWNER_GMAIL_READ),
 # выключить — когда служебная почта перестанет туда приходить (False + пакет кода); ОТПРАВКА с Gmail владельца (запасной SMTP) — выключена совсем,
 # запасной путь — служебный ящик 1c@.
@@ -537,7 +551,7 @@ def ingest_message(raw, recv):
                     jsave('sales_day.json', sdj)
                     got.append({'k': 'sday:' + rec['kind'], 'date': rec['date'], 'file': fn})
                     continue
-                mr = SDY.parse_month(data)                   # 30.10.2026: отчёт 1С «Продажи» за месяц по дням (В. В. Сотрудник12) — все дни + сумма месяца
+                mr = SDY.parse_month(data)                   # 30.10.2026: отчёт 1С «Продажи» за месяц по дням (В. В. Сотрудник3) — все дни + сумма месяца
                 if mr:
                     sdj = jload('sales_day.json', {})
                     SDY.merge_month(sdj, mr, iso(sent), fn[:80])
@@ -560,9 +574,9 @@ def ingest_message(raw, recv):
                     continue
             except Exception as e: log('  ! продажи за день:', fn, e.__class__.__name__, e); last_e = e
         if low.endswith('.xlsx') and re.search(r'запас\w*\s*гп|товары\s+на\s+складах', fn + ' ' + subj, re.I):
-            # 03.11.2026 (Т. В.: «Возьми отчет от Сотрудник15, используй его как базу… движение по складу в разрезе филиалов… склады брака
+            # 03.11.2026 (Т. В.: «Возьми отчет от Сотрудник7, используй его как базу… движение по складу в разрезе филиалов… склады брака
             #   внутри отчета… на главной — общее количество согласно того отчета»): 1С «Товары на складах» («Запасы ГП», ежедневно на 1c@ —
-            #   запрошено у В. В. Сотрудник12 03.11) → state/stock_mv.json → st/smv.bin, st/smvs.bin (stock_mv.py)
+            #   запрошено у В. В. Сотрудник3 03.11) → state/stock_mv.json → st/smv.bin, st/smvs.bin (stock_mv.py)
             try:
                 import stock_mv as SMV
                 rd = SMV.ingest(fn, data, iso(sent), jload, jsave, log)
@@ -652,6 +666,28 @@ def gas_raw(j):
     return m.as_bytes()
 
 
+GAS_DONE_DAYS = 60                                          # 10.12.2026, Т. В. (опрос): копии писем от бота — 60 дней (оригиналы — в почте 1c@)
+
+
+def gas_done_gc(now_=None):
+    """раз в сутки ночью (00:00–06:00 МСК): папки inbox_gas/done/ГГГГ-ММ-ДД старше GAS_DONE_DAYS — удалить; в журнал «удалено N» → N или None"""
+    import shutil
+    t = now_ or now(); today = t.strftime('%Y-%m-%d')
+    if t.hour >= 6: return None
+    g = jload('gas_done_gc.json', {}) or {}
+    if g.get('day') == today: return None
+    edge = (t - datetime.timedelta(days=GAS_DONE_DAYS)).strftime('%Y-%m-%d'); n = 0
+    d0 = os.path.join(GAS_IN, 'done')
+    for x in sorted(os.listdir(d0)) if os.path.isdir(d0) else []:
+        if re.match(r'^\d{4}-\d\d-\d\d$', x) and x < edge:
+            p = os.path.join(d0, x)
+            try: n += len(os.listdir(p)); shutil.rmtree(p)
+            except OSError as e: log('  ! inbox_gas/done:', x, e.__class__.__name__)
+    jsave('gas_done_gc.json', {'day': today, 'n': n, 'edge': edge})
+    log('копии писем от бота старше %d дней (до %s): удалено %d' % (GAS_DONE_DAYS, edge, n))
+    return n
+
+
 def gas_inbox(recv, limit=30, budget=150):
     """inbox_gas/*.json → ingest_message (как письма Gmail); пакет обновления («Фабрика: пакет fabrikant-update-…») — mail_pkg, как по почте.
     → состояние {'t', 'new', 'reports', 'pkg', 'bad', 'left'}"""
@@ -659,6 +695,8 @@ def gas_inbox(recv, limit=30, budget=150):
     res = {'t': iso(now()), 'new': 0, 'reports': 0, 'pkg': 0, 'bad': 0}; took = 0
     try: names = sorted((f for f in os.listdir(GAS_IN) if GAS_FILE.match(f)), key=lambda f: os.path.getmtime(os.path.join(GAS_IN, f)))
     except OSError: names = []
+    try: gas_done_gc()
+    except Exception as e: log('  ! очистка inbox_gas/done:', e.__class__.__name__, e)
     tries = jload('gas_in_tries.json', {})                 # 30.10.2026 аудит P16: письмо, разбор которого упал, — ещё 2 попытки, потом карантин bad/
     for i, f in enumerate(names):
         if i >= limit or time.time() - t0 > budget: break
@@ -695,7 +733,7 @@ def gas_inbox(recv, limit=30, budget=150):
     return res
 
 
-# REDACTED_B64_10 2) counting
+# REDACTED_B64_1 2) counting
 def stock_days(D, sraw, ds):
     """01.11.2026, пользователь: «Во всех отчетах нужны данные за вчера, за прошлую неделю и за прошлый месяц». parse_1c хранит историю
     остатков только за текущий месяц (wh_hist, free_hist) — копим её в state/stock_days.json: дата → {'w': склад → группа → шт, 'f': ПКС «Доступно»
@@ -759,7 +797,7 @@ def build_all():
     return parts
 
 
-# REDACTED_B64_10 3) status and publishing
+# REDACTED_B64_1 3) status and publishing
 def last_by_kind(recv):
     last = {}
     for r in recv:
@@ -793,7 +831,7 @@ REPORTS_X = [
     ('omts:zps', '1С «Жилпромсервис Заявки снабжения: просроченные даты поставки»', '08:35', 'same', 'all'),
     ('omts:fts', '1С «ФТС Заявки снабжения: просроченные даты поставки»', '08:35', 'same', 'all'),
     ('omts:pok', '1С «Покупные товары»', '08:30', 'same', 'mwf'),
-    ('recl', '1С «Реестр рекламаций»', 'по понедельникам', 'same', 'mon'),   # 12.11.2026, Сотрудник12 В. В.: «ТЗ в работе» и «Реестр рекламаций» — раз в неделю, по понедельникам
+    ('recl', '1С «Реестр рекламаций»', 'по понедельникам', 'same', 'mon'),   # 12.11.2026, Сотрудник3 В. В.: «ТЗ в работе» и «Реестр рекламаций» — раз в неделю, по понедельникам
 ]
 
 
@@ -1019,7 +1057,7 @@ def publish(name, obj, _full=None):
     return True
 
 
-# REDACTED_B64_10 4) the 10:35 check
+# REDACTED_B64_1 4) the 10:35 check
 def max_send(text):
     """to the owner in MAX, if the MAX bot is set up (token and /owner in ~/.fabrika_max/config.json)"""
     try:
@@ -1042,12 +1080,22 @@ def max_send(text):
     return 'MAX: ' + err
 
 
+# 10.12.2026 (аудит, правило Т. В.): тревоги владельцу — только Telegram (запасной — личный MAX), на его ящики — никогда.
+#   Ящики владельца вычёркиваются из «кому» и «копии» любого письма робота; если адресатов не осталось — письмо не ставится.
+OWNER_BOXES = ('user4@example.org', 'user3@example.org')
+
+
+def no_owner(xs): return [x for x in (xs or []) if str(x).strip().lower() not in OWNER_BOXES]
+
+
 def mail_send(subject, text, to=None, cc=None, att=None, html=None, reply_to=None):
     """29.10.2026: прогон не отправляет сам — письмо уходит в очередь outbox/, отправляет отдельная задача mail_q.py
     (пользователь: письма не должны задерживать сайт, отчёты и обновления). Ответ 'ok (очередь)' — письмо принято к отправке."""
+    rcpt = no_owner(to or CFG.get('alert_to') or ['user1@example.org'])   # 03.12.2026 ревью п.1b: запасной адрес — не itm@
+    if not rcpt: return 'пропущено: ящики владельца — не адресаты писем робота (тревоги — Telegram/MAX)'
     try:
         import mail_q as MQ
-        return MQ.enqueue(subject, text, list(to or CFG.get('alert_to') or ['user1@example.org']), cc, att, html, reply_to)   # 03.12.2026 ревью п.1b: запасной адрес — не itm@
+        return MQ.enqueue(subject, text, rcpt, no_owner(cc), att, html, reply_to)
     except Exception as e:
         return 'почта: очередь недоступна: %s %s' % (e.__class__.__name__, str(e)[:100])
 
@@ -1155,7 +1203,7 @@ def _smtp_send(subject, text, to=None, cc=None, att=None, html=None, reply_to=No
     if sm:
         try:
             import subprocess
-            r = subprocess.run([sm, '-t', '-oi'], input=msg('Фабрика <user45@example.org>').as_bytes(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=40)
+            r = subprocess.run([sm, '-t', '-oi'], input=msg('Фабрика <user51@example.org>').as_bytes(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=40)
             if r.returncode == 0: return 'ok (sendmail)'
             errs.append('sendmail: %s %s' % (r.returncode, r.stderr[:100].decode('utf-8', 'replace')))
         except Exception as e: errs.append('sendmail: ' + str(e)[:100])
@@ -1207,7 +1255,7 @@ def check(t, last, alerts, status):
 
 def watch(t, alerts, status):
     """27.10.2026, сторож: Google-скрипт бота раз в 10 минут отмечается в state/gas_hb.json (st/hb.php). Нет отметки дольше 30 минут
-    (06:30–22:50 МСК) — письмо на user4@example.org и в MAX; отметки снова пошли — ещё одно сообщение. До первой отметки — молчит."""
+    (06:30–22:50 МСК) — оповещение владельцу (Telegram через бота, запасной — MAX; на itm@ — никогда, 10.12.2026); отметки снова пошли — ещё одно сообщение. До первой отметки — молчит."""
     hb = jload('gas_hb.json', None)
     if not hb or not hb.get('t'): return None
     age = int(time.time() - float(hb['t'])) // 60
@@ -1276,7 +1324,7 @@ def watch_d(t, hb, alerts, status):
     return out
 
 
-# REDACTED_B64_10 run
+# REDACTED_B64_1 run
 # 29.10.2026, пользователь: «Работа хостинга не должна никак зависеть от почтовых рассылок… Хостинг — это портал в первую очередь…
 # нужны 2-3-10 процессов параллельных». cron раз в 10 минут запускает live.py → main() только РАЗДАЁТ работу: каждый участок —
 # отдельный процесс (python3 live.py --lane <имя>) со своим замком и пределом времени; завис один — остальные работают,
@@ -1351,18 +1399,48 @@ def ver_ping():
 
 def _auth_gate(raw, where, warn):
     """30.10.2026 аудит P14: подлинность отправителя отчёта (SPF/DKIM/DMARC из Authentication-Results приёмного сервера).
-    cfg.json → auth_strict (по умолчанию false — как раньше: отчёт принимается); НЕ прошла проверку — владельцу всегда оповещение
-    (warn → одно сообщение за прогон). auth_strict=true — такой отчёт не принимается. → True, если отчёт брать."""
+    05.12.2026 решение Т. В.: cfg.json → auth_strict по умолчанию ВКЛЮЧЕНА — неподтверждённый отчёт на портал не идёт.
+    10.12.2026 ревью P4-41: cfg.json → auth_allow — адреса, чьи отчёты владелец разрешил принимать и без подтверждения;
+    отклонённое письмо не теряется: копия в state/auth_hold/ (до 30 дней), после добавления адреса в auth_allow принимается
+    следующим прогоном (_auth_replay). → True, если отчёт брать."""
     import itm as IT
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     _, frm = IT.addr(msg['From'])
     ok_a, why = IT.authentic(msg, frm)
     if ok_a: return True
+    if (frm or '').lower() in [str(x).strip().lower() for x in CFG.get('auth_allow') or []]:
+        log('  отчёт без подтверждения подлинности', where, frm, '— принят: адрес в auth_allow (разрешение владельца)'); return True
     strict = bool(CFG.get('auth_strict', True))           # 05.12.2026 решение Т. В.: неподтверждённый отчёт на портал не идёт (было: принимался)
     warn.append({'from': frm, 's': IT.clean(msg['Subject'])[:100], 'why': why[:100], 'where': where, 'taken': not strict,
                  'mid': str(msg['Message-ID'] or '')[:120]})
-    log('  ! отчёт без подтверждения подлинности', where, frm, why[:80], '— не принят (auth_strict)' if strict else '— принят')
+    log('  ! отчёт без подтверждения подлинности', where, frm, why[:80], '— не принят, отложен (auth_strict)' if strict else '— принят')
+    if strict:
+        try:
+            d = os.path.join(STATE, 'auth_hold'); os.makedirs(d, exist_ok=True)
+            p = os.path.join(d, hashlib.sha256(raw).hexdigest()[:20] + '.eml')
+            if not os.path.exists(p) and len(os.listdir(d)) < 300:
+                with open(p + '.tmp', 'wb') as f: f.write(raw)
+                os.chmod(p + '.tmp', 0o600); os.replace(p + '.tmp', p)
+        except OSError as e: log('  ! auth_hold:', e.__class__.__name__)
     return not strict
+
+
+def _auth_replay(recv):
+    """10.12.2026 ревью P4-41: отложенные неподтверждённые отчёты (state/auth_hold/) — отправитель теперь в auth_allow → принять; старше 30 дней — убрать"""
+    import itm as IT
+    d = os.path.join(STATE, 'auth_hold'); n = 0
+    allow = [str(x).strip().lower() for x in CFG.get('auth_allow') or []]
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        p = os.path.join(d, f)
+        try:
+            if time.time() - os.path.getmtime(p) > 30 * 86400: os.remove(p); continue
+            if not allow: continue
+            with open(p, 'rb') as fh: raw = fh.read()
+            _, frm = IT.addr(email.message_from_bytes(raw, policy=email.policy.default)['From'])
+            if (frm or '').lower() in allow:
+                n += len(ingest_message(raw, recv) or []); os.remove(p)
+        except Exception as e: log('  ! auth_hold', f, e.__class__.__name__)
+    return n
 
 
 def _report_alerts(auth_warn, quar):
@@ -1371,8 +1449,8 @@ def _report_alerts(auth_warn, quar):
         key = 'auth:' + hashlib.sha256('|'.join(sorted(w.get('mid') or w.get('s') for w in auth_warn)).encode('utf-8')).hexdigest()[:16]
         lines = ['• %s — «%s» (%s; %s) — %s' % (w['from'], w['s'], w['where'], w['why'], 'ПРИНЯТ' if w['taken'] else 'не принят') for w in auth_warn[:15]]
         alert(key, 'Фабрика: отчёт(ы) с неподтверждённым отправителем (нет SPF/DKIM/DMARC pass) — %d:\n' % len(auth_warn) + '\n'.join(lines) +
-              '\nЕсли таких писем вы не ждали — возможна подделка отчёта. Решение владельца: включить строгую проверку (cfg.json → "auth_strict": true) '
-              'или оставить как есть (см. CHANGES_py.md, P14).')
+              '\nНе принятые отчёты отложены (30 дней). Если отправитель свой — добавьте его адрес в cfg.json → auth_allow: отложенные письма '
+              'примутся следующим прогоном, новые — сразу. Если таких писем вы не ждали — возможна подделка, ничего не делайте.')
     if quar:
         key = 'quar:' + hashlib.sha256('|'.join(sorted(quar)).encode('utf-8')).hexdigest()[:16]
         alert(key, 'Фабрика: письма с отчётами не разобрались после %d попыток — отложены (карантин), данные из них не попали на портал:\n' % QUAR_TRIES +
@@ -1429,12 +1507,13 @@ def sales_day_backfill():
     idx = os.path.join(L, 'state', 'arch_index.jsonl')
     if not os.path.exists(idx): return {'state': 'нет архива'}
     mk = jload('sales_day_bf.json', {}) or {}
-    pos, size = int(mk.get('pos') or 0), os.path.getsize(idx)
+    import itm_arch as _IA                                               # 10.12.2026: позиция — с учётом обрезки строк камер в реестре
+    _f, pos, _gen = _IA.idx_open(L, mk.get('pos'), mk.get('gen')); size = os.fstat(_f.fileno()).st_size
     if pos > size or mk.get('v') != BF_V: pos = 0                       # 30.10.2026 ~18:50: v2 — отчёт «за месяц» (parse_month): архив перечитать один раз —
-                                                                          # письмо Сотрудник12 30.10 17:30 пришло до установки разборщика месяца, позиция ушла дальше
-    if pos == size: return {'state': 'ok', 'n': 0}
+                                                                          # письмо Сотрудник3 30.10 17:30 пришло до установки разборщика месяца, позиция ушла дальше
+    if pos == size: _f.close(); return {'state': 'ok', 'n': 0}
     sdj, n = None, 0
-    with open(idx, 'rb') as f:
+    with _f as f:
         f.seek(pos)
         while True:
             line = f.readline()
@@ -1469,12 +1548,12 @@ def sales_day_backfill():
         sdj['days'] = dict(sorted(sdj.get('days', {}).items())[-60:]); sdj['months'] = dict(sorted((sdj.get('months') or {}).items())[-6:])
         jsave('sales_day.json', sdj)
         log('продажи за день: из архива 1c@ дочитано', n)
-    jsave('sales_day_bf.json', {'pos': pos, 't': iso(now()), 'v': BF_V})
+    jsave('sales_day_bf.json', {'pos': pos, 'gen': _gen, 't': iso(now()), 'v': BF_V})
     return {'state': 'ok', 'n': n}
 
 
 REP_BF_V = 1
-REP_BF_FROM = ('user2@example.org', 'user38@example.org', 'user32@example.org')
+REP_BF_FROM = ('user2@example.org', 'user43@example.org', 'user37@example.org')
 
 
 def rep_1c_backfill(budget=40):
@@ -1487,11 +1566,12 @@ def rep_1c_backfill(budget=40):
     idx = os.path.join(L, 'state', 'arch_index.jsonl')
     if not os.path.exists(idx): return {'state': 'нет архива'}
     mk = jload('rep_1c_bf.json', {}) or {}
-    pos, size = int(mk.get('pos') or 0), os.path.getsize(idx)
+    import itm_arch as _IA                                               # 10.12.2026: позиция — с учётом обрезки строк камер в реестре
+    _f, pos, _gen = _IA.idx_open(L, mk.get('pos'), mk.get('gen')); size = os.fstat(_f.fileno()).st_size
     if pos > size or mk.get('v') != REP_BF_V: pos = 0
-    if pos == size: return {'state': 'ok', 'n': 0}
+    if pos == size: _f.close(); return {'state': 'ok', 'n': 0}
     n, t0, more = 0, time.time(), False
-    with open(idx, 'rb') as f:
+    with _f as f:
         f.seek(pos)
         while True:
             if time.time() - t0 > budget: more = True; break
@@ -1516,7 +1596,7 @@ def rep_1c_backfill(budget=40):
                 except Exception as e:
                     log('  ! 1С реестр (архив):', nm[:60], e.__class__.__name__, e); continue
                 if rk: n += 1
-    jsave('rep_1c_bf.json', {'pos': pos, 't': iso(now()), 'v': REP_BF_V})
+    jsave('rep_1c_bf.json', {'pos': pos, 'gen': _gen, 't': iso(now()), 'v': REP_BF_V})
     if n: log('1С реестр: из архива 1c@ дочитано', n)
     return {'state': 'идёт' if more else 'ok', 'n': n}
 
@@ -1625,6 +1705,8 @@ def lane_reports():
                 status['mail'] = 'ok' if a1.get('state') in ('готово', 'идёт') else 'ящик 1c@: %s' % (a1.get('state') or '?')
                 if status['mail'] == 'ok': status['mail_t'] = iso(t)
             new += a1.get('reports') or 0; quar += a1.pop('quar_list', None) or []
+            try: new += _auth_replay(recv)                     # 10.12.2026 ревью P4-41: отложенные отчёты разрешённых отправителей
+            except Exception as e: log('  ! auth_hold:', e.__class__.__name__, e)
             jsave('recv.json', recv[-3000:])
         except Exception as e:
             status['arch_1c'] = {'t': iso(t), 'state': 'ошибка: %s' % (str(e)[:160] or e.__class__.__name__)}
@@ -1639,7 +1721,7 @@ def lane_reports():
             status['cctv'] = CC.run(L, log, jload, jsave, publish, publish_file, alert, now(), mail_send)
         except Exception as e:
             status['cctv'] = {'state': 'ошибка: %s' % (str(e)[:160] or e.__class__.__name__)}; log('  ! камеры:', e.__class__.__name__, e)
-        try:                                                           # 19.11.2026, Т. В.: детализация звонков МТС (user40@example.org → st/calls.bin), особый контроль корпоративных номеров
+        try:                                                           # 19.11.2026, Т. В.: детализация звонков МТС (user45@example.org → st/calls.bin), особый контроль корпоративных номеров
             import mts as MT
             status['mts'] = MT.run(L, log, jload, jsave, publish, now())
         except Exception as e:
@@ -1711,7 +1793,7 @@ def lane_reports():
             import traceback; log('  ! пересчёт:', traceback.format_exc()[-600:])
             parts = parts or {}
         # 19.11.2026, Т. В.: «выложил, но не отобразил во всех карточках» — pf.bin (главная, «Производство», гальваника) пересчитывался только
-        # участком docs раз в час, а ls.bin — сразу. Сотрудник3 отчёт → pf.bin в этом же прогоне (summary_only сверяет подпись, без изменений — выход сразу).
+        # участком docs раз в час, а ls.bin — сразу. Сотрудник2 отчёт → pf.bin в этом же прогоне (summary_only сверяет подпись, без изменений — выход сразу).
         if new and (jload('status.json', {}, peek=True).get('itm') or {}).get('mail') != 'ok':
             try:
                 import itm_ytd as IY
@@ -1931,7 +2013,7 @@ def bots_1c(status):
     except Exception as e:
         status['unans'] = {'state': 'ошибка: %s' % (str(e)[:160] or e.__class__.__name__)}
         log('  ! без ответа:', e.__class__.__name__, e)
-    try:                                                   # 30.10.2026, пользователь: «user46@example.org — на особый контроль»; опрос «Робот: напоминание и вам сводка» (sales_ctl.py)
+    try:                                                   # 30.10.2026, пользователь: «user52@example.org — на особый контроль»; опрос «Робот: напоминание и вам сводка» (sales_ctl.py)
         import sales_ctl as SCT
         status['sales_ctl'] = SCT.run(L, CFG, log, jload, jsave, iso, mail_send)
     except Exception as e:
@@ -2067,7 +2149,7 @@ def lane_rez():
 
 def lane_tenders():
     status = {}
-    try:                                                   # 08.12.2026, Т. В. (критерии — Сотрудник10 07.12): тендеры — мебель на zakupki.gov.ru раз в рабочий день, новые — Сотрудник10 и Сотрудник9 (tenders.py, tenders.json; on=false — dry, probe — проба сайта)
+    try:                                                   # 08.12.2026, Т. В. (критерии — Сотрудник8 07.12): тендеры — мебель на zakupki.gov.ru раз в рабочий день, новые — Сотрудник8 и Сотрудник14 (tenders.py, tenders.json; on=false — dry, probe — проба сайта)
         import tenders as TND
         status['tenders'] = TND.run(L, log, jload, jsave, publish, iso, max_send, mail_send)
     except Exception as e:
@@ -2177,7 +2259,7 @@ def lane_mail():
             try:
                 if not isinstance(it, dict): raise ValueError('элемент — не объект')
                 iid = str(it.get('id') or '')
-                if not iid or iid in ms['sent'] or iid in took or not (8 <= _now.hour < 20): continue
+                if not iid or iid in ms['sent'] or iid in took or not (8 <= _now.hour < 19): continue   # 10.12.2026 ревью P4-44: тихие часы сотрудников с 19:00 (как mx_poll.quiet)
                 if int(ms['tries'].get(iid, 0)) >= 6: continue
                 if time.time() - _t0 > 60: break           # 29.10.2026 (было 240 — «не грузить работу сайта»): не держать прогон — 13 писем по 4 попытки × 40 с занимали весь цикл, следующие прогоны стояли (run.lock)
                 took.add(iid)

@@ -1,10 +1,10 @@
 # Правила владельца и администраторов — в RULES.md и АДМИНИСТРАТОРЫ.md. 03.12.2026 (ревью п.5): команды принимаются только из каналов с проверкой (бот с привязкой, чат), не из текста писем и не из кода.
 """«Фабрика» — резервы: напоминания тем, кто не ответил, пока не ответят (08.12.2026).
-Т. В. Сотрудник7 08.12.2026: «Все, кто не ответил по резервам, пиши и в бота, и в чат групповой, списки в чат раз в час, в бота каждые 10 минут,
+Т. В. Сотрудник20 08.12.2026: «Все, кто не ответил по резервам, пиши и в бота, и в чат групповой, списки в чат раз в час, в бота каждые 10 минут,
 и на почту… пока не ответят по резервам. Их руководителям… с просьбой либо остановить это всё и дать письменное объяснение, либо устранить
 данные замечания». Опрос: почта — не больше 30 % дневного лимита Google (весь робот ≤ 450 писем/сутки, этот участок ≤ cfg.mail_cap = 300);
 руководителям — настойчиво; B1 (резерв > 30 дней) — сразу, B2 (8–30 дней) — после срока 08.12 18:00 (lines[].from); тихие часы 19:00–07:00 МСК,
-выходные и праздники (mx_ctl.workday) — пауза. Этому участку явно разрешено писать Сотрудник28 и Сотрудник10 (leaders.py здесь не действует).
+выходные и праздники (mx_ctl.workday) — пауза. Этому участку явно разрешено писать Сотрудник12 и Сотрудник8 (leaders.py здесь не действует).
 
 Данные — rez_push.json рядом с кодом (делает rez_push_make.py из трекера; приходит пакетом): cfg и people[] (ФИО, uid MAX, почта, руководитель,
 открытые строки). Каждый прогон (live.py, участок rez, раз в 10 мин), только в рабочее время:
@@ -56,7 +56,7 @@ def nn(s): return str(s or '').lower().replace('ё', 'е')
 
 
 def stem(sn):
-    """фамилия в любом падеже: «Сотрудник22/Сотрудник22/Сотрудник22» → «буров»"""
+    """фамилия в любом падеже: «Сотрудник57/Сотрудник57/Сотрудник57» → «сотрудник9»"""
     s = nn(sn)
     return s[:-1] if len(s) > 5 and s[-1] in 'аяйь' else s
 
@@ -96,7 +96,7 @@ def lines_gen(n):
     return '%d %s' % (n, 'строке' if n % 10 == 1 and n % 100 != 11 else 'строкам')
 
 
-# REDACTED_B64_10 кто в работе
+# REDACTED_B64_1 кто в работе
 def active(P, t, cfg, st):
     """→ [(person, открытые строки сейчас)]: строки с from ≤ t, человек не ответил после своего start"""
     out = []
@@ -118,7 +118,7 @@ def answered(p, cfg, st):
 
 def roles_hit(roles, text, subj=''):
     """кого закрывает ответ: руководитель — того, чья фамилия есть в тексте; свои строки — если в ответе нет фамилии его должника
-    (Сотрудник5 пишет «по Сотрудник23…» — это ответ за Сотрудник23, не за себя) или в теме своя фамилия (ответ на своё письмо «Резервы — Сотрудник5»)"""
+    (Сотрудник4 пишет «по Сотрудник59…» — это ответ за Сотрудник59, не за себя) или в теме своя фамилия (ответ на своё письмо «Резервы — Сотрудник4»)"""
     tx = nn(subj + ' ' + text)
     lead = [p for role, p in roles if role == 'lead' and stem(p['key']) in tx]
     out = [('lead', p) for p in lead]
@@ -134,7 +134,7 @@ def mark_done(st, p, cfg, via, t, who='', x='', when=None):
     return True
 
 
-# REDACTED_B64_10 ответы: почта 1c@ (только чтение)
+# REDACTED_B64_1 ответы: почта 1c@ (только чтение)
 def pw_1c(L):
     try:
         with open(os.path.join(L, 'imap_1c'), encoding='utf-8') as f: return re.sub(r'\s+', '', f.read())
@@ -195,19 +195,26 @@ def mail_scan(L, st, watch, since, res, log=lambda *a: None):
                 h = email.message_from_bytes(x[1] or b'', policy=email.policy.default)
                 fr = email.utils.parseaddr(str(h['From'] or ''))[1].lower()
                 if mu and fr in watch: want.append((int(mu.group(1)), int(sz.group(1)) if sz else 0, h, fr))
+        upto = uids[-1] if uids else 0
         for u, sz, h, fr in want:
-            subj = re.sub(r'\s+', ' ', str(h['Subject'] or '')).strip()
-            try: t = email.utils.parsedate_to_datetime(str(h['Date'])).astimezone(MSK)
-            except Exception: t = None
-            auto = AUTO.match(subj) or str(h['Auto-Submitted'] or 'no').lower() not in ('', 'no') or h['X-Autoreply']
-            if auto: continue
-            tx = ''
-            if sz < MAX_BODY:
-                typ, d = M.uid('FETCH', str(u), '(BODY.PEEK[])')
-                raw = next((x[1] for x in d or [] if isinstance(x, tuple)), None) if typ == 'OK' else None
-                if raw: tx = _text(email.message_from_bytes(raw, policy=email.policy.default))
-            hits.append({'fr': fr, 't': iso_(t) if t else '', 's': subj[:200], 'x': tx[:2000], 'rz': bool(RZ.search(subj) or RZ.search(tx)), 'u': u})
-        if uids: S['last'] = uids[-1]
+            try:                                # 10.12.2026 ревью P4-32: сбой разбора одного письма не останавливает чтение остальных
+                subj = re.sub(r'\s+', ' ', str(h['Subject'] or '')).strip()
+                try: t = email.utils.parsedate_to_datetime(str(h['Date'])).astimezone(MSK)
+                except Exception: t = None
+                auto = AUTO.match(subj) or str(h['Auto-Submitted'] or 'no').lower() not in ('', 'no') or h['X-Autoreply']
+                if auto: continue
+                tx = ''
+                if sz < MAX_BODY:
+                    typ, d = M.uid('FETCH', str(u), '(BODY.PEEK[])')
+                    raw = next((x[1] for x in d or [] if isinstance(x, tuple)), None) if typ == 'OK' else None
+                    if raw: tx = _text(email.message_from_bytes(raw, policy=email.policy.default))
+                hits.append({'fr': fr, 't': iso_(t) if t else '', 's': subj[:200], 'x': tx[:2000], 'rz': bool(RZ.search(subj) or RZ.search(tx)), 'u': u})
+            except (imaplib.IMAP4.abort, OSError):  # связь оборвалась — указатель до этого письма, оно прочитается в следующий прогон
+                upto = u - 1; res['mail_read'] = '1c@: обрыв связи на письме %d' % u; break
+            except Exception as e:
+                res.setdefault('mail_skip', []).append('%d: %s' % (u, e.__class__.__name__))
+        if uids: S['last'] = max(int(S.get('last') or 0), upto)
+        if str(res.get('mail_read') or '').startswith('1c@: обрыв'): return hits
         res['mail_read'] = 'ещё есть' if more else 'ok'
     except imaplib.IMAP4.error as e:
         res['mail_read'] = '1c@: %s' % str(e)[:120]
@@ -217,7 +224,7 @@ def mail_scan(L, st, watch, since, res, log=lambda *a: None):
     return hits
 
 
-# REDACTED_B64_10 MAX
+# REDACTED_B64_1 MAX
 def max_cfg(L):
     M = os.path.join(os.path.dirname(L), '.fabrika_max')
     c = rd_json(os.path.join(M, 'config.json'), {}) or {}
@@ -269,7 +276,7 @@ def dry(st, t, kind, to, text):
     st['dry'] = st['dry'][-DRY_KEEP:]
 
 
-# REDACTED_B64_10 тексты
+# REDACTED_B64_1 тексты
 def _l1(l):
     return '%s от %s · %s · %s · %s шт.' % (l.get('doc'), ddmm(l.get('date')), (l.get('nom') or '')[:40].strip(), (l.get('ka') or '—')[:40], ('%g' % float(l.get('q') or 0)))
 
@@ -308,7 +315,7 @@ def _full(ls):
 
 def mail_text(p, ls, cfg, n):
     hi = '%s, добрый день.' % p['first'] if p.get('first') else 'Добрый день.'
-    return ('%s\n\nПо поручению Т. В. Сотрудник7: по резервам в 1С от вас нет ответа по %s (напоминание №%d). По каждой строке нужен ответ: '
+    return ('%s\n\nПо поручению Т. В. Сотрудник20: по резервам в 1С от вас нет ответа по %s (напоминание №%d). По каждой строке нужен ответ: '
             '«отгружено ДД.ММ», «снять резерв» (и снять его в 1С) или «отгрузка ДД.ММ, оплата есть».\n\n%s\n\n'
             'Ответьте, пожалуйста, на это письмо (на %s, тема «Резервы — %s») или в группе «Коммерческий отдел» со словом «резерв». '
             'Пока ответа нет, напоминания приходят сюда и в MAX%s.\n\n%s'
@@ -317,7 +324,7 @@ def mail_text(p, ls, cfg, n):
 
 def lead_text(p, ls, cfg, n):
     ld = p['lead']
-    return ('%s, добрый день.\n\nНевыполненное поручение Т. В. Сотрудник7 по резервам: %s не ответил(а) по %s (письмо №%d вам по этому сотруднику). '
+    return ('%s, добрый день.\n\nНевыполненное поручение Т. В. Сотрудник20 по резервам: %s не ответил(а) по %s (письмо №%d вам по этому сотруднику). '
             'Напоминания сотруднику уходят каждые 10 минут в MAX и письмами — ответа нет.\n\nПрошу сегодня одно из двух:\n'
             '1) письменное объяснение — почему строки не закрыты, и план закрытия по каждой строке (дата), — ответом на это письмо;\n'
             '2) или закрыть строки: подойти к сотруднику, снять резерв или отгрузить и ответить по каждой строке.\n'
@@ -326,7 +333,7 @@ def lead_text(p, ls, cfg, n):
             % (ld.get('first') or ld.get('short'), p.get('fio') or p['short'], lines_gen(len(ls)), n, cfg.get('answer_to'), _full(ls), cfg.get('sig')))
 
 
-# REDACTED_B64_10 почта: интервал и потолок
+# REDACTED_B64_1 почта: интервал и потолок
 def mail_plan(act, st, t, cfg, on):
     """→ (интервал должнику, интервал руководителю) в минутах; None — писем больше нет (потолок или нет адресов)"""
     md = st.setdefault('mail_day', {})
@@ -355,12 +362,14 @@ def put_mail(ctx, mail_send, kind, subj, text, to):
         dry(st, t, kind, to, subj + '\n' + text); md['dry'] = int(md.get('dry') or 0) + 1; return True
     if mail_send is None: ctx['res'].setdefault('err', []).append('%s: нет mail_send' % kind); return False
     r = str(mail_send(subj, text, [to], []))
-    if r.startswith('ok') and 'уже' not in r:
-        md['on'] = int(md.get('on') or 0) + 1; return True
+    if r.startswith('ok'):                                    # 10.12.2026 ревью P4-40: «ok (очередь, уже есть)» — то же письмо ждёт отправки: не ставить его каждый прогон
+        if 'уже' not in r: md['on'] = int(md.get('on') or 0) + 1
+        return True
+    if r.startswith('дубль'): return True                    # ревью P4-40: то же письмо уже отправлено за последние часы — ушло, не ошибка и не новое в счётчике
     ctx['res'].setdefault('err', []).append('%s: %s' % (kind, r[:100])); return False
 
 
-# REDACTED_B64_10 прогон
+# REDACTED_B64_1 прогон
 def run(L, log, jload, jsave, publish, iso, mail_send=None):
     D = rd_json(DATA, None)
     if not isinstance(D, dict) or not D.get('people'): return {'state': 'нет rez_push.json'}
@@ -368,6 +377,11 @@ def run(L, log, jload, jsave, publish, iso, mail_send=None):
     t = now(); res = {'t': iso(t), 'on': on}
     st = jload(STN, {}) or {}
     for k, d in (('p', {}), ('done', {}), ('dry', [])): st.setdefault(k, d)
+    # 10.12.2026 ревью P4-33: смена пробный ↔ боевой — счётчики, отметки времени и номера писем по людям начинаются заново
+    #   (иначе первое настоящее письмо выходит с «№6», а отметка первого сообщения из пробы засчитывает ответом более старое сообщение)
+    if 'mode' in st and bool(st['mode']) != on:
+        st['p'] = {}; st.pop('grp', None); st.pop('n_grp', None); st['mode_switch'] = iso_(t)
+    st['mode'] = on
     save = lambda: jsave(STN, st)
     ctx = {'st': st, 't': t, 'on': on, 'res': res, 'cfg': cfg, 'token': ''}
     pc = MP.load_cfg() if MP else {}
@@ -380,9 +394,11 @@ def run(L, log, jload, jsave, publish, iso, mail_send=None):
         res['state'] = 'ok'; res['pause'] = 'выходной' if not MC.workday(t.date()) else 'тихие часы'
         res.update(summary(P, st, t, cfg, on)); save(); return res
     act = active(P, t, cfg, st)
+    # 10.12.2026 ревью P4-30: ответ читаем от всех, кто ещё не ответил, — и от тех, чьи строки ещё не наступили (ответ заранее не теряется)
+    pend = [(p, None) for p in P if not answered(p, cfg, st)]
     # 1) ответы: почта 1c@
     watch = {}
-    for p, _ in act:
+    for p, _ in pend:
         for m in p.get('mails') or ([p['mail']] if p.get('mail') else []): watch.setdefault(m.lower(), []).append(('self', p))
         lm = (p.get('lead') or {}).get('mail')
         if lm: watch.setdefault(lm.lower(), []).append(('lead', p))
@@ -390,6 +406,11 @@ def run(L, log, jload, jsave, publish, iso, mail_send=None):
         since = p_iso(cfg.get('start') or iso_(t))
         try: hits = mail_scan(L, st, set(watch), since, res, log)
         except Exception as e: hits = []; res['mail_read'] = 'ошибка: %s %s' % (e.__class__.__name__, str(e)[:100])
+        # 10.12.2026 ревью P4-32: сбой чтения 1c@ — в ошибки участка (тревога), счёт сбоев подряд; после cfg.mail_fail_pause сбоев — письма руководителям на паузе
+        if res.get('mail_read') in ('ok', 'ещё есть'): st['mail_fail'] = 0
+        else:
+            st['mail_fail'] = int(st.get('mail_fail') or 0) + 1
+            res.setdefault('err', []).append('чтение ответов 1c@: %s (сбой подряд №%d)' % (str(res.get('mail_read'))[:100], st['mail_fail']))
         for h in hits:
             if not h.get('rz'): continue
             for role, p in roles_hit(watch.get(h['fr'], []), h['x'], h['s']):
@@ -402,9 +423,9 @@ def run(L, log, jload, jsave, publish, iso, mail_send=None):
     if token and cid:
         G = group_msgs(token, cid, M, st, res)
         luid = {}
-        for p, _ in act:
+        for p, _ in pend:                                    # 10.12.2026 ревью P4-30: все, кто ещё не ответил
             for u in p.get('uids') or []: luid.setdefault(str(u), []).append(('self', p))
-        for p, _ in act:
+        for p, _ in pend:
             lp = next((q for q in P if q['key'] == (p.get('lead') or {}).get('key')), None)
             for u in (lp or {}).get('uids') or []: luid.setdefault(str(u), []).append(('lead', p))
         for m in sorted(G, key=lambda z: int(z.get('ts') or 0)):
@@ -414,7 +435,7 @@ def run(L, log, jload, jsave, publish, iso, mail_send=None):
                 if tm < p_start(p, cfg): continue
                 if mark_done(st, p, cfg, 'group' if role == 'self' else 'group_lead', t, m.get('name') or '', m.get('text'), tm):
                     res.setdefault('stopped', []).append(p['key'])
-        for p, _ in act:                                     # личный чат с ботом: любое сообщение человека после нашего
+        for p, _ in pend:                                    # личный чат с ботом: любое сообщение человека после нашего
             ps = st['p'].get(p['key']) or {}
             if not ps.get('dlg') or answered(p, cfg, st): continue
             code, j = MC.api(token, 'GET', '/messages', {'chat_id': ps['dlg'], 'count': 20})
@@ -457,16 +478,21 @@ def run(L, log, jload, jsave, publish, iso, mail_send=None):
             if code and 200 <= code < 300: st['grp'] = iso_(t); st['n_grp'] = int(st.get('n_grp') or 0) + 1; save()
     # 5) письма
     plan = mail_plan(act, st, t, cfg, on)
+    run_cap = int(cfg.get('mail_run') or 4)                  # 10.12.2026 ревью P4-31: писем за прогон не больше (бот Google берёт 5 за проход)
+    lead_pause = int(st.get('mail_fail') or 0) >= int(cfg.get('mail_fail_pause') or 3)   # ревью P4-32: ответы не читаются — руководителям не пишем
+    if lead_pause: res['lead_pause'] = 'письма руководителям на паузе: ответы из 1c@ не читаются %d прогонов подряд' % st['mail_fail']
     if plan:
         Im, Il = plan; res['every'] = [round(Im), round(Il)]
         for p, ls in act:
+            if n_mail + n_lead >= run_cap: res['run_cap'] = run_cap; break
             ps = st['p'].setdefault(p['key'], {})
             if p.get('mail') and due(ps.get('mail'), Im, t):
                 n = int(ps.get('n_mail') or 0) + 1
                 if put_mail(ctx, mail_send, 'mail', 'Резервы — %s: нет ответа по %s (№%d)' % (p['key'], lines_gen(len(ls)), n), mail_text(p, ls, cfg, n), p['mail']):
                     ps['mail'] = iso_(t); ps['n_mail'] = n; n_mail += 1; save()
             ld = p.get('lead') or {}
-            if ld.get('mail') and not banned(pc, t, ld['mail'], ld.get('short')) and due(ps.get('lead'), Il, t):
+            if n_mail + n_lead >= run_cap: res['run_cap'] = run_cap; break
+            if ld.get('mail') and not lead_pause and not banned(pc, t, ld['mail'], ld.get('short')) and due(ps.get('lead'), Il, t):
                 n = int(ps.get('n_lead') or 0) + 1
                 if put_mail(ctx, mail_send, 'lead', 'Невыполненное поручение по резервам: %s, %s (№%d)' % (p.get('fio') or p['short'], lines_ru(len(ls)), n),
                             lead_text(p, ls, cfg, n), ld['mail']):

@@ -1,21 +1,8 @@
-/* «Фабрика — бот MAX» (Google 1c@) — TimersWatch.gs: остальные работы участков bots / history робота (шаг 3, ночь 05.11.2026).
-   • Итоги опросов с кнопками владельцу после срока (перенос mx_survey.py): файлы «Фабрика — боты/MAX/polls/<id>.json» пишет ядро
-     (формат lib.php: id, title, group, cid, created, deadline, intro_mid, q:[{q, o, mid}], a:{qN:{uID:{o, n, t}}}); здесь — только чтение,
-     итоги в личные бота владельцу (можно в любое время), mxsurvey.bin для выжимки Claude.
-   • Еженедельная проверка штата коммерческого отдела (перенос staff_watch.py): понедельник с 09:00, список ko_staff.json из «Для ботов»
-     (его кладёт робот), вопросы руководителям письмом — кроме тех, кому бот вопросов не задаёт (leaders) и запрещённых (ban).
-   • Выгрузки переписки групп по заданию (перенос mx_export.py): tm_settings → export_jobs; источник — история tm/hist_<cid>.json (60 дней).
-   • Ночью: обещанные визиты и звонки по истории «Коммерческого отдела» (перенос max_hist.promises) → promises.bin; ротация листов tm_*.
-   • 08:30 рабочего дня: au_reclWatchCheck общего модуля Autonomy.gs → мягкие напоминания менеджерам в группы (tm_send_, один раз на напоминание). */
-
 var TM_SURVEY_KEEP = 60, TM_SURVEY_CHUNK = 3800;
 var TM_STAFF_QUIET_DAYS = 45;
-var TM_STAFF_HEADS = { 'ОП Рязань': ['Сотрудник18 Ю. А.', 'user15@example.org'], 'Сеть офисов продаж': ['Сотрудник5 М. И.', 'user8@example.org'], 'e-commerce': ['Сотрудник1 А. А.', 'user22@example.org'],
-                       'Fabrikant UZ': ['Сотрудник19 К. В.', 'user16@example.org'], 'Имя4': ['Сотрудник1 Т. В.', ''], 'Руководство': ['Сотрудник1 Т. В.', ''] };
+var TM_STAFF_HEADS = { 'ОП Рязань': ['Сотрудник12 Ю. А.', 'user23@example.org'], 'Сеть офисов продаж': ['Сотрудник4 М. И.', 'user9@example.org'], 'e-commerce': ['Сотрудник20 А. А.', 'user6@example.org'],
+                       'Fabrikant UZ': ['Сотрудник8 К. В.', 'user17@example.org'], 'Маркетинг': ['Сотрудник20 Т. В.', ''], 'Руководство': ['Сотрудник20 Т. В.', ''] };
 var TM_STAFF_IGNORE = /попов|джанова|фабрикант|бот|claude/i;
-
-// REDACTED_B64_38 итоги опросов владельцу
-/** опросы из папки polls (JSON по формату lib.php), менявшиеся за последние TM_SURVEY_KEEP дней (старые файлы не читаются — экономия Диска) */
 function tm_pollsAll_() {
   var out = [], lo = Date.now() - TM_SURVEY_KEEP * 864e5;
   try {
@@ -29,7 +16,6 @@ function tm_pollsAll_() {
   return out.sort(function (a, b) { return String(a.id) < String(b.id) ? -1 : 1; });
 }
 function tm_pollAnswers_(p, qi) { var a = p.a && typeof p.a === 'object' ? p.a['q' + qi] : null; return a && typeof a === 'object' ? a : {}; }
-/** итоги простым текстом: заголовок и блок на вопрос — сколько за вариант (%) и кто как ответил */
 function tm_surveyBlocks_(p, nowSec) {
   var dl = Number(p.deadline) || 0, who = {};
   p.q.forEach(function (q, qi) { var qa = tm_pollAnswers_(p, qi); Object.keys(qa).forEach(function (u) { who[u] = (qa[u] || {}).n || u; }); });
@@ -50,13 +36,12 @@ function tm_chunks_(blocks, size) {
   if (cur) out.push(cur);
   return out;
 }
-/** РАЗ В 15 МИНУТ (пятиминутный тик, tm_every_): срок прошёл, итоги не отправлены → владельцу в личные; mxsurvey.bin — опросы за 60 дней с именами */
 function tm_survey_(ctx) {
   var polls = tm_pollsAll_(); if (!polls.length) return 'нет опросов';
   var st = tm_load_('survey.json', {}), sent = st.sent || {}, nowSec = Math.floor(ctx.msk.ms / 1000), owner = tm_ownerUid_(), out = [], res = {};
   polls.forEach(function (p) {
     if (sent[p.id] || nowSec <= (Number(p.deadline) || 0)) return;
-    if (!(p.intro_mid || p.q.some(function (q) { return q.mid; }))) return;        // не был опубликован — итогов нет
+    if (!(p.intro_mid || p.q.some(function (q) { return q.mid; }))) return;
     if (!owner) { res.err = 'нет owner_uid'; return; }
     var parts = tm_chunks_(tm_surveyBlocks_(p, nowSec), TM_SURVEY_CHUNK), ok = true;
     for (var i = 0; i < parts.length && ok; i++) { var r = tm_sendOnce_('survey:' + p.id + ':' + i, 'user', { uid: owner, text: parts[i] }, 'survey'); ok = !!r.ok; if (!ok) res.err = r.err || 'не отправлено'; }
@@ -74,10 +59,7 @@ function tm_survey_(ctx) {
   res.polls = polls.length; res.reported = out;
   return res;
 }
-
-// REDACTED_B64_38 проверка штата (понедельник, с 09:00, раз в неделю)
 function tm_staffNorm_(n) { return String(n || '').toLowerCase().replace(/ё/g, 'е').replace(/[^а-яa-z]/g, ''); }
-/** имя из MAX → человек из списка отдела или null */
 function tm_staffMatch_(name, people) {
   var w = String(name || '').split(/\s+/).map(tm_staffNorm_).filter(function (x) { return x.length > 2; });
   for (var i = 0; i < people.length; i++) {
@@ -88,7 +70,6 @@ function tm_staffMatch_(name, people) {
   var one = people.filter(function (p) { var pn = String(p.name || '').split(/\s+/); return w.length === 1 && pn.length > 1 && w[0] === tm_staffNorm_(pn[1]); });
   return one.length === 1 ? one[0] : null;
 }
-/** сравнение списка со снимком прошлой проверки и участниками группы → {changes, quiet, snap} */
 function tm_staffCheck_(ko, prev, members, lastSeen, nowIso, nowMs) {
   var people = ko.people || [], cur = {}, gone = {};
   people.forEach(function (p) { if (p.status === 'уволен') gone[p.name] = p; else cur[p.name] = p; });
@@ -122,10 +103,10 @@ function tm_staffCheck_(ko, prev, members, lastSeen, nowIso, nowMs) {
 function tm_staffLetter_(c) {
   if (c.kind === 'gone') return ['Штат коммерческого отдела: куда передан функционал — ' + c.name,
     'Добрый день!\n\nПо еженедельной проверке штата коммерческого отдела: ' + c.name + ' больше нет в списке сотрудников (уволен(а) или переведён(а)).\n\nЧто за ним(ней) было закреплено: ' + c.what +
-    '.\n\nПрошу ответить на это письмо: кому передан этот функционал — по каждой зоне и обязанности одно ФИО, с какой даты; переданы ли клиенты, сделки в работе, доступы (почта, 1С, маркетплейсы) и документы.\n\nАвтоматическая проверка портала «Фабрика» по поручению Т. В. Сотрудник1.'];
+    '.\n\nПрошу ответить на это письмо: кому передан этот функционал — по каждой зоне и обязанности одно ФИО, с какой даты; переданы ли клиенты, сделки в работе, доступы (почта, 1С, маркетплейсы) и документы.\n\nАвтоматическая проверка портала «Фабрика» по поручению Т. В. Сотрудник20.'];
   return ['Штат коммерческого отдела: функционал нового сотрудника — ' + c.name,
     'Добрый день!\n\nПо еженедельной проверке штата коммерческого отдела: новый сотрудник — ' + c.name + (c.what ? ' (' + c.what + ')' : '') +
-    '.\n\nПрошу ответить на это письмо: какой у него функционал (обязанности по пунктам), какие зоны ответственности за ним, кто его замещает в отпуск и болезнь, с какой даты он работает, его почта.\n\nАвтоматическая проверка портала «Фабрика» по поручению Т. В. Сотрудник1.'];
+    '.\n\nПрошу ответить на это письмо: какой у него функционал (обязанности по пунктам), какие зоны ответственности за ним, кто его замещает в отпуск и болезнь, с какой даты он работает, его почта.\n\nАвтоматическая проверка портала «Фабрика» по поручению Т. В. Сотрудник20.'];
 }
 function tm_isoWeek_(day) { var d = new Date(tm_dateMs_(day) + 12 * 3600e3), dn = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - dn + 3); var y1 = new Date(Date.UTC(d.getUTCFullYear(), 0, 4)); var w = 1 + Math.round(((d - y1) / 864e5 - 3 + ((y1.getUTCDay() + 6) % 7)) / 7); return d.getUTCFullYear() + '-W' + (w < 10 ? '0' : '') + w; }
 function tm_staffWatch_(ctx) {
@@ -158,8 +139,6 @@ function tm_staffWatch_(ctx) {
   tm_publish_('staff.bin', { v: 1, t: r.snap.t, changes: r.changes.length ? r.changes : pend, quiet: r.quiet, n: r.snap.names.length });
   return { changes: r.changes.length, quiet: r.quiet.length, n: r.snap.names.length };
 }
-
-// REDACTED_B64_38 выгрузки переписки групп по заданию (tm_settings → export_jobs)
 function tm_export_(ctx) {
   var jobs = (tm_cfgJson_('export_jobs', []) || []).filter(function (j) { return j && j.id && j.g && j.from && j.to; });
   if (!jobs.length) return 'нет заданий';
@@ -174,7 +153,7 @@ function tm_export_(ctx) {
     tm_save_('export_done.json', done); tm_publish_('exp_' + job.id + '.bin', { v: 1, id: job.id, state: 'нет группы', titles: done[job.id].titles, t: ctx.msk.iso });
     return done[job.id];
   }
-  var t0 = tm_dateMs_(job.from), t1 = tm_dateMs_(job.to) + 86399999, H = tm_hist_(cid), msgs = tm_histList_(H).filter(function (m) { return m.ts >= t0 && m.ts <= t1; });
+  var t0 = tm_dateMs_(job.from), t1 = tm_dateMs_(job.to) + 900000070, H = tm_hist_(cid), msgs = tm_histList_(H).filter(function (m) { return m.ts >= t0 && m.ts <= t1; });
   var rows = msgs.map(function (m) { return { ts: m.ts, time: tm_msk_(m.ts).iso.replace('T', ' '), 'from': m.name, uid: m.uid, bot: m.bot, mid: m.mid, text: String(m.text || '').slice(0, 4000), att: m.att || [], rmid: m.rmid || '', fwd: m.fwd || null }; });
   var out = { v: 1, id: job.id, chat: cid, title: H.title || tm_groupTitle_(cid), 'from': job.from, to: job.to, n: rows.length, msgs: rows, t: ctx.msk.iso,
               note: 'из истории бота в Google (не старше ' + TM_HIST_DAYS + ' дней); более старое — в архиве «Фабрика — боты/MAX/история»' };
@@ -184,8 +163,6 @@ function tm_export_(ctx) {
   tm_log_('export', 'выгрузка ' + job.id + ': ' + rows.length + ' сообщений');
   res.n = rows.length; return res;
 }
-
-// REDACTED_B64_38 обещанные визиты и звонки (ночью; перенос max_hist.promises)
 var TM_PR_VISIT = /(?<![а-яё])(заед(у|ем)|доед(у|ем)|при[её]д(у|ем)|подъед(у|ем)|выед(у|ем)|съез(жу|дим)|по[её]д(у|ем)|посещу|посетим|встречусь|встретимся|буд(у|ем)\s+у)(?![а-яё])/i;
 var TM_PR_VISIT_N = /(?<![а-яё])(встреч[аиу]|визит[а-яё]*|выезд[а-яё]*|посещени[а-яё]*)(?![а-яё])/i;
 var TM_PR_CALL = /(?<![а-яё])(позвон(ю|им)|созвон(юсь|имся)|набер(у|[её]м)|перезвон(ю|им)|свяж(усь|емся)|обзвон(ю|им)|отзвон(юсь|имся)|сделаю\s+звонок)(?![а-яё])/i;
@@ -198,7 +175,6 @@ var TM_PR_FAIL = /(?<![а-яё])(не\s+успел[а-яё]*|не\s+доехал
 var TM_PR_STOP = {}, TM_PR_PROD = {};
 ('завтра сегодня послезавтра коллеги добрый день вечер утро спасибо итоги итог отчет отчёт план планы ип ооо ао зао пао тд гк ук ск понедельник вторник среда среду четверг пятница пятницу суббота субботу воскресенье январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь января февраля марта апреля мая июня июля августа сентября октября ноября декабря москва рязань по также так еще ещё после до на в к с у о об при для от из за это эти этот клиент клиенту клиента клиентом заказ заказу счет счёт кп звонок встреча встречу визит новый новая новое новые новых компания компании просчет просчёт мебельная мебельный фабрика завод магазин группа потеряшка упущенный забытый контрагент контагент контрагенты контрольный контрольная контрольного обратная связь созвон созвона звонка звонки').split(' ').forEach(function (w) { TM_PR_STOP[w] = 1; });
 ('изо самба стандарт анри сильвия минипро софия гольф марс венус джонни кристенсен трис бун кабаре шеффилд одди хоум hugo ecostyle ecostyl velur велюр адель алекс амби аппи атлантис бали балун барон беймакс бейсик бекеро бергамо берн бернард бизон бона бруно виктория винчи джаз джерси дион ева каталония катрин коко кост лекса лозанна люцерн мадлен марко махаон микс милан мишель мокко моника морган несси окси осло палермо регги рисмер ричи робби рой рокки салар сандра свинг севилья силуэт синема сирена спред стаффорд степ танго тед тета тибу торро турин тюльпан урбан фан феликс фред хокер чери честер чико эмир энигма энцо эстет этна campo emerson mia todd мусс стул стулья кресло кресла диван пуф табурет').split(' ').forEach(function (w) { TM_PR_PROD[w] = 1; });
-/** ключевые слова клиента в пункте (кавычки, ООО/ИП, слова с заглавной — не модели и не служебные) */
 function tm_prKeys_(cl) {
   var keys = [], q = tm_rxAll_(/[«"„]([^»"“]{2,60})[»"“]/g, cl);
   q.forEach(function (m) { keys.push(m[1].toLowerCase().replace(/ё/g, 'е').trim()); });
@@ -211,7 +187,6 @@ function tm_prKeys_(cl) {
 }
 function tm_prHas_(text, keys) { var low = String(text || '').toLowerCase().replace(/ё/g, 'е'); return keys.filter(function (k) { return low.indexOf(k) >= 0; }); }
 function tm_prSnip_(t, keys) { t = tm_sq_(t); var i = -1; keys.some(function (k) { i = t.toLowerCase().indexOf(k); return i >= 0; }); var s = i > 60 ? '…' + t.slice(i - 60) : t; return tm_phoneMask_(s).slice(0, 220); }
-/** сообщения группы → обещания [{d0, due, dk, who, kind, what, obj, st, ev, mid, id}] */
 function tm_promises_calc_(msgsIn, today) {
   var msgs = msgsIn.filter(function (m) { return !m.bot && String(m.text || '').trim(); }).sort(function (a, b) { return a.ts - b.ts; }), byAuthor = {}, out = [], seen = {};
   msgs.forEach(function (m, i) { (byAuthor[m.name || ''] = byAuthor[m.name || ''] || []).push(i); });
@@ -259,14 +234,13 @@ function tm_promises_calc_(msgsIn, today) {
       out.push({ d0: tm_msk_(m.ts).iso.replace('T', ' '), due: due, dk: dk, who: m.name, kind: kind, what: tm_phoneMask_(tm_sq_(cl)).slice(0, 300), obj: keys, st: st, ev: ev, mid: m.mid, id: tm_sha12_((m.mid || '') + '|' + cl) });
     });
   });
-  out.forEach(function (a) {                                                  // то же обещание повторено позже с новым сроком — перенос
+  out.forEach(function (a) {
     if ((a.st !== 'нет подтверждения' && a.st !== 'не с кем сверить') || !a.obj.length) return;
     var lim2 = tm_addDays_(a.due, 21), nx = out.filter(function (b) { return b !== a && b.who === a.who && b.obj.length && b.obj[0] === a.obj[0] && b.d0 > a.d0 && b.due > a.due && b.d0.slice(0, 10) <= lim2; });
     if (nx.length) { var b = nx.sort(function (x, y) { return x.d0 < y.d0 ? -1 : 1; })[0]; a.st = 'перенесено'; a.ev = { d: b.d0, who: b.who, x: b.what.slice(0, 260), new_due: b.due }; }
   });
   return out;
 }
-/** НОЧЬЮ: обещания по истории «Коммерческого отдела» → tm/promises.json и promises.bin (в группу ничего не пишется) */
 function tm_promises_(ctx) {
   var cid = tm_komCid_(), H = tm_hist_(cid), msgs = tm_histList_(H);
   if (!msgs.length) return 'нет истории';
@@ -278,34 +252,27 @@ function tm_promises_(ctx) {
   tm_publish_('promises.bin', out);
   return { promises: P.length, st: cnt };
 }
-
-// REDACTED_B64_38 рекламации: напоминания менеджерам через 2 рабочих дня (Autonomy.gs шага 5)
-/** 08:30 рабочего дня, раз в день. F4 C-A4: au_reclWatchCheck сразу отмечает наблюдения (reminded/escalated) — поэтому каждое напоминание ставится
-    операцией Outbox ('recl:<день>:<группа+текст>' — свой ключ на адресата) и доставляется минутным тиком с повторами до подтверждения; отказ MAX не теряет
-    напоминание, а отметка «работа дня выполнена» (tm_daily_) означает «решение принято», не «доставлено». Владельцу — одна операция (Telegram → личные → письмо). */
 function tm_reclWatch_(ctx) {
   if (typeof au_reclWatchCheck !== 'function') return 'нет au_reclWatchCheck';
   if (ctx.quiet) return 'тихие часы';
   var list = au_reclWatchCheck(ctx.msk.ms) || [], sent = 0, queued = [], errs = 0, toOwner = [];
   list.forEach(function (x) {
     if (!x || !x.text) return;
-    if (x.owner || !x.chat) { toOwner.push(String(x.text)); return; }         // служебное владельцу (реестр рекламаций недоступен и т. п.)
+    if (x.owner || !x.chat) { toOwner.push(String(x.text)); return; }
     var id = 'recl:' + ctx.today + ':' + tm_sha12_(String(x.chat) + '|' + x.text);
     var r = tm_obSend_('tm:' + id, 'tm_chat', String(x.chat), { text: String(x.text), sent_id: id, job: 'recl' });
     if (r.ok) sent++; else if (r.queued) queued.push('tm:' + id); else errs++;
   });
-  if (toOwner.length) {                                                     // владельцу — в Telegram (mx_tgOwner ядра: op tgcall → Telegram-скрипт; запрос шага 5), иначе личные MAX, иначе письмо itm@
+  if (toOwner.length) {
     var oid = 'recl:owner:' + ctx.today, txt = 'Рекламации — проверка 2 рабочих дней:\n• ' + toOwner.join('\n• ');
     var ro = tm_obSend_('tm:' + oid, 'tm_owner', 'owner', { text: txt, subj: 'Рекламации: нужна ручная проверка (' + toOwner.length + ')', note: { why: 'рекламации: проверка 2 рабочих дней', g: 'бот MAX', mid: 'recl-owner-' + ctx.today }, sent_id: oid, job: 'recl' });
     if (ro.queued) queued.push('tm:' + oid); else if (!ro.ok) errs++;
   }
   var wait = 0;
-  if (queued.length) { tm_obRun_(ctx); queued.forEach(function (k) { if (tm_obStatus_(k) === 'sent') sent++; else wait++; }); }   // доставка сразу; не вышло — повтор минутным тиком
+  if (queued.length) { tm_obRun_(ctx); queued.forEach(function (k) { if (tm_obStatus_(k) === 'sent') sent++; else wait++; }); }
   if (sent || wait) tm_log_('recl', 'напоминаний по рекламациям: ' + sent + (wait ? ', ждут повтора доставки ' + wait : ''));
   return { reminders: list.length, sent: sent, queued: wait, errs: errs, owner: toOwner.length };
 }
-
-// REDACTED_B64_38 ротация листов tm_* (ночью)
 function tm_rotate_() {
   var out = {};
   [['tm_sent', 3000], ['tm_mail_log', 2000]].forEach(function (x) {

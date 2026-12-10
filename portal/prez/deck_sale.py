@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Презентация распродажи склада офиса продаж по списку, согласованному Т. В. (списки Сотрудник5 М. И. от 16.11.2026: work/rasprodazha/traush_lists.json).
+"""Презентация распродажи склада офиса продаж по списку, согласованному Т. В. (списки Сотрудник4 М. И. от 16.11.2026: work/rasprodazha/employee20_lists.json).
   python3 deck_sale.py Самара|Краснодар|Екатеринбург    Цены — из списка: «Цена» и, где есть, «Цена со скидкой»."""
 import sys, json, re, collections, pathlib
 sys.path.insert(0, '/home/claude/fabrika/work/prez'); import prez as P
 sys.path.insert(0, '/home/claude/fabrika/work/pricelist'); import price_cols as PC
 PR = json.loads(pathlib.Path('/home/claude/fabrika/work/pricelist/price_2810.json').read_text(encoding='utf-8')); COLR = PC.REG[sys.argv[1]]
-reg = sys.argv[1]; L = json.load(open('/home/claude/fabrika/work/rasprodazha/traush_lists.json'))[reg]
+reg = sys.argv[1]; L = json.load(open('/home/claude/fabrika/work/rasprodazha/employee20_lists.json'))[reg]
 def nk(s): return re.sub(r'\s+', ' ', re.sub(r'[^a-zа-я0-9+ ]+', ' ', str(s).lower().replace('ё', 'е'))).strip()
 STOP = {'кресло', 'стул', 'box2', 'box4', 'box5', 'new', 'диван', 'табурет', 'х', 'мест', 'полубар', 'бар'}
 cards = {}
@@ -21,7 +21,7 @@ for r in L:
     nm = str(r['Товары (работы, услуги)']); m = re.match(r'^(.*?)\s*\((.*)\)\s*$', nm, re.S)
     model, var = (m.group(1).strip(), m.group(2).strip()) if m else (nm.strip(), '')
     q = int(r.get('Кол-во') or 0); p = r.get('Цена'); ps = r.get('Цена со скидкой')
-    if p and not ps:   # 26.11.2026: в списках Екатеринбурга и Краснодара «Цена» — уже цена распродажи (медиана 38 % и 60 % от прайса); рядом — цена прайса колонки региона, только при точном совпадении исполнения
+    if p and not ps and reg in ('Екатеринбург', 'Краснодар'):   # ревью 10.12 (P3-29): только эти два списка — с ценой распродажи в «Цена»; 26.11.2026: в списках Екатеринбурга и Краснодара «Цена» — уже цена распродажи (медиана 38 % и 60 % от прайса); рядом — цена прайса колонки региона, только при точном совпадении исполнения
         row, how = PC.find(PR, model, var); lp = row and row['pr'].get(COLR)
         if how == 'исполнение' and lp and lp > p * 1.02: p, ps = lp, p
     G.setdefault(model, []).append((var, q, p, ps)); tot_q += q; tot_s += (ps or p or 0) * q

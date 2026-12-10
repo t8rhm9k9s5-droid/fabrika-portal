@@ -5,6 +5,8 @@
 #   в служебных папках робота и сайта, + отдельная строка st/f (число файлов и МБ). Бюджет обхода 60 → 150 с (замер был неполным).
 import json, os, re, shutil, time
 WARN_MB = 35000                 # квота тарифа reg.ru: 04.12 робот встал при ~48 ГБ (команда quota её не показывает)
+CRIT_MB = 44000                 # 10.12.2026 ревью P4-39: срочно (мимо ночной очереди) — только близко к пределу ~48 ГБ
+MEASURE_FROM = 8                # ревью P4-39: замер раз в сутки — после 08:00 МСК (тревога не будит ночью)
 GROW_MB = 3000
 TMP_RE = re.compile(r'\.tmp$')
 
@@ -102,7 +104,8 @@ def run(L, log, jload, jsave, now, site=None, alert=None):
     if site and st.get('stf_day') != now().strftime('%Y-%m-%d'):   # 05.12.2026: ненужные копии st/f — раз в сутки (первый раз — сразу после выпуска)
         try: st['stf_gc'] = list(stf_gc(L, site, log)); st['stf_day'] = now().strftime('%Y-%m-%d'); jsave('disk_rep.json', st)
         except Exception as e: log('  ! st/f чистка:', e.__class__.__name__, e)
-    if st.get('day') == now().strftime('%Y-%m-%d') and st.get('top'): return {k: st.get(k) for k in ('t', 'free_mb', 'used_mb', 'top', 'full', 'home_mb', 'st_f', 'tmp_swept', 'stf_gc')}
+    if (st.get('day') == now().strftime('%Y-%m-%d') and st.get('top')) or (now().hour < MEASURE_FROM and st.get('top')):   # 10.12.2026 ревью P4-39
+        return {k: st.get(k) for k in ('t', 'free_mb', 'used_mb', 'top', 'full', 'home_mb', 'st_f', 'tmp_swept', 'stf_gc')}
     prev = st
     home = os.path.dirname(L); budget = time.time() + 150; rows = []; full = True
     dirs = [os.path.join(L, x) for x in ('state', 'inbox', 'inbox_up', 'code', 'out')]
@@ -134,7 +137,7 @@ def run(L, log, jload, jsave, now, site=None, alert=None):
     grow = (home_mb - int(prev.get('home_mb') or home_mb)) if prev.get('full') else 0
     if alert and full and (home_mb > WARN_MB or grow > GROW_MB):
         top = ', '.join('%s %.1f ГБ' % (r[0], r[1] / 1024) for r in rows[:4])
-        try: alert('disk', 'Фабрика: место на хостинге — занято %.1f ГБ (за сутки %+.1f ГБ). Крупнее всего: %s.' % (home_mb / 1024, grow / 1024, top), critical=True)
+        try: alert('disk', 'Фабрика: место на хостинге — занято %.1f ГБ (за сутки %+.1f ГБ). Крупнее всего: %s.' % (home_mb / 1024, grow / 1024, top), critical=home_mb > CRIT_MB)
         except Exception as e: log('  ! тревога по месту:', e)
     jsave('disk_rep.json', st); log('место на хостинге: занято', used, 'МБ, свободно', free, 'МБ')
     return {k: st.get(k) for k in ('t', 'free_mb', 'used_mb', 'top', 'full', 'home_mb', 'st_f', 'tmp_swept', 'stf_gc')}

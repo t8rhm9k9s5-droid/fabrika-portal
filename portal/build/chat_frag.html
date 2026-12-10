@@ -104,7 +104,7 @@ body.pg-chat{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
       show(['Загружаю…']);
       load().then(poll, function (e) {
         if (UI.expired && UI.expired(e)) return show(['Срок личного входа истёк', UI.expiredText], ['Войти заново', function () { UI.relogin(); }]);   // 05.11.2026 (1.29.0): как в «Транспорте» 1.28.4
-        show([/подтвержд/.test(e.message) ? 'Сотрудник1 ещё не подтвердили' : 'Не получилось открыть чат', e.message]); });
+        show([/подтвержд/.test(e.message) ? 'Запрос ещё не подтвердили' : 'Не получилось открыть чат', e.message]); });
     });
   }
   window.addEventListener('t14acct', start);

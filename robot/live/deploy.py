@@ -20,10 +20,8 @@ def _rd(p, mode='r', **kw):   # 14.11.2026: CodeQL py/file-not-closed — фай
 
 SITE_FILES = re.compile(r'^(b/[0-9a-f]{24}\.bin|k/[0-9a-f]{8,64}\.bin|icons/[\w.-]+|index\.html|login\.html|404\.html|sw\.js|m\.bin|mf\.bin|ml\.bin|manifest\.webmanifest|'   # 21.11.2026: mf.bin / ml.bin — карты разделов «Сайт» и «Документы» (деление карты)
                         r'robots\.txt|fabrika\.apk|applink\.js|bot_done\.json|bd\.bin|bn\.bin|\.htaccess|'
-                        r'menutest/(?:full/)?(?:index\.html|manifest\.webmanifest)|'   # 15.11.2026: тест нижнего меню (Т. В.), без данных портала
-                        # 16.11.2026: тестовая копия портала с доступом по группам (опрос Т. В. «Да, выкладывай копию»; проверка Сотрудник50 И. В. 17.11)
-                        r'gtest/(?:b/[0-9a-f]{24}\.bin|k/[0-9a-f]{8,64}\.bin|icons/[\w.-]+|index\.html|login\.html|404\.html|sw\.js|m\.bin|'
-                        r'manifest\.webmanifest|robots\.txt|applink\.js))$')
+                        r'menutest/(?:full/)?(?:index\.html|manifest\.webmanifest))$')   # 15.11.2026: тест нижнего меню (Т. В.), без данных портала
+#   16.11.2026: была тестовая копия /gtest/ — 10.12.2026 решение Т. В.: удалить; новые файлы gtest/ больше не принимаются (site_rm ниже)
 HOST_FILES = re.compile(r'^host/((st|max|wx)/[\w.-]+\.(php|htaccess)|(st|max|wx)/\.htaccess)$')
 CODE_FILES = re.compile(r'^(code/[\w.-]+\.(py|json|txt)|out/plan_\d{4}-\d{2}\.json)$')      # out/plan_… — планы выпуска (27.10); .txt — файлы ключей k_owner/k_cmd (29.10)
 PACK = re.compile(r'^fabrik(?:a|ant)-update-\d{8}-\d{4}\.(?:zip|pkg)$')     # .pkg — the zip encrypted (27.10), .zip — plain (old)
@@ -77,7 +75,7 @@ def unpack(zb, key):
     return (int.from_bytes(ct, 'big') ^ int.from_bytes(ks[:len(ct)], 'big')).to_bytes(len(ct), 'big')
 
 
-# REDACTED_B64_10 30.10.2026 аудит P4–P6 (DESIGN 8): подписи v2, защита от отката, копии и откат
+# REDACTED_B64_1 30.10.2026 аудит P4–P6 (DESIGN 8): подписи v2, защита от отката, копии и откат
 # .sig v2 = 'v2:' + hex HMAC-SHA256(k_deploy, "T14PKG2\n" + <имя пакета> + "\n" + sha256hex(байты пакета)) — подпись покрывает имя (а в нём метка
 # времени ГГГГММДД-ЧЧММ): старый подписанный пакет под новым именем не пройдёт. Метка должна быть строго новее последней установленной.
 # Старая подпись v1 (hex по байтам) с 29.11.2026 не принимается (переход на v2 закончен 30.10). Тот же код — для
@@ -179,11 +177,14 @@ def gc_blobs(L, site, log, now=None):
     cur = rd(os.path.join(L, 'code', 'b_keep.txt'))
     if len(cur) < 1000:                                    # список неполный или битый — ничего не удалять
         log('выкладка: чистка b/ пропущена — в b_keep.txt мало имён (%d)' % len(cur)); return 0, 0
-    pp = os.path.join(L, 'state', 'b_keep_prev.txt')
-    keep = cur | rd(pp)
-    os.makedirs(os.path.dirname(pp), exist_ok=True)               # прежний список — сразу (обрыв после удаления не сдвинет «прежнюю» версию)
-    with open(pp + '.tmp', 'w', encoding='utf-8') as f: f.write('\n'.join(sorted(cur)))
-    os.replace(pp + '.tmp', pp)
+    # 10.12.2026 ревью P4-38: «прежняя версия» = список предыдущей УСТАНОВЛЕННОЙ версии (state/b_keep_cur.txt → b_keep_prev.txt — только когда
+    #   пришёл новый список); повторный вызов с тем же списком (аварийная очистка live.py) прежнюю версию не удаляет. Сначала удаление,
+    #   потом запись списков: на полном диске запись падала до удаления, и место не освобождалось.
+    pp = os.path.join(L, 'state', 'b_keep_prev.txt'); pc = os.path.join(L, 'state', 'b_keep_cur.txt')
+    old_cur, old_prev = rd(pc), rd(pp)
+    if not old_cur and old_prev and old_prev != cur: old_cur = old_prev    # первый запуск после правки: в prev лежал «текущий» прошлой выкладки
+    prev = old_prev if (not old_cur or old_cur == cur) else old_cur
+    keep = cur | prev
     now = now or time.time(); n = sz = 0; d = os.path.join(site, 'b')
     for e in os.scandir(d) if os.path.isdir(d) else []:
         if not BLOB_RE.match(e.name) or e.name in keep: continue
@@ -192,8 +193,87 @@ def gc_blobs(L, site, log, now=None):
             if now - s.st_mtime < BLOB_MIN_AGE: continue
             os.remove(e.path); n += 1; sz += s.st_size
         except OSError: pass
+    try:
+        os.makedirs(os.path.dirname(pp), exist_ok=True)
+        for path, val in ((pp, prev), (pc, cur)):
+            with open(path + '.tmp', 'w', encoding='utf-8') as f: f.write('\n'.join(sorted(val)))
+            os.replace(path + '.tmp', path)
+    except OSError as e: log('выкладка: списки версий b/ не записаны (%s) — при следующем вызове прежняя версия та же' % e.__class__.__name__)
     log('выкладка: удалено старых файлов портала b/: %d (%.0f МБ), оставлено версий: текущая и прежняя' % (n, sz / 1e6))
     return n, round(sz / 1e6)
+
+
+K_RE = re.compile(r'^[0-9a-f]{8,64}\.bin$')
+K_MIN_KEEP = 5                                   # в сборке 10.12 — 11 ключей; меньше 5 в списке — список битый, ничего не удалять
+
+
+def gc_keys(L, site, log, now=None):
+    """10.12.2026 (аудит безопасности, п. 04): k/*.bin, которых нет в текущей сборке (отключённые люди, старые закрытые разделы), — удалить.
+    Только по списку code/k_keep.txt из ТОГО ЖЕ пакета (вызов — при m.bin + k_keep.txt); список пуст или короче K_MIN_KEEP — ничего;
+    файлы моложе 3 суток не трогаются (как b/). Папка gtest/k не трогается. → (удалено, оставлено)"""
+    try:
+        with open(os.path.join(L, 'code', 'k_keep.txt'), encoding='utf-8') as f: keep = {x.strip() for x in f if K_RE.match(x.strip())}
+    except OSError: return 0, 0
+    if len(keep) < K_MIN_KEEP:
+        log('выкладка: чистка k/ пропущена — в k_keep.txt мало имён (%d)' % len(keep)); return 0, 0
+    now = now or time.time(); n = left = 0; d = os.path.join(site, 'k')
+    for e in os.scandir(d) if os.path.isdir(d) else []:
+        if not K_RE.match(e.name): continue
+        if e.name in keep: left += 1; continue
+        try:
+            if now - e.stat().st_mtime < BLOB_MIN_AGE: left += 1; continue
+            os.remove(e.path); n += 1
+        except OSError: pass
+    log('выкладка: удалено лишних k/: %d, оставлено %d' % (n, left))
+    return n, left
+
+# 10.12.2026 (аудит безопасности, пп. 04 и 06; решение Т. В. 10.12 — /gtest/ удалить): разовое удаление по code/site_rm.json из пакета
+#   {"gtest": true, "k": ["<имя>.bin", …]}. Удаляется ТОЛЬКО: в www/<сайт>/gtest/ — обычные файлы, чьё имя подходит под прежний список файлов
+#   тестовой копии (b/, k/, icons/, index.html, login.html, 404.html, sw.js, m.bin, manifest.webmanifest, robots.txt, applink.js), затем пустые
+#   папки; в k/ — перечисленные имена (k/<hex>.bin), кроме тех, что есть в code/k_keep.txt. Ссылки не трогаются, по ссылкам не ходим.
+#   Журнал — state/site_rm.json (что удалено, что оставлено); команда после выполнения переименовывается в site_rm.done.json (раз).
+GTEST_RE = re.compile(r'^(?:b/[0-9a-f]{24}\.bin|k/[0-9a-f]{8,64}\.bin|icons/[\w.-]+|index\.html|login\.html|404\.html|sw\.js|m\.bin|'
+                      r'manifest\.webmanifest|robots\.txt|applink\.js)$')
+
+
+def site_rm(L, site, log, now=None):
+    p = os.path.join(L, 'code', 'site_rm.json')
+    try:
+        with open(p, encoding='utf-8') as f: cmd = json.load(f)
+    except (OSError, ValueError): return None
+    if not isinstance(cmd, dict): return None
+    res = {'t': time.strftime('%Y-%m-%d %H:%M', time.gmtime((now or time.time()) + 3 * 3600)), 'gtest': [], 'gtest_left': [], 'k': [], 'k_skip': []}
+    g = os.path.join(site, 'gtest')
+    if cmd.get('gtest') is True and os.path.isdir(g) and not os.path.islink(g):
+        for root, dirs, files in os.walk(g):                 # followlinks=False: ссылки на папки не обходятся
+            for fn in files:
+                fp = os.path.join(root, fn); rel = os.path.relpath(fp, g).replace(os.sep, '/')
+                if os.path.islink(fp) or not os.path.isfile(fp) or not GTEST_RE.match(rel): res['gtest_left'].append(rel); continue
+                try: os.remove(fp); res['gtest'].append(rel)
+                except OSError: res['gtest_left'].append(rel)
+            for dn in dirs:
+                if os.path.islink(os.path.join(root, dn)): res['gtest_left'].append(os.path.relpath(os.path.join(root, dn), g) + ' (ссылка)')
+        for root, dirs, files in os.walk(g, topdown=False):
+            try: os.rmdir(root)
+            except OSError: pass
+    keep = set()
+    try:
+        with open(os.path.join(L, 'code', 'k_keep.txt'), encoding='utf-8') as f: keep = {x.strip() for x in f if K_RE.match(x.strip())}
+    except OSError: pass
+    for n in cmd.get('k') or []:
+        n = str(n).strip(); fp = os.path.join(site, 'k', n)
+        if not K_RE.match(n) or n in keep or os.path.islink(fp) or not os.path.isfile(fp): res['k_skip'].append(n[:80]); continue
+        try: os.remove(fp); res['k'].append(n)
+        except OSError: res['k_skip'].append(n)
+    os.makedirs(os.path.join(L, 'state'), exist_ok=True)
+    jp = os.path.join(L, 'state', 'site_rm.json')
+    with open(jp + '.tmp', 'w', encoding='utf-8') as f: json.dump(res, f, ensure_ascii=False, indent=0)
+    os.replace(jp + '.tmp', jp)
+    try: os.replace(p, os.path.join(L, 'code', 'site_rm.done.json'))
+    except OSError: pass
+    log('выкладка: разовое удаление — gtest/: %d файлов (оставлено %d), k/: %d (пропущено %d)' % (
+        len(res['gtest']), len(res['gtest_left']), len(res['k']), len(res['k_skip'])))
+    return {'gtest': len(res['gtest']), 'gtest_left': len(res['gtest_left']), 'k': len(res['k']), 'k_skip': len(res['k_skip'])}
 
 
 def _save_manifest(d, man):
@@ -554,6 +634,12 @@ def check(CFG, L, site, state_load, state_save, log, alert=None):
             _nm = set(zipfile.ZipFile(io.BytesIO(zraw)).namelist())
             if 'm.bin' in _nm and 'code/b_keep.txt' in _nm: st['b_gc'] = [now_()] + list(gc_blobs(L, site, log))
         except Exception as e: log('выкладка: чистка b/ не удалась:', e.__class__.__name__, e)
+        try:                                               # 10.12.2026 (аудит, п. 04): k/ — отдельно, сбой чистки b/ её не отменяет
+            if 'm.bin' in _nm and 'code/k_keep.txt' in _nm: st['k_gc'] = [now_()] + list(gc_keys(L, site, log))
+        except Exception as e: log('выкладка: чистка k/ не удалась:', e.__class__.__name__, e)
+        try:                                               # 10.12.2026 (аудит, пп. 04, 06): разовое удаление gtest/ и лишних k/ по code/site_rm.json
+            if 'code/site_rm.json' in _nm: st['site_rm'] = [now_(), site_rm(L, site, log)]
+        except Exception as e: log('выкладка: разовое удаление не удалось:', e.__class__.__name__, e)
     st['t'] = now_()
     state_save('deploy.json', st)
     return st

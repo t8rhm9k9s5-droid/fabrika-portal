@@ -7,7 +7,9 @@
 # Ловит то, что уже ломало прод: незакрытая строка в JS страницы (раздел «Продажи»), NameError на уровне модуля робота
 # (ключ владельца → None), метрика из снимка сборки вместо файла хостинга («Производство» — «—»).
 set -u
-H=/home/claude
+# 10.12.2026 (ревью CI-3): корень — от расположения скрипта (fabrika/tools/ci → три уровня вверх) или из FABRIKA_HOME; прежний /home/claude — запасной
+H="${FABRIKA_HOME:-$(cd "$(dirname "$0")/../../.." 2>/dev/null && pwd)}"
+[ -d "$H/app_build" ] || H=/home/claude
 cd "$H" || exit 2
 # 21.11.2026: временные «дома» тестов робота (mock_home: /tmp/tmp*/.fabrika_live) старше 2 часов — убрать; иначе за неделю набирается 16 ГБ
 find /tmp -maxdepth 1 -name 'tmp*' -type d -mmin +120 -exec test -d '{}/.fabrika_live' ';' -exec rm -rf '{}' + 2>/dev/null || true
@@ -55,6 +57,8 @@ for f in site/assets/*.js build/acct/*.js build/app/*.js build/*.js; do
   node --check "$f" 2>/dev/null || bad "node --check $f"
 done
 node fabrika/tools/ci/test_inline_js.js site || bad 'встроенные скрипты страниц'
+# 10.12.2026 (ревью P4-47): навигация отчётов и ссылки карточек главной — раньше этот тест в проверку перед выкладкой не входил и 02.12 разошёлся с карточками
+node fabrika/tools/ci/test_report_routes.js >/dev/null 2>&1 || { node fabrika/tools/ci/test_report_routes.js 2>&1 | tail -8; bad 'навигация отчётов (test_report_routes.js)'; }
 
 step '3а. Боты (Apps Script) и PHP хостинга: синтаксис; пакет и подпись — шифрование (ревью 03.12.2026 п.7)'
 for f in app_build/gas_max/*.gs; do
@@ -64,7 +68,8 @@ done
 if command -v php >/dev/null; then
   for f in $(find app_build/host -name '*.php' ! -name '*before*'); do php -l "$f" >/dev/null 2>&1 || bad "php -l $f"; done
 fi
-python3 -I fabrika/tools/ci/test_crypto.py >/dev/null || bad 'шифрование пакета и подпись (test_crypto.py)'
+python3 -I fabrika/tools/ci/test_crypto.py | tail -3 && [ "${PIPESTATUS[0]}" = 0 ] || bad 'шифрование пакета и подпись (test_crypto.py)'
+python3 -I fabrika/tools/ci/test_sw_render.py >/dev/null || bad 'метки sw.js: сборка и заплатка расходятся (test_sw_render.py)'   # 10.12.2026, P4-50
 
 step '4. JS: недостижимый код, дубли ключей, NaN и пр. (ESLint, только ошибки)'
 EL="$H/fabrika/tools/eslint"; ESL_VER='v8.57.0'
@@ -107,16 +112,11 @@ if [ -n "$T" ]; then
   # устаревшие (ждут прежних умолчаний: SMTP, 9 участков, даты, справочники) — «имя|мин. ✓|начало сообщения AssertionError»
   STALE="$T/stale.txt"
   cat > "$STALE" <<'EOS'
-test_audit_deploy|10|AssertionError: пакет со сломанным live.py — откат из копии
-test_mail_gas|21|AssertionError: st/in.php: верная подпись
-test_mail_q|22|AssertionError: нет файла — как раньше (smtp, imap)
-test_check_x|2|AssertionError: вторник: 5 строк, без «Покупных товаров»
-test_eco|10|AssertionError: первый прогон: все 9 участков
 test_morning_q|6|AssertionError: настройки: опрос 09:00 МСК
 test_mx_survey|0|FAILED: 2
-test_sales_day|6|KeyError: '2026-10-29'
 test_soft_start|1|AssertionError: 02.11 09:01 — утренний опрос
 EOS
+  # 10.12.2026 (P4-49): шесть тестов (audit_deploy, mail_gas, mail_q, check_x, eco, sales_day) теперь проходят — их строки убраны; остались три с устаревшими датами/настройками.
   # 16.11.2026 (R5-02): 6 последних строк — тесты, которые раньше в прогон не попадали вовсе (устаревшие даты/фикстуры). Это открытая часть R5-02:
   #   обновить фикстуры и убрать строки. Новое падение или другое сообщение — выкладка запрещена.
   if cd "$T/py/live"; then

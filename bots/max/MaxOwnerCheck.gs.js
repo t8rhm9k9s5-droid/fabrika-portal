@@ -1,7 +1,3 @@
-/* Called ONLY from the existing authenticated mx_cmd route in MODE=google.
- * The request cannot select a recipient, API URL, method or message text.
- * No retries for POST, including after timeout, 429, 5xx or malformed response.
- */
 function mx_ownerCheck_(q) {
   var base = { protocol: 'ownercheck-v1', ok: false };
   if (!q || Object.keys(q).some(function (k) { return ['op', 'action', 'id'].indexOf(k) < 0; }) ||
@@ -34,12 +30,10 @@ function mx_ownerCheck_(q) {
   finally { lock.releaseLock(); }
   var res = mx_ownerCheckApi_('post', '/messages?user_id=' + encodeURIComponent(uid), token,
     { text: 'Проверка связи Telegram → MAX. Это тестовое сообщение по вашей кнопке «Тест мне в MAX». Отвечать не нужно.' });
-  // An HTTP success with a message ID proves API acceptance, not human receipt.
   var accepted = !!(res && res.code >= 200 && res.code < 300 && res.json && res.json.message &&
     res.json.message.body && typeof res.json.message.body.mid === 'string' && res.json.message.body.mid);
   base.state = accepted ? 'accepted' : res && res.code >= 400 && res.code < 500 && res.code !== 408 ? 'failed' : 'unknown';
   base.ok = accepted;
-  // No result write is needed for dedupe: the durable reservation is permanent.
   return base;
 }
 function mx_ownerCheckApi_(method, path, token, body) {
@@ -47,8 +41,8 @@ function mx_ownerCheckApi_(method, path, token, body) {
     headers: { Authorization: token, Accept: 'application/json' } };
   if (body) { opt.contentType = 'application/json'; opt.payload = JSON.stringify(body); }
   try {
-    var response = UrlFetchApp.fetch('https://platform-api.max.ru' + path, opt), j = null;
+    var response = fm_fetch_('https://platform-api.max.ru' + path, opt), j = null;
     try { j = JSON.parse(response.getContentText()); } catch (e) {}
     return { code: response.getResponseCode(), json: j };
-  } catch (e) { return null; } // Do not expose token-bearing exceptions or retry.
+  } catch (e) { return null; }
 }

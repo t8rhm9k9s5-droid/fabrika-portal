@@ -1,10 +1,3 @@
-/** «Фабрика» — кому бот может писать лично (16.11.2026, Т. В.: «сверяй всегда: подписанные на бота должны быть утверждены мной
- *  либо Сотрудник3 и состоять в какой-либо корпоративной группе — тогда им можно присылать сообщения. Не состоит в группе —
- *  мне алерт, и после этого мы решаем, можно ли отправлять этому человеку сообщение»).
- *  Проверка перед каждым личным сообщением бота (op dm, поручения совещания): владелец — всегда; решение Т. В. по человеку —
- *  настройка dm_allow; иначе (1) участник включённой рабочей группы бота (mx_staff) И (2) утверждён — настройка dm_appr
- *  (MAX-люди, получившие допуск в боте; её обновляет Telegram-скрипт при каждом изменении списка людей).
- *  → null — можно; строка — почему нельзя (владельцу — тревога в Telegram, не чаще раза в 6 ч по человеку). */
 function mx_dmGate_(uid, who) {
   uid = String(Number(uid) || 0); if (uid === '0') return 'нет получателя';
   var own = mx_ownerUid(); if (own && uid === String(own)) return null;
@@ -22,4 +15,23 @@ function mx_dmGate_(uid, who) {
   }
   mx_log('dm', 'личное не отправлено: ' + (who || uid) + ' — ' + why);
   return why;
+}
+// 10.12.2026 ревью (правила Т. В.): одна проверка личного сообщения от бота для всех путей отправки —
+//   тихие часы 19:00–07:00 (кроме ответа человеку, который сам написал, и поручения Т. В. tv:1), запрет по списку
+//   (правило 04.11 и список «не писать»: бухгалтерия и др.), руководству — без напоминаний (opt.remind). Владельцу — всегда.
+function mx_staffName_(uid) { try { var S = mx_staff(false), v = S && S[String(Number(uid) || 0)]; return typeof v === 'string' ? v : ''; } catch (x) { return ''; } }
+function mx_dmBanned_(uid, name) {
+  var nm = String(name || mx_staffName_(uid) || ''); if (!nm) return false;
+  if (mx_isBanned(nm)) return true;
+  if (typeof tm_banned_ === 'function') { try { return !!tm_banned_((typeof tm_pollCfg_ === 'function' ? tm_pollCfg_() : null) || {}, mx_dayKey(), null, nm); } catch (x) { mx_log('err', 'запрет по списку: ' + mx_errText(x)); } }
+  return false;
+}
+function mx_dmRules_(uid, name, opt) {
+  opt = opt || {}; var u = Number(uid) || 0; if (!u) return 'нет получателя';
+  var own = mx_ownerUid(); if ((own && u === own) || u === MX_TV_UID) return null;
+  if (!opt.reply && mx_dmQuietBlock_(u, opt)) return 'тихие часы 19:00–07:00';
+  var nm = String(name || mx_staffName_(u) || '');
+  if (mx_dmBanned_(u, nm)) return 'этому человеку лично бот не пишет (запрет по списку)';
+  if (opt.remind && (typeof tm_isLeader_ === 'function' ? !!tm_isLeader_(nm, String(u), null) : mx_isLeader(nm, u))) return 'руководство — напоминаний нет (вопросы через Т. В.)';
+  return null;
 }

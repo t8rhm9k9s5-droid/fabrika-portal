@@ -200,7 +200,8 @@ function coverMesh(cv, hy){
   return {pos, edge};
 }
 const lam = c => new THREE.MeshLambertMaterial({color:c});
-function camVisual(c, on){
+function camVisual(c, on){ return camHook ? camHook.apply(this, arguments) : camVisualRaw.apply(this, arguments); }
+function camVisualRaw(c, on){
   if (camObjs[c.key]) dropCam(c.key);
   const g = camGeo(c), col = on ? ACC : CAMC;
   const grp = new THREE.Group(), fovg = new THREE.Group();
@@ -387,7 +388,7 @@ THIN_LAYERS.forEach(k=>{ const ch = CHIPS.find(c=>c[0]===k); if (!ch) return; ch
 /* ---------- parking in front of the administrative building (satellite image + general plan 03.26) ---------- */
 
 /* ---------- 27.11.2026: схема движения транспорта (Камаева, 11–12.11.2026), точность ±3–5 м ---------- */
-const TRAF = {"routes":[{"k":"g0","c":13849600,"lab":"Г","name":"ГП — Погрузка готовой продукции, маршрут грузовых машин. Куда: Склад готовой продукции №1","pts":[[107.8,-43.36],[58.44,-19.84],[73.92,10.69],[-28.26,59.4],[-25.67,72.74]]},{"k":"g1","c":12597547,"lab":"1","name":"ГП-1 — Погрузка готовой продукции, маршрут 1, грузовых машин. Куда: Цех порошковой покраски","pts":[[108.8,-39.14],[64.17,-17.87],[79.63,11.48],[6.39,46.38],[-27.92,-18.74],[-9.58,-27.48]]},{"k":"g2","c":9323693,"lab":"2","name":"ГП-2 — Погрузка готовой продукции, маршрут 2, грузовых машин. Куда: Транзитный склад операторских кресел","pts":[[118.79,-34.99],[110.62,-31.09],[119.46,-15.45],[128.33,1.39]]},{"k":"g3","c":12031243,"lab":"3","name":"ГП-3 — Погрузка готовой продукции, маршрут 3, грузовых машин. Куда: Пристройка (Н)","pts":[[117.71,-35.79],[63.52,-14.15],[82.78,21.27]]},{"k":"g4","c":7162945,"lab":"4","name":"ГП-4 — Погрузка готовой продукции, маршрут 4, грузовых машин. Куда: Цех мягкой мебели — одноэтажная часть","pts":[[117.9,-35.39],[62.91,-11.56],[74.88,14.59],[5.57,47.64],[-30.4,-19.5],[-75.97,1.05],[-70.5,12.5]]},{"k":"s1","c":2060241,"lab":"С1","name":"С-1 — Разгрузка снабжения, маршрут 1. Куда: Переход в столярный цех (часть лит. Е–Е3)","pts":[[118.77,-38.33],[66.18,-13.26],[80.87,14.64],[-20.31,61.65],[-35.66,44.45]]},{"k":"s2","c":954266,"lab":"С2","name":"С-2 — Разгрузка снабжения, маршрут 2. Куда: Цех мягкой мебели — одноэтажная часть","pts":[[123.32,-38.8],[64.88,-10.96],[79.33,16.48],[5.93,50.22],[-30.3,-18.54],[-53.56,-7.46],[-49.85,-0.43]]},{"k":"loop","c":3046706,"lab":"Заезд / выезд","name":"Заезд и выезд транспорта: въезд через ворота у КПП № 2, проезд по территории по кольцу, выезд через те же ворота. Длина кольца ≈ 880 м.","pts":[[161.52,-57.76],[67.28,-14.05],[80.96,11.93],[-73.37,84.28],[-86.54,59.27],[-138.97,83.05],[-162.53,38.31],[-34.84,-19.54],[1.77,44.25],[69.83,13.62],[54.37,-15.72],[155.94,-68.34]],"dash":1}],"zones":[{"c":16041008,"poly":[[-43.87,100.31],[-36.66,96.87],[-48.32,74.75],[-55.53,78.18]]},{"c":16041008,"poly":[[-38.56,54.45],[-3.95,37.96],[-7.0,32.18],[-41.6,48.68]]},{"c":16041008,"poly":[[-125.49,66.39],[-93.28,51.04],[-97.08,43.83],[-129.29,59.18]]},{"c":16041008,"poly":[[74.74,16.1],[91.56,8.08],[78.89,-15.97],[102.45,-27.2],[97.88,-35.86],[57.51,-16.61]]},{"c":3055183,"poly":[[-162.31,37.6],[-108.47,11.94],[-111.76,5.69],[-165.6,31.35]]},{"c":3055183,"poly":[[-199.58,10.23],[-195.73,8.4],[-207.14,-13.25],[-210.98,-11.41]]},{"c":3055183,"poly":[[-192.85,7.03],[-189.0,5.19],[-200.41,-16.45],[-204.25,-14.62]]},{"c":3055183,"poly":[[-186.12,3.82],[-182.27,1.99],[-193.68,-19.66],[-197.52,-17.83]]},{"c":3055183,"poly":[[-179.39,0.61],[-175.54,-1.22],[-186.95,-22.87],[-190.79,-21.03]]},{"c":3055183,"poly":[[-172.66,-2.6],[-168.81,-4.43],[-180.22,-26.07],[-184.06,-24.24]]}],"sign":[118.82,-33.8]};
+const TRAF = {"routes":[{"k":"g0","c":900000096,"lab":"Г","name":"ГП — Погрузка готовой продукции, маршрут грузовых машин. Куда: Склад готовой продукции №1","pts":[[107.8,-43.36],[58.44,-19.84],[73.92,10.69],[-28.26,59.4],[-25.67,72.74]]},{"k":"g1","c":900000097,"lab":"1","name":"ГП-1 — Погрузка готовой продукции, маршрут 1, грузовых машин. Куда: Цех порошковой покраски","pts":[[108.8,-39.14],[64.17,-17.87],[79.63,11.48],[6.39,46.38],[-27.92,-18.74],[-9.58,-27.48]]},{"k":"g2","c":9323693,"lab":"2","name":"ГП-2 — Погрузка готовой продукции, маршрут 2, грузовых машин. Куда: Транзитный склад операторских кресел","pts":[[118.79,-34.99],[110.62,-31.09],[119.46,-15.45],[128.33,1.39]]},{"k":"g3","c":900000098,"lab":"3","name":"ГП-3 — Погрузка готовой продукции, маршрут 3, грузовых машин. Куда: Пристройка (Н)","pts":[[117.71,-35.79],[63.52,-14.15],[82.78,21.27]]},{"k":"g4","c":7162945,"lab":"4","name":"ГП-4 — Погрузка готовой продукции, маршрут 4, грузовых машин. Куда: Цех мягкой мебели — одноэтажная часть","pts":[[117.9,-35.39],[62.91,-11.56],[74.88,14.59],[5.57,47.64],[-30.4,-19.5],[-75.97,1.05],[-70.5,12.5]]},{"k":"s1","c":2060241,"lab":"С1","name":"С-1 — Разгрузка снабжения, маршрут 1. Куда: Переход в столярный цех (часть лит. Е–Е3)","pts":[[118.77,-38.33],[66.18,-13.26],[80.87,14.64],[-20.31,61.65],[-35.66,44.45]]},{"k":"s2","c":954266,"lab":"С2","name":"С-2 — Разгрузка снабжения, маршрут 2. Куда: Цех мягкой мебели — одноэтажная часть","pts":[[123.32,-38.8],[64.88,-10.96],[79.33,16.48],[5.93,50.22],[-30.3,-18.54],[-53.56,-7.46],[-49.85,-0.43]]},{"k":"loop","c":3046706,"lab":"Заезд / выезд","name":"Заезд и выезд транспорта: въезд через ворота у КПП № 2, проезд по территории по кольцу, выезд через те же ворота. Длина кольца ≈ 880 м.","pts":[[161.52,-57.76],[67.28,-14.05],[80.96,11.93],[-73.37,84.28],[-86.54,59.27],[-138.97,83.05],[-162.53,38.31],[-34.84,-19.54],[1.77,44.25],[69.83,13.62],[54.37,-15.72],[155.94,-68.34]],"dash":1}],"zones":[{"c":900000099,"poly":[[-43.87,100.31],[-36.66,96.87],[-48.32,74.75],[-55.53,78.18]]},{"c":900000099,"poly":[[-38.56,54.45],[-3.95,37.96],[-7.0,32.18],[-41.6,48.68]]},{"c":900000099,"poly":[[-125.49,66.39],[-93.28,51.04],[-97.08,43.83],[-129.29,59.18]]},{"c":900000099,"poly":[[74.74,16.1],[91.56,8.08],[78.89,-15.97],[102.45,-27.2],[97.88,-35.86],[57.51,-16.61]]},{"c":3055183,"poly":[[-162.31,37.6],[-108.47,11.94],[-111.76,5.69],[-165.6,31.35]]},{"c":3055183,"poly":[[-199.58,10.23],[-195.73,8.4],[-207.14,-13.25],[-210.98,-11.41]]},{"c":3055183,"poly":[[-192.85,7.03],[-189.0,5.19],[-200.41,-16.45],[-204.25,-14.62]]},{"c":3055183,"poly":[[-186.12,3.82],[-182.27,1.99],[-193.68,-19.66],[-197.52,-17.83]]},{"c":3055183,"poly":[[-179.39,0.61],[-175.54,-1.22],[-186.95,-22.87],[-190.79,-21.03]]},{"c":3055183,"poly":[[-172.66,-2.6],[-168.81,-4.43],[-180.22,-26.07],[-184.06,-24.24]]}],"sign":[118.82,-33.8]};
 const gTraf = G('traffic'); let TRMODE='all';
 function trLabel(text, col){
   const c=document.createElement('canvas'); c.width=256; c.height=64; const x=c.getContext('2d');
@@ -437,19 +438,20 @@ function trafficExit(){ if(tvSaved){ for(const k in tvSaved) if(k!=='relief') se
 function trafficGroups(m){ TRMODE=m; buildTraffic(); }
 function trafficShot(){
   const sz=new THREE.Vector2(); renderer.getSize(sz); const pr=renderer.getPixelRatio(), asp=camera.aspect;
+  const vo=camera.view&&camera.view.enabled?Object.assign({},camera.view):null; camera.clearViewOffset();   // 10.12.2026 (ревью P4-19): сдвиг под нижнюю панель растягивал снимок для печати
   renderer.setPixelRatio(1); renderer.setSize(2400,1150,false); camera.aspect=2400/1150; camera.updateProjectionMatrix();
   const amb=new THREE.AmbientLight(0xffffff,.55), dir=new THREE.DirectionalLight(0xffffff,.5); dir.position.set(-300,600,200); scene.add(amb); scene.add(dir);
   const fog=scene.fog; scene.fog=null;
   renderer.render(scene,camera); const url=canvas.toDataURL('image/jpeg',.9);
   scene.remove(amb); scene.remove(dir); scene.fog=fog;
-  renderer.setPixelRatio(pr); renderer.setSize(sz.x,sz.y,false); camera.aspect=asp; camera.updateProjectionMatrix(); return url;
+  renderer.setPixelRatio(pr); renderer.setSize(sz.x,sz.y,false); camera.aspect=asp; if(vo) camera.setViewOffset(vo.fullWidth,vo.fullHeight,vo.offsetX,vo.offsetY,vo.width,vo.height); camera.updateProjectionMatrix(); return url;
 }
 function trafficPrint3D(){
   trafficView();
-  setTimeout(()=>{ const img=document.getElementById('ts3img'); img.src=trafficShot();
+  setTimeout(()=>{ const img=document.getElementById('ts3img');   // 10.12.2026 (ревью P4-26): снимок один — TSheet.open сам зовёт mode('all') → снимок ниже
     TSheet.open(trafficExit, m=>{ trafficGroups(m); img.src=trafficShot(); }); }, 450);
 }
-{ const b=document.getElementById('ts3btn'); if(b) b.addEventListener('click',()=>{ const mp=document.getElementById('morePanel'); if(mp&&mp.close) try{mp.close()}catch(e){}; trafficPrint3D(); }); }
+{ const b=document.getElementById('ts3btn'); if(b) b.addEventListener('click',()=>{ toggleMore(false); trafficPrint3D(); }); }   // 10.12.2026 (ревью P4-26): «Ещё слои» — div, close() у него нет; закрываем как везде
 const gPark = G('parking');
 function buildParking(){
   gPark.children.slice().forEach(m=>{ gPark.remove(m); m.geometry && m.geometry.dispose(); });
@@ -824,7 +826,7 @@ function szzInfo(u){
        <dt>Источники</dt><dd>${s.sources.total} выбросов (${s.sources.org} организованных, ${s.sources.unorg} неорганизованных), ${s.sources.noise} шума</dd>
        <dt>Выброс</dt><dd>${nf(s.emis.gs, 3)} г/с, ${nf(s.emis.ty, 1)} т/год, ${s.emis.n} веществ</dd></dl>
        <p>${esc(s.result)}</p>
-       ${ND ? `<p><b>Расчёт 2025 г.</b> 10 расчётных точек «Эколога» лежат точно на этой границе. Сотрудник17 на границе — ${nf(ND.summary.maxes.szz.sub[1], 2)} ПДК (${esc(subN25(ND.summary.maxes.szz.sub[0]))}), у жилья — ${nf(ND.summary.maxes.zhil.grp[1], 2)} ПДК. <button type="button" class="linkbtn" data-szz="ndv:0">Сводка 2025 г.</button></p>` : ''}
+       ${ND ? `<p><b>Расчёт 2025 г.</b> 10 расчётных точек «Эколога» лежат точно на этой границе. Сотрудник10 на границе — ${nf(ND.summary.maxes.szz.sub[1], 2)} ПДК (${esc(subN25(ND.summary.maxes.szz.sub[0]))}), у жилья — ${nf(ND.summary.maxes.zhil.grp[1], 2)} ПДК. <button type="button" class="linkbtn" data-szz="ndv:0">Сводка 2025 г.</button></p>` : ''}
        <p><b>Баланс территории в СЗЗ</b></p><table class="inv szzt">${s.balance.map(([n, a, p])=>`<tr><td>${esc(n)}</td><td class="mono">${nf(a, 0)} м²</td><td class="mono">${nf(p, 1)} %</td></tr>`).join('')}</table>
        <p><b>Нельзя размещать в СЗЗ</b> (п. 5 Правил, ПП РФ №222): жильё, школы и больницы, открытые спортсооружения, детский отдых, рекреацию и садоводство; производство и хранение лекарств, пищевые производства и оптовые продовольственные склады, водопроводные сооружения питьевой воды. Можно: здания управления и вахтовый персонал, гаражи и стоянки, склады непищевые, коммуникации, ЛЭП, подстанции, АЗС и СТО.</p>
        <p><b>Натурные исследования.</b> ${esc(s.monitor)}</p><p class="warn">${esc(s.deadline)}</p>
@@ -970,10 +972,10 @@ function ndvInfo(u){
     return {k:'Выбросы в атмосферу · 2025', t:'Инвентаризация и НДВ, 2025 г.', d:
       `<p>${esc(s.dev)}; ${esc(s.date)}.</p>
        ${s.objects.map(o=>`<p><b>${esc(o.name)}</b> — объект НВОС ${o.cat} категории, код <span class="mono">${o.code}</span></p><dl class="kv"><dt>Источники</dt><dd>${o.src} (${ruN(o.org, 'организованный', 'организованных', 'организованных')}, ${ruN(o.unorg, 'неорганизованный', 'неорганизованных', 'неорганизованных')})</dd><dt>Выброс</dt><dd>${nf(o.ty, 3)} т/год: твёрдые ${nf(o.solid, 3)}, газообразные и жидкие ${nf(o.gas, 3)}; ${esc(o.subst)}</dd><dt>Классы</dt><dd>${esc(o.classes)}</dd><dt>Нормативы</dt><dd>${esc(o.norm)}</dd>${o.place ? `<dt>Где</dt><dd>${esc(o.place)}</dd>` : ''}</dl>`).join('')}
-       <p><b>По сравнению с проектом СЗЗ 2019 г.:</b> было ${ruN(c.n19, 'источник', 'источника', 'источников')} и ${nf(c.ty19, 1)} т/год, стало ${c.n25} и ${nf(c.ty25, 1)} т/год (+${nf((c.ty25 / c.ty19 - 1) * 100, 0)} %). Сотрудник3 — ${c.new.length}, изменились — ${c.changed.length}, не вошли в инвентаризацию 2025 г. — ${c.gone.length}.</p>
-       <details class="info"><summary>Сотрудник3 источники (${c.new.length})</summary><div class="camlist">${c.new.map(id=>{ const x = ND.sources.find(o=>o.id === id); return `<button type="button" data-szz="i25:${id}"><b>${id}</b>${esc(x.outlet)} · ${esc(x.shop)}</button>`; }).join('')}</div></details>
+       <p><b>По сравнению с проектом СЗЗ 2019 г.:</b> было ${ruN(c.n19, 'источник', 'источника', 'источников')} и ${nf(c.ty19, 1)} т/год, стало ${c.n25} и ${nf(c.ty25, 1)} т/год (+${nf((c.ty25 / c.ty19 - 1) * 100, 0)} %). Сотрудник2 — ${c.new.length}, изменились — ${c.changed.length}, не вошли в инвентаризацию 2025 г. — ${c.gone.length}.</p>
+       <details class="info"><summary>Сотрудник2 источники (${c.new.length})</summary><div class="camlist">${c.new.map(id=>{ const x = ND.sources.find(o=>o.id === id); return `<button type="button" data-szz="i25:${id}"><b>${id}</b>${esc(x.outlet)} · ${esc(x.shop)}</button>`; }).join('')}</div></details>
        <details class="info"><summary>Нет в 2025 г. (${ND.gone.length})</summary><div class="camlist">${ND.gone.map(g=>`<button type="button" data-szz="isa:${g.id}"><b>${g.id}</b>${esc(g.outlet)} · ${esc(g.shop)}, ${fg(g.ty)} т/год</button>`).join('')}</div><p class="note">Откроется источник из проекта СЗЗ 2019 г.</p></details>
-       <p><b>Сотрудник17 на расчётных точках, доли ПДК</b> (промплощадка № 1)</p><table class="inv szzt"><tr><th>Где</th><th>вещество</th><th>группа суммации</th></tr>${mxs('szz', 'граница СЗЗ')}${mxs('zhil', 'жилая зона')}${mxs('park', 'парк')}${mxs('prom', 'забор предприятия')}</table>
+       <p><b>Сотрудник10 на расчётных точках, доли ПДК</b> (промплощадка № 1)</p><table class="inv szzt"><tr><th>Где</th><th>вещество</th><th>группа суммации</th></tr>${mxs('szz', 'граница СЗЗ')}${mxs('zhil', 'жилая зона')}${mxs('park', 'парк')}${mxs('prom', 'забор предприятия')}</table>
        <p>${esc(s.result)}</p>
        <p><b>Нормативы допустимых выбросов гальванического цеха на 2026–2032 гг.</b></p><table class="inv szzt"><tr><th>Вещество</th><th>класс</th><th>г/с</th><th>т/год</th></tr>${ND.norms.map(([c, n, kl, gs, ty])=>`<tr><td><span class="mono">${c}</span> ${esc(n)}</td><td>${kl}</td><td class="mono">${fg(gs)}</td><td class="mono">${fg(ty)}</td></tr>`).join('')}<tr><td><b>Итого</b></td><td></td><td></td><td class="mono"><b>0,519</b></td></tr></table>
        <p><b>СЗЗ и окружение.</b> ${esc(s.szz)} ${esc(s.zone)}</p>
@@ -1043,7 +1045,7 @@ function areaColors(){
 /* ===================== LABELS ===================== */
 const labelsEl = $('#labels');
 const rulLabels = [];
-const SHORT={b37n:'Мат. склад, 2 эт.',b43:'Цех металлоизделий',b38:'Мебельпромплюс',b30:'Гараж',b26:'Гальваника',b40:'Трубопрокатный стан',b37:'Мягкая мебель',b35:'Столярный цех',b22:'Имя2 мебель',b25:'Порошковая покраска',b31:'Механический цех',bProd:'Производственный цех',b29:'Участок операторских кресел',b18:'Цех поролона',b10:'Админ. здание',b45:'Склад',b15:'КПП',chapel:'Часовня',nSklad:'Склад №1',sklad2:'Склад №2 (2-й этап)',nGef:'Котельная «Гефест»',b57:'ТП-1',tp2:'ТП-2',tp3:'ТП-3',tr1:'Трансформатор',ws:'Швейный цех'};
+const SHORT={b37n:'Мат. склад, 2 эт.',b43:'Цех металлоизделий',b38:'Мебельпромплюс',b30:'Гараж',b26:'Гальваника',b40:'Трубопрокатный стан',b37:'Мягкая мебель',b35:'Столярный цех',b22:'Офисная мебель',b25:'Порошковая покраска',b31:'Механический цех',bProd:'Производственный цех',b29:'Участок операторских кресел',b18:'Цех поролона',b10:'Админ. здание',b45:'Склад',b15:'КПП',chapel:'Часовня',nSklad:'Склад №1',sklad2:'Склад №2 (2-й этап)',nGef:'Котельная «Гефест»',b57:'ТП-1',tp2:'ТП-2',tp3:'ТП-3',tr1:'Трансформатор',ws:'Швейный цех'};
 if (ND && ND.short) Object.assign(SHORT, ND.short);
 const bLab = {};
 for (const b of S.buildings){ if (!SHORT[b.k] && !b.lit) continue;
@@ -1150,7 +1152,7 @@ function goView(name, instant){
 document.querySelectorAll('.views button').forEach(b=>b.addEventListener('click', ()=>{ markPlace(null); setSolo(null); hideAll(); goView(b.dataset.view); }));
 
 // ---------- «К объекту» and «Только здание» ----------
-const PLACES = [['nSklad','Склад №1'],['nGef','Котельная'],['ws','Швейный цех'],['b10','Админ. здание'],['b15','КПП'],['b31','Механический цех'],['b43','Цех металлоизделий'],['b22','Имя2 мебель'],['b57','ТП-1'],['tp2','ТП-2'],['tp3','ТП-3'],['chapel','Часовня'],['__szz','СЗЗ'],['__ndv','Выбросы 2025'],['__site','Весь участок']];
+const PLACES = [['nSklad','Склад №1'],['nGef','Котельная'],['ws','Швейный цех'],['b10','Админ. здание'],['b15','КПП'],['b31','Механический цех'],['b43','Цех металлоизделий'],['b22','Офисная мебель'],['b57','ТП-1'],['tp2','ТП-2'],['tp3','ТП-3'],['chapel','Часовня'],['__szz','СЗЗ'],['__ndv','Выбросы 2025'],['__site','Весь участок']];
 const placesEl = $('#places'), placeBtn = {}, soloBtn = $('#solo');
 let lastPlace = null, soloK = null;
 function markPlace(k){ Object.entries(placeBtn).forEach(([key,b])=>b.classList.toggle('on', key===k)); }
@@ -1188,14 +1190,14 @@ soloBtn.addEventListener('click', ()=>{
 
 /* ===================== INFO TEXTS ===================== */
 const bname = k => { const b = S.buildings.find(o=>o.k===k); return b ? b.name : 'Территория'; };
-const mapLinks = (la,lo) => `<div class="links"><a href="https://yandex.ru/maps/?ll=${lo},${la}&z=19&l=sat&pt=${lo},${la},pm2rdm" target="_blank" rel="noopener">Сотрудник13 Карты</a><a href="https://www.google.com/maps/search/?api=1&query=${la},${lo}" target="_blank" rel="noopener">Google Карты</a></div>`;
+const mapLinks = (la,lo) => `<div class="links"><a href="https://yandex.ru/maps/?ll=${lo},${la}&z=19&l=sat&pt=${lo},${la},pm2rdm" target="_blank" rel="noopener">Яндекс Карты</a><a href="https://www.google.com/maps/search/?api=1&query=${la},${lo}" target="_blank" rel="noopener">Google Карты</a></div>`;
 function ll(x,y){const a=S.aff.ll;return [a[0][0]*x+a[0][1]*y+a[0][2],a[1][0]*x+a[1][1]*y+a[1][2]]}
 function ms(x,y){const a=S.aff.ms;return [a[0][0]*x+a[0][1]*y+a[0][2],a[1][0]*x+a[1][1]*y+a[1][2]]}
 function plen(pts){let L=0;for(let k=0;k+1<pts.length;k++)L+=Math.hypot(pts[k+1][0]-pts[k][0],pts[k+1][1]-pts[k][1]);return L}
 function wsPower(){const p=S.proj.power;return `<table class="inv">
  <tr><td>Установленная мощность</td><td>${nf(p['Ру'],2)} кВт</td></tr><tr><td>Расчётная мощность</td><td>${nf(p['Рр'],2)} кВт</td></tr>
  <tr><td>Расчётный ток</td><td>${nf(p.Ip,1)} А</td></tr><tr><td>cos φ</td><td>${nf(p.cos,2)}</td></tr>
- <tr><td>Годовое потребление</td><td>${nf(p.year,1)} тыс. кВт·ч</td></tr><tr><td>Сотрудник17 по ТУ №1 от 05.06.2023</td><td>${nf(p.tu_max,0)} кВт</td></tr></table>
+ <tr><td>Годовое потребление</td><td>${nf(p.year,1)} тыс. кВт·ч</td></tr><tr><td>Сотрудник10 по ТУ №1 от 05.06.2023</td><td>${nf(p.tu_max,0)} кВт</td></tr></table>
  <p>Питание 0,4 кВ от РУ-0,4 кВ существующей ТП 10/0,4 кВ кабелем ${esc(p.cable)}. Какая именно ТП, в проекте не сказано.</p>`}
 function srcText(b){ return b.src==='egrn'?'выписка ЕГРН от 01.11.2024 (технический план 2016 г.): 12 точек контура в МСК-62, точность 0,1 м; деление на части — по топосъёмке 2016 г.':b.src==='topo'?'топосъёмка 2016 г., подтверждён генпланом 03.26':b.src==='gp'?'генплан 26/08-РАВП-ПЗУ (03.26)':b.src==='proj'?(b.k==='ws'?'проект 75/23, место по контуру цеха на генплане 03.26':'проект 19/221 (размеры из АР)'):b.src==='tp'?'технический план 03.02.2021, точность 0,1 м':b.src==='proj2'?'проект 19/221, второй этап (на генплане 03.26 нет)':'по схеме камер, условно'; }
 /* literas, official names and areas from the property list of ЗАО «Жилпромсервис» (21.10.2026) */
@@ -1363,9 +1365,18 @@ cardGo.addEventListener('click', ()=>{
   const bb = new THREE.Box3().setFromObject(lastPickObj), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
   focusOn(c, Math.min(40, Math.max(3, Math.max(sz.x, sz.z, sz.y*0.6)*0.6)));
 });
-function highlight(k){
-  for (const key in bMeshes){ const m = bMeshes[key]; if (!m || !m.material) continue;
-    (Array.isArray(m.material) ? m.material : [m.material]).forEach(x=>{ if (x.emissive) x.emissive.setHex(key === k ? 0x3a1d00 : 0x000000); }); }
+// 09.12.2026 (ревью no-func-assign): batch_part.js оборачивает подсветку через hlHook/camHook, а не переопределением объявлений
+var hlHook, camHook;
+// 09.12.2026 (ревью п. 1, CSP без 'unsafe-inline'): вместо onerror="…" у фото карточки — общий обработчик (ошибки картинок не всплывают — ловим на погружении)
+document.addEventListener('error', e => { const t = e.target; if (t && t.tagName === 'IMG' && t.hasAttribute('data-hide-err') && t.parentNode) t.parentNode.hidden = true; }, true);
+function highlight(k){ return hlHook ? hlHook.apply(this, arguments) : highlightRaw.apply(this, arguments); }
+// 10.12.2026 (ревью P4-26): у подробных моделей (админкорпус, пристройка, часовня, ферма, ТП по фото) в bMeshes — группа без своего материала:
+//   её обходим целиком. Сначала гасим все, потом зажигаем выбранное (общие материалы подробной модели не гасятся соседом по порядку обхода).
+function hlMats(m){ const r = []; const add = o=>{ if (o.material && !o.isLineSegments) (Array.isArray(o.material) ? o.material : [o.material]).forEach(x=>{ if (x && x.emissive) r.push(x); }); };
+  if (m.material) add(m); else m.traverse(add); return r; }
+function highlightRaw(k){
+  for (const key in bMeshes){ const m = bMeshes[key]; if (m && key !== k) hlMats(m).forEach(x=>x.emissive.setHex(0x000000)); }
+  const m = bMeshes[k]; if (m) hlMats(m).forEach(x=>x.emissive.setHex(0x3a1d00));
 }
 const kindName = b => b.kind==='tp'||b.kind==='tr' ? 'Подстанция' : b.kind==='stage2' ? 'Проект, не построен' : b.kind==='canopy' ? 'Навес' : b.kind==='chimney' ? 'Сооружение' : b.kind==='porch' ? 'Крыльцо' : 'Здание';
 
@@ -1483,7 +1494,7 @@ function objAct(a, btn){
   if (a === 'reset'){ if (btn.dataset.sure !== '1'){ btn.dataset.sure = '1'; btn.textContent = 'Точно вернуть?'; return; } E.reset(id, `«${eb.name}»: как в документах`); TE = {}; objCard(); }
   if (a === 'plan'){
     if (sel.ek === 'ws'){ wsView(!wsInside); objCard(); return; }
-    if (planOn.has(sel.ek)) planOn.delete(sel.ek); else planOn.add(sel.ek); rebuildEdited();
+    if (planOn.has(sel.ek)) planOn.delete(sel.ek); else planOn.add(sel.ek); rebuildFreeGpu();
     if (planOn.has(sel.ek)){ const c = bCenter(sel.ek, 0); flyTo(c.clone().add(new THREE.Vector3(0, bRadius(sel.ek)*2.6, bRadius(sel.ek)*0.9)), c, 800); }
     objCard();
   }
@@ -1582,8 +1593,8 @@ function camInfo(c){
     <dt>Обзор</dt><dd>${lensText(c)}, ${Math.round(c.fov)}° по горизонтали, на ${DIRW[pt16(c.az)]} (${Math.round(c.az)}°), наклон ${Math.round(c.tilt)}°, высота ${fm(c.hr)} м</dd>
     ${c.orig ? `<dt>На схеме</dt><dd class="mono">${esc(c.orig)}</dd>` : ''}</dl>`;
   if (c.note2) d = `<p class="warn">Заметка: ${esc(c.note2)}</p>` + d;
-  if (c.photo) d = `<button type="button" class="photo" data-photo-open title="Открыть фото"><img src="${esc(photoSrc(c))}" alt="Фото с места: ${esc(c.name)}" loading="lazy" onerror="this.parentNode.hidden=true"></button>` + d;
-  if (c.src2026) d += '<p>' + ({'новая':'Новая камера на схеме видеокамер от 24.09.2026 (А. Сотрудник7); на схеме 2023 г. её не было.', 'перенесена':'На схеме от 24.09.2026 камера нарисована в другом месте, чем на схеме 2023 г.; место перенесено' + (c.was_pos ? '' : '') + '.',
+  if (c.photo) d = `<button type="button" class="photo" data-photo-open title="Открыть фото"><img src="${esc(photoSrc(c))}" alt="Фото с места: ${esc(c.name)}" loading="lazy" data-hide-err></button>` + d;
+  if (c.src2026) d += '<p>' + ({'новая':'Новая камера на схеме видеокамер от 24.09.2026 (А. Сотрудник20); на схеме 2023 г. её не было.', 'перенесена':'На схеме от 24.09.2026 камера нарисована в другом месте, чем на схеме 2023 г.; место перенесено' + (c.was_pos ? '' : '') + '.',
     'переименована':'На схеме от 24.09.2026 камера подписана по-новому' + (c.was ? ' (было «' + esc(c.was) + '»)' : '') + '.', 'новый IP':'На схеме от 24.09.2026 у камеры новый сетевой адрес.'}[c.src2026] || '') + '</p>';
   if (c.approx) d += '<p>Место по схеме условное: схема не в масштабе, а точка выходила за ограждение или здание вне съёмки.</p>';
   if (c.dup) d += '<p>На схеме у этой камеры тот же сетевой адрес, что у камеры ' + esc(typeof c.dup === 'string' ? c.dup : 'с другим номером') + '. Стоит проверить.</p>';
@@ -1825,7 +1836,7 @@ function modeClick(){
     const nmb = S.ncams.reduce((m,c)=>Math.max(m, Number((String(c.name).match(/^Камера (\d+)$/)||[])[1]||0)), 0) + 1;
     const key = 'n:' + Date.now().toString(36);
     Object.assign(rec, {name:'Камера ' + nmb, tilt:25, fov:100, lens:'2.8', range:15, x0:rec.x, y0:rec.y});
-    setMode(null); E.put(key, rec, 'Новая камера'); rebuildEdited(); LIST.build(); selectCam(key, false);
+    setMode(null); E.put(key, rec, 'Новая камера'); rebuildFreeGpu(); LIST.build(); selectCam(key, false);
   } else {
     const c = camByKey(sel.key), g = camObjs[c.key].g, d = h.point.clone().sub(g.p), hz = Math.hypot(d.x, d.z);
     const p = {range:Math.max(c.range, round2(Math.min(120, d.length()*1.15)))};
@@ -1980,7 +1991,7 @@ const LIST = {
     cams.filter(c=>!c.isNew).forEach(c=>{ const h = c.host ? bname(c.host) : 'Территория'; (byHost[h] = byHost[h] || []).push(c); });
     const nc = cams.filter(c=>c.isNew);
     let body = Object.keys(byHost).sort((a,b)=>a.localeCompare(b,'ru')).map(h=>sec('h:' + h, esc(h), byHost[h].length, `<ul>${sortCams(byHost[h]).map(c=>row(c)).join('')}</ul>`, false, 'grp')).join('');
-    if (nc.length) body += sec('h:new', 'Сотрудник3 камеры', nc.length, `<ul>${nc.map(c=>row(c)).join('')}</ul>`, true, 'grp');
+    if (nc.length) body += sec('h:new', 'Сотрудник2 камеры', nc.length, `<ul>${nc.map(c=>row(c)).join('')}</ul>`, true, 'grp');
     if (cams.length) parts.push(sec('cams', '<i class="camdot"></i>Камеры', q ? cams.length : CAMS.length, body || '', false, 'sec cams'));
     if (!parts.length) parts.push('<p class="none">Ничего не найдено</p>');
     parts.push('<button type="button" class="btn primary addcam" id="addCam">+ Добавить камеру</button>');
@@ -2176,7 +2187,7 @@ const TABLE = (()=>{
     ['Широта, долгота', 'Используются, только если X и Y пустые.'],
     ['Скрыта', '«да» — скрыть камеру на сайте, «нет» — показать.'],
     ['Только для чтения', 'Здание, Крепление, Сторона, Отметки, На схеме — сайт заполняет их сам, при загрузке они не читаются.'],
-    ['Форматы', 'Excel (.xlsx) или CSV с разделителем «;» или «,» — в кодировке UTF-8 или Windows-1251.']];
+    ['Форматы', 'Excel (.xlsx) или CSV с разделителем «;» или «,» — в сотрудник1 UTF-8 или Windows-1251.']];
   const lensNum = c => c.lens && c.lens !== 'x' && isFinite(Number(c.lens)) ? Number(c.lens) : 'свой';
   function camRow(c){
     const g = camObjs[c.key] ? camObjs[c.key].g : camGeo(c), [la, lo] = ll(c.x, c.y), [X, Y] = ms(c.x, c.y);
@@ -2457,7 +2468,16 @@ setTimeout(hideHint, 9000); controls.addEventListener('start', ()=>{ tween = nul
 
 /* ---------- edits → model ---------- */
 let rebuildRaf = 0;
-function scheduleRebuild(){ if (rebuildRaf) return; rebuildRaf = requestAnimationFrame(()=>{ rebuildRaf = 0; rebuildEdited(); if (sel && sel.kind === 'obj') highlight(sel.k); render(); if (!dragging) LIST.build(); }); }
+// 10.12.2026 (ревью P4-6): пересборка на каждый кадр перетаскивания убирает старые объекты через clear()/remove() без dispose — видеопамять росла
+//   с каждым шагом. После пересборки освобождаем геометрию, которой больше нет в сцене (общую, ещё используемую, не трогаем; материалы общие — не трогаем),
+//   и чистим список кликабельных от деталей убранных групп.
+function rebuildFreeGpu(){
+  const was = new Set(); scene.traverse(o=>{ if (o.geometry) was.add(o.geometry); });
+  rebuildEdited();
+  scene.traverse(o=>{ if (o.geometry) was.delete(o.geometry); });
+  was.forEach(g=>g.dispose()); pickPrune();
+}
+function scheduleRebuild(){ if (rebuildRaf) return; rebuildRaf = requestAnimationFrame(()=>{ rebuildRaf = 0; rebuildFreeGpu(); if (sel && sel.kind === 'obj') highlight(sel.k); render(); if (!dragging) LIST.build(); }); }
 E.on((why)=>{
   if (why === 'local' || why === 'undo' || why === 'reset' || why === 'import' || why === 'storage'){
     if (sel && sel.kind === 'obj'){ if (!E.previewing('b:'+sel.ek)) TE = savedRec('b:'+sel.ek); if (why !== 'local') cardEdit.dataset.for = ''; }
@@ -2480,6 +2500,8 @@ if (window.ResizeObserver) new ResizeObserver(resize).observe(app);
 function setSky(){ scene.background = new THREE.Color(cssv('--scene') || '#dbe5e9'); }
 { const mq = matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', setSky); else if (mq.addListener) mq.addListener(setSky); }
 canvas.addEventListener('webglcontextlost', e=>{ e.preventDefault(); fail('Телефону не хватило памяти для 3D. Закройте другие вкладки и обновите страницу.'); started = false; }, false);
+// 10.12.2026 (аудит): iPhone возвращает 3D после сворачивания (контекст восстановлен) — убрать «не хватило памяти» и перерисовать, без перезагрузки страницы
+canvas.addEventListener('webglcontextrestored', ()=>{ const er = app.querySelector('.err'); if (er && /не хватило памяти/.test(er.textContent)) er.remove(); started = true; renderer.shadowMap.needsUpdate = true; try { kick(1500); } catch(_){} }, false);
 new MutationObserver(setSky).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
 
 initCams(); initAttached(); applyEditsData();
@@ -2527,6 +2549,6 @@ function frame(now){
 requestAnimationFrame(frame);
 started = true;
 { const bt = document.getElementById('boot'); if (bt) bt.remove(); }
-window.__t14 = {open:(k, f)=>openSZZ(k, f), rebuild:()=>rebuildEdited(), n:()=>({i25:gI25.children.length, r25:gR25.children.length, isa:lay.isa, isa25:lay.isa25, rt25:lay.rt25}), scene, renderer, S, E, CAMS:()=>CAMS, camObjs, selectObj, selectCam, enterCamView, exitCamView, goView, camera, controls, startPlace, sceneHit, setRay, modeClick, zat, gy, V, CX, CY,
+window.__t14 = {open:(k, f)=>openSZZ(k, f), rebuild:()=>rebuildFreeGpu(), n:()=>({i25:gI25.children.length, r25:gR25.children.length, isa:lay.isa, isa25:lay.isa25, rt25:lay.rt25}), scene, renderer, S, E, CAMS:()=>CAMS, camObjs, selectObj, selectCam, enterCamView, exitCamView, goView, camera, controls, startPlace, sceneHit, setRay, modeClick, zat, gy, V, CX, CY,
   TABLE, setLayer, blind:()=>blindStat, rulerAdd, rulerToggle, raysSee, areaOf, chipOn, lay};
 })();

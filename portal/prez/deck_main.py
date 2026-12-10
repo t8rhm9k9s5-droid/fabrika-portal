@@ -3,9 +3,9 @@
 import sys, json, re
 from collections import defaultdict
 sys.path.insert(0, '/home/claude/fabrika/work/prez'); import prez as P
-rows = json.load(open('REDACTED_B64_32.json'))
+rows = json.load(open('REDACTED_B64_45.json'))
 EXC = ('Склад рекламаций', 'Склад готовой продукции Возвратный брак')
-R = [(s.strip(), v, re.sub(r'\s+', ' ', n).strip(), c or '', e) for s, v, n, c, e in rows if s and not s.startswith('Имя2') and s != 'Итого' and s not in EXC and e > 0]
+R = [(s.strip(), v, re.sub(r'\s+', ' ', n).strip(), c or '', e) for s, v, n, c, e in rows if s and not s.startswith('Офис') and s != 'Итого' and s not in EXC and e > 0]
 PRICE = json.load(open('/home/claude/fabrika/work/pricelist/price_2810.json'))
 def pmin(models): return min(r['pr']['I'] for r in PRICE if r['model'].strip() in models and r['pr'].get('I'))
 def short(c):
@@ -53,6 +53,6 @@ for lab, code, noms, pm, t, tb in data:
     sl.append(P.s_model(code, stock='В наличии в Рязани: <b>%s шт.</b>%s' % (fmt(t), tb), price=(pmin(pm), 'от, колонка I прайса 28.10.2026 (Рязань, Москва), с НДС'), max_specs=6, pick=PICK.get(code)))
 sl.append(P.s_text('Как продавать', 'Отгрузка со склада сразу после оплаты', bullets=[
     'Цифры — остаток 1С на начало 03.12.2026 без учёта резервов; перед счётом проверьте свободное количество в 1С.',
-    'Цена в филиалах — по своей колонке прайса (II — Краснодар, Н. Имя3; III — Самара; IV — Екатеринбург; V — Крым).',
+    'Цена в филиалах — по своей колонке прайса (II — Краснодар, Н. Новгород; III — Самара; IV — Екатеринбург; V — Крым).',
     'Перемещение в филиал — служебной запиской по правилу 6 пунктов.'], small='Цвет на экране может отличаться от образца.'))
 print(P.build('Ostatki_Ryazan_' + VAR, sl), len(sl), tot_all)

@@ -1,10 +1,10 @@
-# Прайс-лист 28.10.2026 по колонкам базисов отгрузки (легенда, стр. 3 PDF): I — Рязань, Москва; II — Краснодар, Сотрудник8 Имя3; III — Самара; IV — Екатеринбург; V — Крым. Цены с НДС. 26.11.2026
+# Прайс-лист 28.10.2026 по колонкам базисов отгрузки (легенда, стр. 3 PDF): I — Рязань, Москва; II — Краснодар, Нижний Новгород; III — Самара; IV — Екатеринбург; V — Крым. Цены с НДС. 26.11.2026
 import re, json, pandas as pd, pathlib, math
 XL = '/home/claude/fabrika/src/Исходники/library/raw/prices/prais_2026-10-28.xlsx'
-REG = {'Рязань': 'I', 'Москва': 'I', 'Краснодар': 'II', 'Сотрудник8 Имя3': 'II', 'Самара': 'III', 'Екатеринбург': 'IV', 'Симферополь': 'V', 'Крым': 'V'}
+REG = {'Рязань': 'I', 'Москва': 'I', 'Краснодар': 'II', 'Нижний Новгород': 'II', 'Самара': 'III', 'Екатеринбург': 'IV', 'Симферополь': 'V', 'Крым': 'V'}
 SPEC = ['Обивка', 'Цвет каркаса', 'Механизм', 'Подлокотники', 'Опора', 'Ролики', 'Доп. свойства']
 def num(v):
-    try: x = float(str(v).replace(' ', '').replace(',', '.'))
+    try: x = float(str(v).replace(' ', '').replace('\xa0', '').replace('\u202f', '').replace(',', '.'))   # ревью 10.12 (P3-36): «12 345» с неразрывным пробелом — тоже цена
     except ValueError: return None
     return x if not math.isnan(x) and x > 0 else None          # NaN и нули — нет цены
 def clean(v): s = str(v).strip(); return '' if s in ('nan', '-', '—', '') else s
@@ -17,7 +17,7 @@ def load():
         col = {k: h1.index(k) for k in ('I', 'II', 'III', 'IV', 'V') if k in h1}
         mc = h1.index('Модель'); kc = h0.index('КРАТНОСТЬ'); nd = next((j for j, x in enumerate(h0) if 'без ндс' in x.lower()), None)
         fields = [(j, h1[j].lower()) for j in range(kc + 1, col['I']) if h1[j] not in ('nan', '')]
-        for i in range(3, len(df)):
+        for i in range(2, len(df)):   # ревью 10.12 (P3-36): шапка — строки Excel 1–2, с 3-й — данные (в прайсе 28.10 там название листа, оно отсеивается ниже)
             r = df.iloc[i].tolist(); name = clean(r[mc])
             if not name: continue
             pr = {k: num(r[c]) for k, c in col.items()}
@@ -47,9 +47,13 @@ def find(rows, model, ch=''):
     if not cand: return None, ''
     best = max(cand, key=lambda r: (score(r, ch), -(r['pr']['I'] or 1e9)))
     return best, ('исполнение' if score(best, ch) >= 4 or (len(cand) == 1 and score(best, ch) >= 2) else 'базовое')
+def same_I_IV(r):
+    """Ревью 10.12 (P3-27): «одинаковая цена по регионам» — только если ВСЕ колонки I–IV заполнены и равны (одна заполненная колонка — не совпадение)."""
+    vals = [r['pr'].get(c) for c in ('I', 'II', 'III', 'IV')]
+    return all(vals) and len(set(vals)) == 1
 if __name__ == '__main__':
     R = load(); pathlib.Path('/home/claude/fabrika/work/pricelist/price_2810.json').write_text(json.dumps(R, ensure_ascii=False), encoding='utf-8')
-    same = [r for r in R if len({r['pr'][c] for c in ('I', 'II', 'III', 'IV')} - {None}) == 1]
+    same = [r for r in R if same_I_IV(r)]
     nonds = sum(1 for r in R if r['nonds'])
     print('строк прайса', len(R), '· по листам', dict(__import__('collections').Counter(r['sheet'] for r in R)), '· «без НДС» заполнена в', nonds, '· одинаковая цена в I–IV:', len(same), '· во всех I–V:', sum(1 for r in R if len(set(r['pr'].values()) - {None}) == 1))
     for r in same[:12]: print('   ', r['sheet'], r['row'], r['model'], r['spec'][0], r['pr'])

@@ -22,6 +22,17 @@ def _ob_word(w):
     return None
 
 
+def _ob_kinds(v):
+    """Ревью 10.12 (P3-33): «Обивка» исполнения → виды обивки. Делим по «+» и «/» («ECO/DO»), код — первое слово; нет в OB_CODE («Кожа иск.») — по словам (_ob_word)."""
+    K = []
+    for t in re.split(r'[+/]', str(v or '')):
+        t = t.strip().lower()
+        if not t: continue
+        k = OB_CODE.get(re.split(r'[\s(№]', t)[0]) or _ob_word(t)
+        if k and k not in K: K.append(k)
+    return K
+
+
 def roles(x):
     """Для чего: rab — рабочее место, ruk — руководитель, pos — посетители и переговоры, ozh — ожидание и отдых,
     gost — гости за столом, bar — барная стойка, ucheb — ученики и дети, stol — столы, aks — вешалки и урны."""
@@ -76,9 +87,7 @@ def obivka(x, card, pb):
         k = _ob_word(m)
         if k: O.add(k)
     for r in (card or {}).get('pr') or []:
-        for t in re.split(r'\s*\+\s*', str(r[1].get('Обивка') or '')):
-            t = re.split(r'[\s(№]', t.strip().lower())[0]
-            if t in OB_CODE: O.add(OB_CODE[t])
+        O.update(_ob_kinds(r[1].get('Обивка')))
     # без обивки: пластик/дерево — по f.obivka «пластик» без мягкого исполнения, «мягкое: нет» в podbor.json, столы и аксессуары
     if 'plastik' in (x.get('f', {}).get('obivka') or []) or (pb or {}).get('soft') == 0: O.add('bez')
     return O
@@ -94,9 +103,8 @@ def price_ob(card):
     po = {}
     for r in (card or {}).get('pr') or []:
         if not (isinstance(r[0], (int, float)) and r[0] > 0): continue
-        for t in re.split(r'\s*\+\s*', str(r[1].get('Обивка') or '')):
-            k = OB_CODE.get(re.split(r'[\s(№]', t.strip().lower())[0])
-            if k and (k not in po or r[0] < po[k]): po[k] = int(r[0])
+        for k in _ob_kinds(r[1].get('Обивка')):
+            if k not in po or r[0] < po[k]: po[k] = int(r[0])
     return po
 
 

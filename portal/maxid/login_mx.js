@@ -44,7 +44,7 @@
     busy = true;
     A.api('mxget', { code: R.code, rid: R.rid }).then(function (r) {
       busy = false; if (!R) return;
-      if (r.st === 'none') return reset('Сотрудник4 отклонён или устарел — нажмите «Войти через MAX» ещё раз.');
+      if (r.st === 'none') return reset('Запрос отклонён или устарел — нажмите «Войти через MAX» ещё раз.');
       if (r.st === 'given' && r.box) {
         $('fmT').textContent = 'Администратор подтвердил. Вхожу…';
         return open(r.box).then(function (c) {

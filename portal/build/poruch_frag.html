@@ -23,7 +23,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
 .pc-card{background:var(--ios-group);border-radius:14px;padding:12px 14px;box-shadow:0 0 0 .5px var(--ios-sep)}
 .pc-card .pc-what{font-size:15px;line-height:1.4;color:var(--ios-label)}
 .pc-meta{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:6px;font-size:13px;color:var(--ios-2)}
-.pc-tag{font:600 11.5px var(--f-body);border-radius:999px;padding:2px 8px;background:var(--ios-fill);color:var(--ios-label)}
+.pc-tag{font:600 12px var(--f-body);border-radius:999px;padding:2px 8px;background:var(--ios-fill);color:var(--ios-label)}
 .pc-late{color:var(--t-red,#d70015);font-weight:600}
 .pc-ok{color:var(--t-green,#248a3d);font-weight:600}
 .pc-who{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -86,13 +86,13 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function dm(s) { s = String(s || ''); return s.length >= 10 ? s.slice(8, 10) + '.' + s.slice(5, 7) : ''; }
   function late(due) { return due && due < today; }
-  var SRC = [['due', 'По сроку'], ['ev', 'Журнал охраны'], ['all', 'Все'], ['ctl', 'Отметки бота'], ['lead', 'Руководство'], ['meet', 'Совещания'], ['cp', 'Имя2 продаж']];
+  var SRC = [['due', 'По сроку'], ['ev', 'Журнал охраны'], ['all', 'Все'], ['ctl', 'Отметки бота'], ['lead', 'Руководство'], ['meet', 'Совещания'], ['cp', 'Офисы продаж']];
   // 21.11.2026, Т. В.: «в поручениях сводка: происшествия, отдел продаж, производство, остальные службы; ниже — все поручения по сроку».
   //   Один список: отметки бота, руководство, офисы продаж и совещания по единому протоколу (тот же счёт, что карточка на главной).
   var SVC = [['inc', 'Происшествия'], ['sales', 'Отдел продаж'], ['prod', 'Производство'], ['oth', 'Остальные службы']];
   var RX_INC = /происшеств|авари|травм|пожар|возгоран|задымл|(^|[^а-я])чп([^а-я]|$)|кража|хищен|протеч|затоп|порыв|обрушен|нарушен[а-я]* (периметр|охран|техник[а-я]* безопасн)|несчастн/i,
-    RX_SALES = /продаж|(^|[^а-я])оп([^а-я]|$)|офис|клиент|менеджер|клишин|трауш|разахов|маркетплейс|озон|ozon|рекламац|отгруз|коммерческ|кп([^а-я]|$)|дилер|прайс/i,
-    RX_PROD = /производств|цех|участ|мастер|выпуск|омтс|снабж|романов|бирюков|пто|станок|станк|лазер|форм[аы]|гальван|покраск|сварк|склад|металл|сборк|обивк|технолог|механик|оборудован|ппр|ремонт/i;
+    RX_SALES = /продаж|(^|[^а-я])оп([^а-я]|$)|офис|клиент|менеджер|сотрудник2|сотрудник3|сотрудник4|маркетплейс|озон|ozon|рекламац|отгруз|коммерческ|кп([^а-я]|$)|дилер|прайс/i,
+    RX_PROD = /производств|цех|участ|мастер|выпуск|омтс|снабж|сотрудник5|сотрудник6|пто|станок|станк|лазер|форм[аы]|гальван|покраск|сварк|склад|металл|сборк|обивк|технолог|механик|оборудован|ппр|ремонт/i;
   function svcOf(x) { var s = (x.text || '') + ' ' + (x.who || '') + ' ' + (x.g || ''); return RX_INC.test(s) ? 'inc' : x.src === 'cp' || RX_SALES.test(s) ? 'sales' : RX_PROD.test(s) ? 'prod' : 'oth'; }
   function isDate(s) { return /^\d{4}-\d\d-\d\d/.test(s || ''); }
   function items(d) {
@@ -187,7 +187,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
 </script>
 <script>
 // 29.11.2026, решение Т. В.: «Поручения и вопросы». Список приходит от скрипта бота (op 'sec', part 'tvt') после проверки личного входа:
-//   администраторам (Т. В., А. В. Сотрудник7, А. В. Сотрудник32) — всё, руководителю — строки, где он ответственный или руководитель ответственного.
+//   администраторам (Т. В., А. В. Сотрудник20, А. В. Сотрудник13) — всё, руководителю — строки, где он ответственный или руководитель ответственного.
 //   Без личного входа — только подсказка. Кэш — на этом устройстве 10 минут, привязан к личному входу (выход — кэш не показывается).
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -198,10 +198,12 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function dm(s) { s = String(s || ''); return s.length >= 10 ? s.slice(8, 10) + '.' + s.slice(5, 7) : ''; }
   function me() { try { return window.T14Acct ? T14Acct.me() : JSON.parse(localStorage.getItem('t14.me') || 'null'); } catch (e) { return null; } }
-  function tok() { try { return window.T14Acct ? T14Acct.tok() : localStorage.getItem('t14.tok') || ''; } catch (e) { return ''; } }
-  function cacheGet() { try { var p = me(), c = JSON.parse(localStorage.getItem(CK) || 'null'); return c && p && c.id === p.id && Date.now() - c.t < 10 * 60e3 ? c : null; } catch (e) { return null; } }
-  function cachePut(r) { try { var p = me(); if (p) localStorage.setItem(CK, JSON.stringify({ id: p.id, t: Date.now(), scope: r.scope, data: r.data })); } catch (e) { /* без кэша */ } }
-  function cacheDrop() { try { localStorage.removeItem(CK); } catch (e) {} }
+  function tok() { try { return window.T14Acct ? T14Acct.tok() : (localStorage.getItem('t14.tokx') === '1' ? '\u2026tok' : '') || localStorage.getItem('t14.tok') || ''; } catch (e) { return ''; } }   // 09.12.2026: токен — в IndexedDB (acct.js), здесь до его загрузки — метка t14.tokx
+  // 09.12.2026 (ревью п. 2): кэш — T14Acct.sc (IndexedDB, шифр ключом устройства), не localStorage; acct.js грузится после этой части страницы
+  function SCo() { return window.T14Acct && T14Acct.sc; }
+  function cacheGet() { try { var p = me(), c = SCo() ? T14Acct.sc.get(CK.slice(4)) : null; return c && p && c.id === p.id && Date.now() - c.t < 10 * 60e3 ? c : null; } catch (e) { return null; } }
+  function cachePut(r) { try { var p = me(); if (p && SCo()) T14Acct.sc.put(CK.slice(4), { id: p.id, t: Date.now(), scope: r.scope, data: r.data }); } catch (e) { /* без кэша */ } }
+  function cacheDrop() { try { if (SCo()) T14Acct.sc.del(CK.slice(4)); else localStorage.removeItem(CK); } catch (e) {} }
   function note(t, btn) { return '<div class="tv-note">' + t + (btn ? '<br><button type="button" class="tv-more" id="tvRetry">' + esc(btn) + '</button>' : '') + '</div>'; }
   function whoKey(r) { return String(r.who || '').split(';')[0].split(' — ')[0].trim(); }
   function late(r) { return r.due && r.due < today && r.st !== 'done'; }
@@ -222,14 +224,16 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
       if (R.err) { v.innerHTML = note('Не получилось открыть список: ' + esc(R.err), 'Повторить'); return; }
       if (R.pin === 'wait') { v.innerHTML = note(R.sent ? '<b>Подтвердите в Telegram.</b> Бот «Фабрика» прислал кнопку «Да, это я» — нажмите её, затем «Проверить».' : esc(R.why || 'Нужно подтверждение в Telegram.'), 'Проверить'); return; }
       if (R.none) { v.innerHTML = note(esc(R.why || 'Список ещё не выложен.'), 'Повторить'); return; }
+      if (R.access === false) { v.innerHTML = note(esc(R.why || 'Список для вашего входа закрыт.'), 'Проверить'); return; }   // 10.12.2026 (ревью P4-24): отказ — не «не ответил»
       v.innerHTML = note('Список пока не открылся: скрипт бота не ответил.', 'Повторить'); return;
     }
-    var adm = D.scope === 'all', rows = (D.data && D.data.rows) || [];
+    var adm = D.scope === 'all', rows = ((D.data && D.data.rows) || []).filter(function (r) { return r && typeof r === 'object'; });   // 10.12.2026 (ревью P4-24): пустые строки пропускаем
     $('tvLead').textContent = adm ? 'Поручения Т. В., решения из опросов, вопросы сотрудникам и кто не ответил, запланированные письма и задания — со статусами. Вы видите всё (администратор).'
       : 'Ваши строки: где вы отвечаете или руководите ответственным — вопросы, поручения и запланированные письма со статусами.';
     if (!rows.length) { v.innerHTML = note(D.known === false ? 'Вашей учётной записи нет в штатной структуре портала — строк для вас не нашлось. Если это ошибка, напишите Т. В.' : 'Открытых поручений и вопросов для вас нет.'); return; }
-    var cnt = { open: 0 }; rows.forEach(function (r) { cnt[r.st] = (cnt[r.st] || 0) + 1; if (r.st !== 'done') cnt.open++; });
+    var cnt = {}, op = 0; rows.forEach(function (r) { cnt[r.st] = (cnt[r.st] || 0) + 1; if (r.st !== 'done') op++; }); cnt.open = op;   // 10.12.2026 (ревью P4-24): строка со статусом open — один раз
     var lt = rows.filter(late).length;
+    if (F === 'late' && !lt) F = 'open';   // запомненный «Просрочено», а просроченных нет — кнопки нет, показываем открытые
     var people = {}; rows.forEach(function (r) { var k = whoKey(r); if (k) people[k] = (people[k] || 0) + 1; });
     var P = Object.keys(people).sort(function (a, b) { return a.localeCompare(b, 'ru'); });
     if (WHO && !people[WHO]) WHO = '';
@@ -265,6 +269,6 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   var qt = null; $('tvView').addEventListener('input', function (e) { if (e.target.id !== 'tvQ') return; clearTimeout(qt); var el = e.target; qt = setTimeout(function () { Q = el.value.trim().toLowerCase(); LIM = 40; render(); var n = $('tvQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); });
   var c = cacheGet(); if (c) D = { scope: c.scope, data: c.data };
   render();
-  var tries = 0; (function go() { if (window.T14Acct && T14Acct.api) return load(false); if (++tries < 40) setTimeout(go, 250); else { if (!D) R = { err: 'портал не загрузился полностью — обновите страницу' }; render(); } })();
+  var tries = 0; (function go() { if (window.T14Acct && T14Acct.api) return (T14Acct.ready || Promise.resolve()).then(function () { if (!D) { var c2 = cacheGet(); if (c2) { D = { scope: c2.scope, data: c2.data }; render(); } } load(false); }); if (++tries < 40) setTimeout(go, 250); else { if (!D) R = { err: 'портал не загрузился полностью — обновите страницу' }; render(); } })();
 })();
 </script>

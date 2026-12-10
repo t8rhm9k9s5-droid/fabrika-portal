@@ -2,7 +2,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="assets/site.css">
 <style>
-/* «Счётчики и откачка сточных вод» — 04.11.2026, решение Т. В. Сотрудник7 (опрос): «Внеси на портал раздел с показаниями счётчиков
+/* «Счётчики и откачка сточных вод» — 04.11.2026, решение Т. В. Сотрудник20 (опрос): «Внеси на портал раздел с показаниями счётчиков
    и откачки сточных вод и там положи эти данные». Данные — build/utils/utils.json (снимок); дальше — с Диска 1c@ от ботов. Стиль — как «Транспорт» и «ОМТС». */
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -74,6 +74,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   <p class="lead">Главное — электроэнергия и газ: расход по месяцам и скачки. Ниже — вода и стоки, приборы учёта; в самом конце — откачка выгребных ям.</p>
   <div id="view"><p class="lead">Загружаю…</p></div>
 </main>
+<script src="assets/metrics.js"></script><!-- 10.12.2026: общая пометка «данные устарели» (T14M.staleTag) -->
 <script id="ut-data" type="application/json">__UTILS__</script>
 <script>
 (function () {
@@ -146,7 +147,7 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
       '</tbody></table></div>';
     h += '<div class="igroup"><p class="gnote"><b>Что видно:</b><br>' + (R.an || []).filter(function (x) { return !/без показаний/.test(x); }).map(function (x) { return '• ' + esc(x); }).join('<br>') + '</p></div>';
     var LR = R.last.filter(function (x) { return x.v != null; }), LN = R.last.filter(function (x) { return x.v == null; });
-    h += '<p class="ihdr">Электросчётчики · ' + MS[+R.last_m.slice(5) - 1] + '</p><div class="igroup gtab"><table><thead><tr><th>Присоединение</th><th class="l">коэф.</th><th class="l">начало</th><th class="l">конец</th><th class="l">расход, кВт·ч</th></tr></thead><tbody>' +
+    h += '<p class="ihdr">Электросчётчики · ' + MS[+R.last_m.slice(5) - 1] + (window.T14M && T14M.staleTag ? ' ' + T14M.staleTag(R.last_m) : '') + '</p><div class="igroup gtab"><table><thead><tr><th>Присоединение</th><th class="l">коэф.</th><th class="l">начало</th><th class="l">конец</th><th class="l">расход, кВт·ч</th></tr></thead><tbody>' +
       LR.map(function (x) { return '<tr><td>' + esc(x.n) + '<small>№ ' + esc(x.sn) + (x.g === 'sub' ? ' · субабонент' : x.g === 'feed' ? ' · общий ввод' : '') + '</small></td><td class="l">' + th(x.k) + '</td><td class="l">' + n(x.p0) + '</td><td class="l">' + n(x.p1) + '</td><td class="l">' + th(x.v) + '</td></tr>'; }).join('') +
       '</tbody></table></div>';
     if (LN.length) h += '<p class="pfoot">Не показаны ' + LN.length + ' ' + pl(LN.length, 'прибор', 'прибора', 'приборов') + ' без показаний во всех ведомостях: ' + esc(LN.map(function (x) { return x.n; }).join(', ')) + '. ' + esc(D.ask_note || 'Действуют ли они и кто снимает показания — вопрос главному инженеру.') + '</p>';

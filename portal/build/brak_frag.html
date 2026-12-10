@@ -2,7 +2,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="assets/site.css">
 <style>
-/* «Брак по месяцам» — 07.12.2026, Т. В.: отчёты технолога по браку ЖПС и ФТС (ФАБ-0183/0184, 1С), октябрь и ноябрь 2026.
+/* «Брак по месяцам» — 07.12.2026, Т. В.: отчёты технолога по браку Жилпромсервиса и ФТС (ФАБ-0183/0184, 1С), октябрь и ноябрь 2026.
    Данные — build/brak/brak.json, вшиваются при сборке в блок bk-data. Разметка и классы — как у rezervy.html (светлая и тёмная тема). */
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -77,11 +77,13 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
   function d2(x) { return (Math.round(x * 100) / 100).toFixed(2).replace('.', ','); }
   function pp(x) { if (x === null) return '—'; var r = Math.round(x * 100) / 100; return r === 0 ? '0,00 п.п.' : (r > 0 ? '+' : '−') + d2(Math.abs(r)) + ' п.п.'; }
   function mname(m) { var p = String(m).split('-'); return MN[+p[1] - 1] ? MN[+p[1] - 1].charAt(0).toUpperCase() + MN[+p[1] - 1].slice(1) + ' ' + p[0] : m; }
+  var MD = ['январю', 'февралю', 'марту', 'апрелю', 'маю', 'июню', 'июлю', 'августу', 'сентябрю', 'октябрю', 'ноябрю', 'декабрю'];
+  function kM(m) { var i = +String(m).split('-')[1] - 1; return 'к ' + (MD[i] || esc(m)); }
   function cls(x) { return x === null ? 'z' : x > 0.004 ? 'bup' : x < -0.004 ? 'bdn' : 'z'; }
   function groupsRows(m, prev) {
-    var pm = {}; if (prev) prev.groups.forEach(function (g) { pm[g.model] = g; });
+    var pm = {}; if (prev) (prev.groups || []).forEach(function (g) { pm[g.model] = g; });
     var h = '';
-    m.groups.forEach(function (g, i) {
+    (m.groups || []).forEach(function (g, i) {
       var p = pm[g.model], dd = p ? g.pct - p.pct : null, db = p ? g.bad - p.bad : null;
       h += '<tr><td><button type="button" class="xb" data-g="' + i + '" aria-expanded="' + (!!open[m.month + i]) + '">' + esc(g.model) + '</button></td><td>' + n(g.out) + '</td><td>' + n(g.bad) + '</td><td>' + d2(g.pct) + ' %</td>' +
         '<td class="' + cls(dd) + '">' + (p ? pp(dd) : '—') + '</td><td class="' + cls(db) + '">' + (p ? (db > 0 ? '+' : db < 0 ? '−' : '') + n(Math.abs(db)) : '—') + '</td></tr>';
@@ -96,9 +98,9 @@ body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif
     var h = '<p class="lead">Брак по выпуску и виновным: ' + (m.pct ? d2(m.pct) + ' % — ' + n(m.bad) + ' шт. из ' + n(m.out) + '.' : 'данные месяца.') + '</p>';
     h += '<p class="meta">Данные на ' + esc(D.asof) + ' · ' + esc(D.src) + '</p>';
     h += '<div class="seg" role="tablist" aria-label="Месяц">' + MS.map(function (x, i) { return '<button type="button" role="tab" aria-selected="' + (i === cur) + '" data-m="' + i + '">' + esc(mname(x.month)) + '</button>'; }).join('') + '</div>';
-    h += '<div class="sum"><div><b>' + n(m.out) + '</b><span>выпуск, шт.</span></div><div><b>' + n(m.bad) + '</b><span>брак, шт.</span></div><div><b>' + d2(m.pct) + ' %</b><span>доля брака</span></div><div class="' + (dd === null ? '' : dd > 0.004 ? 'bup' : dd < -0.004 ? 'bdn' : '') + '"><b>' + pp(dd) + '</b><span>' + (prev ? 'к ' + esc(mname(prev.month).split(' ')[0].toLowerCase()) : 'прошлого месяца нет') + '</span></div></div>';
+    h += '<div class="sum"><div><b>' + n(m.out) + '</b><span>выпуск, шт.</span></div><div><b>' + n(m.bad) + '</b><span>брак, шт.</span></div><div><b>' + d2(m.pct) + ' %</b><span>доля брака</span></div><div class="' + (dd === null ? '' : dd > 0.004 ? 'bup' : dd < -0.004 ? 'bdn' : '') + '"><b>' + pp(dd) + '</b><span>' + (prev ? kM(prev.month) : 'прошлого месяца нет') + '</span></div></div>';
     if (m.notes && m.notes.length) h += '<p class="h">Главное</p><ul class="notes">' + m.notes.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
-    h += '<p class="h">По группам изделий</p><div class="tw"><table><thead><tr><th>Группа</th><th>Выпуск</th><th>Брак</th><th>Доля</th><th>' + (prev ? 'к ' + esc(mname(prev.month).split(' ')[0].toLowerCase()) + ', п.п.' : 'к прошлому') + '</th><th>' + (prev ? 'к ' + esc(mname(prev.month).split(' ')[0].toLowerCase()) + ', шт.' : '') + '</th></tr></thead><tbody>' + groupsRows(m, prev) + '</tbody><tfoot><tr><td>Всего</td><td>' + n(m.out) + '</td><td>' + n(m.bad) + '</td><td>' + d2(m.pct) + ' %</td><td class="' + cls(dd) + '">' + pp(dd) + '</td><td>' + (prev ? (m.bad - prev.bad > 0 ? '+' : m.bad - prev.bad < 0 ? '−' : '') + n(Math.abs(m.bad - prev.bad)) : '') + '</td></tr></tfoot></table></div>';
+    h += '<p class="h">По группам изделий</p><div class="tw"><table><thead><tr><th>Группа</th><th>Выпуск</th><th>Брак</th><th>Доля</th><th>' + (prev ? kM(prev.month) + ', п.п.' : 'к прошлому') + '</th><th>' + (prev ? kM(prev.month) + ', шт.' : '') + '</th></tr></thead><tbody>' + groupsRows(m, prev) + '</tbody><tfoot><tr><td>Всего</td><td>' + n(m.out) + '</td><td>' + n(m.bad) + '</td><td>' + d2(m.pct) + ' %</td><td class="' + cls(dd) + '">' + pp(dd) + '</td><td>' + (prev ? (m.bad - prev.bad > 0 ? '+' : m.bad - prev.bad < 0 ? '−' : '') + n(Math.abs(m.bad - prev.bad)) : '') + '</td></tr></tfoot></table></div>';
     h += '<p class="meta">Нажмите на группу — внутри участки и виновные.</p>';
     if (m.who && m.who.length) {
       var mx = Math.max.apply(null, m.who.map(function (w) { return w[1]; }).concat([1])), sum = m.who.reduce(function (s, w) { return s + w[1]; }, 0) || 1;

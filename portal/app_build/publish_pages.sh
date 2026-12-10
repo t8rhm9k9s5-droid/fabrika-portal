@@ -15,7 +15,7 @@ python3 "$A/build_enc.py" --base /t14/ --out "$OUT"
 # временно, только на время установки: код Google-скрипта, зашифрованный AES-GCM (ключ — только в контейнере, push/gs_install.json)
 [[ -f /home/claude/push/gs_enc/gs.bin ]] && cp /home/claude/push/gs_enc/gs.bin "$OUT/gs.bin"
 # открытого текста в публичной сборке быть не должно: один проход по всем файлам
-if grep -rlqF --binary-files=text --exclude-dir=.git -e "192.168" -e "Сотрудник96" -e "+7 910" -e "Сотрудник14" -e "кадастр" -e "Ekibastuz" "$OUT"; then
+if grep -rlqF --binary-files=text --exclude-dir=.git -e "192.168" -e "Сотрудник107" -e "+7 910" -e "Сотрудник5" -e "кадастр" -e "Ekibastuz" "$OUT"; then
   echo "STOP: открытый текст в публичной сборке"; exit 1; fi
 # и только известные публичные файлы: всё остальное — в b/ (шифр), k/ (ключи людей), icons/
 BAD=$(cd "$OUT" && find . -path ./.git -prune -o -type f -print | sed 's#^\./##' | grep -vE '^(b|k|icons)/' \
@@ -31,8 +31,8 @@ cd "$OUT"
 git add -A
 if git diff --cached --quiet && git rev-parse -q --verify HEAD >/dev/null; then echo "без изменений"
 else
-git -c user.name="Claude" -c user.email="user33@example.org" commit -q -m "Фабрика: зашифрованная сборка $(grep -o "VERSION = '[^']*'" sw.js | cut -d"'" -f2)" \
-    -m "Co-Authored-By: Claude Opus 5.5 <user33@example.org>" -m "Claude-Session: https://claude.ai/code/session_01L8r1AuR53ArLYN4hHyhuGe"   # an error here stops the publish (set -e)
+git -c user.name="Claude" -c user.email="user38@example.org" commit -q -m "Фабрика: зашифрованная сборка $(grep -o "VERSION = '[^']*'" sw.js | cut -d"'" -f2)" \
+    -m "Co-Authored-By: Claude Opus 5.5 <user38@example.org>" -m "Claude-Session: https://claude.ai/code/session_01L8r1AuR53ArLYN4hHyhuGe"   # an error here stops the publish (set -e)
 fi
 # без force: уходят только изменённые файлы; force — лишь когда история начата заново (сменился ключ сайта), иначе GitHub не примет
 if [[ $(git rev-list --count HEAD) -le 1 ]]; then git -c push.negotiate=false push -q --force "$REPO" main

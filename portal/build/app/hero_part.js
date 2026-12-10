@@ -32,7 +32,7 @@ function heroDet(b){
   gB.add(root); bMeshes[b.k] = root; return true;
 }
 
-// Часовня лит. Н — по фото Сотрудник14 О. В. 26–27.10.2026 (5 снимков: фасад со входом, тыл с рельефным крестом, бока), кадру камеры 012.
+// Часовня лит. Н — по фото Сотрудник5 О. В. 26–27.10.2026 (5 снимков: фасад со входом, тыл с рельефным крестом, бока), кадру камеры 012.
 // Local frame: x from the entrance facade (−L/2) to the rear (+L/2), z across, y up from the building base (b.base).
 function chapelModel(G, L, W, H){
   const F = H.floor != null ? H.floor : .45;            // floor of the chapel (top of the podium) above b.base
@@ -232,8 +232,15 @@ function hWindow(col, M, w, s0, s1, y0, y1, dep, kind){
   if (kind !== 'single'){ hwBox(col, M.frame, w, sc, yc, dep, .06, gh - 2 * fr, .09); }
   hwBox(col, M.frame, w, sc, y1 - gh * .24, dep, gw - 2 * fr, .05, .09);
 }
+// 10.12.2026 (ревью P4-18): правки «сдвиг», «поворот», «высота» из редактора — так же, как applyEditsData двигает контур (E.xf вокруг центра исходного контура)
+function hEditXf(b){
+  const k = b.parent || b.k, e = typeof E !== 'undefined' && E.get('b:' + k), o = typeof S0 !== 'undefined' && S0.b[k];
+  const f = e && o && (e.dx || e.dy || e.rot) ? E.xf(e, E.centroid(o.poly)) : (p => p);
+  return {f, rot: e && e.rot ? -e.rot * Math.PI / 180 : 0, sy: o && o.h && b.h && Math.abs(b.h - o.h) > 1e-6 ? b.h / o.h : 1};
+}
 function hAdminFrame(b, H, yBase){
-  const root = new THREE.Group(); root.position.copy(V(H.c[0], H.c[1], gy(yBase))); root.rotation.y = H.th; return root;
+  const X = hEditXf(b), c = X.f(H.c);
+  const root = new THREE.Group(); root.position.copy(V(c[0], c[1], gy(yBase))); root.rotation.y = H.th + X.rot; root.scale.y = X.sy; return root;
 }
 function adminHero(b){
   const H = b.det.hero; if (!H || !H.c) return false;

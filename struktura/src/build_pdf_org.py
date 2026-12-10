@@ -10,7 +10,7 @@ from reportlab.lib.utils import ImageReader
 from data_fabrikant import REDACTION
 from data_fabrikant import (COMPANY, LEADERSHIP, DIRECTORS, SECRETARY,
                             DEPARTMENTS, DEPT_ORDER, dept_count, all_people,
-                            ROMANOV_V, AREAS, AREAS_STAFF, AREA_CARDS)
+                            EMPLOYEE10_V, AREAS, AREAS_STAFF, AREA_CARDS)
 
 F = _os.path.join(_SRC, "fonts", "DejaVuSans")
 pdfmetrics.registerFont(TTFont("DJ", F + ".ttf"))
@@ -145,7 +145,7 @@ line(c, lead_cx, lbot, lead_cx, bus)
 _, dxs = row(c, DIRECTORS, "dir", dl - 8)
 line(c, min(dxs), bus, max(dxs), bus)
 for x in dxs: line(c, x, bus, x, dl - 8)
-rx = dxs[DIRECTORS.index(ROMANOV_V)]
+rx = dxs[DIRECTORS.index(EMPLOYEE10_V)]
 c.setFont("DJB", 8); c.setFillColorRGB(*RED_D)
 c.drawCentredString(rx, dl - 8 - UH - 12, f"▼ Производственные участки: {len(AREAS)} · ≈ {AREAS_STAFF} чел. (стр. 2)")
 footer(c, "Стр. 1 — верхний уровень. Стр. 2 — производственные участки, далее по одному отделу на страницу."); c.showPage()
@@ -179,8 +179,8 @@ def area_box(c, x, y, a, h=None):
         for l in wrap(t, f, sz, AW - 14):
             ty -= sz; c.setFont(f, sz); c.setFillColorRGB(*col); c.drawCentredString(x + AW / 2, ty, l); ty -= 2.4
 
-y = header_bar(c, "Производственные участки", f"Директор по производству Сотрудник42 В. В. · {len(AREAS)} участков · стабильный состав ≈ {AREAS_STAFF} чел. · пунктир: отдельные участки без мастера") - 12
-bot, rxs = row(c, [ROMANOV_V], "dir", y)
+y = header_bar(c, "Производственные участки", f"Директор по производству Сотрудник28 В. В. · {len(AREAS)} участков · стабильный состав ≈ {AREAS_STAFF} чел. · пунктир: отдельные участки без мастера") - 12
+bot, rxs = row(c, [EMPLOYEE10_V], "dir", y)
 bus = bot - 14; line(c, rxs[0], bot, rxs[0], bus)
 k = 4; x0 = M + (PW - 2 * M - (k * AW + (k - 1) * GAP)) / 2
 line(c, x0 + AW / 2, bus, x0 + (k - 1) * (AW + GAP) + AW / 2, bus)
@@ -193,7 +193,7 @@ for r in range(0, len(AREA_CARDS), k):
         area_box(c, xx, yy, a, rh); xx += AW + GAP
     yy -= rh + 12
 c.setFont("DJ", 7.5); c.setFillColorRGB(*MUTED)
-c.drawString(M, yy - 6, "Численность приблизительная, по схеме участков. Мастера и телефоны сверены с оргструктурой. Планирование производства: ПДО Сотрудник11 И. М. (см. раздел «Производство»).")
+c.drawString(M, yy - 6, "Численность приблизительная, по схеме участков. Мастера и телефоны сверены с оргструктурой. Планирование производства: ПДО Сотрудник17 И. М. (см. раздел «Производство»).")
 footer(c, "Стр. 2 — производственные участки"); c.showPage()
 
 # ---- Страницы отделов ----

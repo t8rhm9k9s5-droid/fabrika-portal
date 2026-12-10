@@ -26,7 +26,8 @@ def set_of(rel, amap):
     """набор групп для пути сайта или None (общий раздел — ключ сайта)"""
     g = amap.get('pages', {}).get(rel)
     if g: return set_id(g)
-    for pre, g in amap.get('prefixes', {}).items():
+    # 10.12.2026 (ревью SITE-4): самый длинный подходящий префикс («docs/hr/» важнее «docs/»), а не первый по порядку в JSON
+    for pre, g in sorted(amap.get('prefixes', {}).items(), key=lambda x: -len(x[0])):
         if rel.startswith(pre): return set_id(g)
     return None
 
@@ -54,15 +55,15 @@ def set_key(S, sid):
 
 
 def people_groups(kr):
-    """id → группы: поле g из keyring, иначе access_people.json"""
+    """id → группы: объединение поля g из keyring и access_people.json (ключи на «_» — пометки, не люди)"""
     local = {}
     if os.path.exists(PEOPLE):
         try: local = json.loads(pathlib.Path(PEOPLE).read_text(encoding='utf-8'))
         except Exception as e: print('access_people.json:', e)
     out = {}
     for u in (kr or {}).get('users', []):
-        g = u.get('g') if isinstance(u.get('g'), list) else local.get(u.get('id'))
-        if isinstance(g, list): out[u['id']] = [x for x in g if isinstance(x, str)]
+        g = [x for x in (u.get('g') if isinstance(u.get('g'), list) else []) + (local.get(u.get('id')) if isinstance(local.get(u.get('id')), list) else []) if isinstance(x, str)]   # 10.12.2026 (аудит): пустое g на сервере («Пустить» заводит g:[]) больше не затирает группы из access_people.json — объединение
+        if g: out[u['id']] = sorted(set(g))
     return out
 
 
@@ -83,3 +84,33 @@ def block(S, groups_of_person, amap):
     mine = expand(groups_of_person, amap)
     for sid in {set_id(g) for g in list(amap.get('pages', {}).values()) + list(amap.get('prefixes', {}).values())}:
         if mine & set(sid.split('+')): S.setdefault('gepoch', {})[sid] = int(S['gepoch'].get(sid, 0)) + 1
+
+
+def pull_keyring(path, timeout=40):
+    """10.12.2026: личные входы с сервера (?op=keyring, адрес — push/push_config.json) → path (права 600) для build_enc (T14_KEYRING).
+       shared всегда True: ключ сайта НЕ меняется, пока Т. В. не выключит общий пароль по плану (то, что сказал сервер, — в shared_server).
+       Адрес и ключи не печатаются. Возврат: (True, строка для журнала) или (False, причина) — тогда файла нет и сборка идёт как раньше."""
+    import urllib.request, time
+    try:
+        url = json.loads(pathlib.Path('/home/claude/push/push_config.json').read_text())['url']
+        d = json.loads(urllib.request.urlopen(url + ('&' if '?' in url else '?') + 'op=keyring', timeout=timeout).read())
+        if not (isinstance(d, dict) and d.get('ok') and isinstance(d.get('users'), list) and isinstance(d.get('now'), (int, float))): raise ValueError('ответ сервера не похож на список входов')
+        if abs(time.time() * 1000 - d['now']) > 3600e3: raise ValueError('время сервера расходится больше чем на час')
+        d['users'] = [u for u in d['users'] if isinstance(u, dict) and isinstance(u.get('id'), str) and isinstance(u.get('seal'), str)]
+        d['shared_server'] = d.get('shared'); d['shared'] = True
+        tmp = path + '.tmp'
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as f: json.dump(d, f)
+        os.chmod(tmp, 0o600); os.replace(tmp, path)
+        return True, 'личные входы: %d с сервера (rev %s; на сервере общий пароль %s — ключ сайта не меняю)' % (len(d['users']), d.get('rev'), 'включён' if d['shared_server'] else 'выключен')
+    except Exception as e:
+        try: os.remove(path)
+        except OSError: pass
+        return False, 'личные входы: сервер недоступен (%s) — сборка как раньше, без k/*.bin' % type(e).__name__
+
+
+if __name__ == '__main__':
+    import sys
+    if len(sys.argv) == 3 and sys.argv[1] == 'pull':
+        ok, msg = pull_keyring(sys.argv[2]); print(msg); sys.exit(0 if ok else 3)
+    print(__doc__)

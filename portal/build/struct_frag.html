@@ -144,7 +144,7 @@ details.rep.tzr > summary span{flex:1 1 100%;white-space:normal}
 .kop[open]>summary .ichev{transform:rotate(90deg)}
 .kob{padding:4px 16px 14px;font-size:15px;line-height:1.45}.kob p{margin:8px 0 4px}.kob ol,.kob ul{margin:4px 0 6px;padding-left:20px}.kob li{margin:3px 0}
 .kost{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--p-soft,#eee);font-size:12px;font-weight:500;vertical-align:2px}
-/* 30.10.2026: «Имя2 продаж — октябрь 2026» (письмо М. И. Сотрудник5, выгрузки 1С): строка «Итого», выделенная неделя, план по менеджерам с раскрытием групп */
+/* 30.10.2026: «Офисы продаж — октябрь 2026» (письмо М. И. Сотрудник4, выгрузки 1С): строка «Итого», выделенная неделя, план по менеджерам с раскрытием групп */
 .opm .mtx tr.opt td{font-weight:600}
 .opm .mtx .hl{background:var(--p-soft,rgba(120,120,128,.12))}
 .opm .mtx th.hl{color:var(--p-fg,inherit);font-weight:600}
@@ -206,7 +206,7 @@ details.rep.tzr > summary span{flex:1 1 100%;white-space:normal}
   <p class="eyebrow">Фабрика</p>
   <div id="view"><h1>Структура</h1><p class="lead">Загружаю…</p></div>
 </main>
-<script id="spb-data" type="application/json">__SPB__</script><script src="assets/edits.js"></script>
+<script src="assets/edits.js"></script>
 <script src="assets/site.js"></script>
 <script>
 /* «Структура» (16.11.2026, Т. В.: «структура должна лежать в структуре»; опрос: «своя страница в «Людях»») — оргструктура, коммерческий отдел,
@@ -226,10 +226,15 @@ details.rep.tzr > summary span{flex:1 1 100%;white-space:normal}
   // 13.11.2026, Т. В.: «почему этот раздел не прогружен сразу, а загружается при открытии» — последний ответ бота хранится на устройстве
   //   (только у вошедшего лично, привязан к его id, 24 ч): раздел открывается сразу, свежие данные бот догружает фоном.
   var SEC_TTL = 90 * 24 * 3600e3;   // 16.11.2026: показ из сохранённого всегда (старое — лучше «Проверяю доступ…»), свежее — фоном   // показ — из сохранённого до 7 дней; свежее бот догружает фоном (здесь и на любой странице — acct.js secWarm)
-  function secCacheGet(part) { try { var p = secMe(), c = JSON.parse(localStorage.getItem('t14.secc.' + part) || 'null'); return c && p && c.id === p.id && Date.now() - c.t < SEC_TTL ? c.data : null; } catch (e) { return null; } }
-  function secCachePut(part, data) { try { var p = secMe(); if (p) localStorage.setItem('t14.secc.' + part, JSON.stringify({ id: p.id, t: Date.now(), data: data })); } catch (e) {} }
-  function secCacheDrop() { ['org', 'kos', 'ko', 'sim'].forEach(function (k) { try { localStorage.removeItem('t14.secc.' + k); } catch (e) {} }); }
+  // 09.12.2026 (ревью п. 2): сохранённое — T14Acct.sc (IndexedDB, шифр ключом устройства), не localStorage; база читается асинхронно —
+  //   когда прочитана (T14Acct.ready), раздел ещё раз берёт сохранённое и перерисовывается
+  function secSC() { return window.T14Acct && T14Acct.sc; }
+  function secCacheGet(part) { try { var p = secMe(), c = secSC() ? T14Acct.sc.get('secc.' + part) : null; return c && p && c.id === p.id && Date.now() - c.t < SEC_TTL ? c.data : null; } catch (e) { return null; } }
+  // 10.12.2026 (ревью P4-14): ключи файлов «Выгрузить актуальную структуру» (org.dl) на устройстве не-администратора не хранятся (бот их ему и не отдаёт)
+  function secCachePut(part, data) { try { var p = secMe(); if (data && data.dl && p && p.role !== 'admin') { data = Object.assign({}, data); delete data.dl; } if (p && secSC()) T14Acct.sc.put('secc.' + part, { id: p.id, t: Date.now(), data: data }); } catch (e) {} }
+  function secCacheDrop() { ['org', 'kos', 'ko', 'sim'].forEach(function (k) { try { if (secSC()) T14Acct.sc.del('secc.' + k); localStorage.removeItem('t14.secc.' + k); } catch (e) {} }); }
   var SEC_HYD = false;
+  if (window.T14Acct && T14Acct.ready) T14Acct.ready.then(function () { var n0 = Object.keys(SEC).length; SEC_HYD = false; secHydrate(); if (Object.keys(SEC).length !== n0) try { route(); } catch (e) { /* */ } });
   function secHydrate() { if (SEC_HYD || !secLogged()) return; SEC_HYD = true; ['org', 'kos', 'ko', 'sim'].forEach(function (k) { var d = !SEC[k] && secCacheGet(k); if (d) { SEC[k] = d; if (k === 'ko') KO = d; } }); }
   function secLoad(part, ask) {
     if (!secLogged()) { SECR[part] = { err: 'login' }; return route(); }
@@ -247,13 +252,13 @@ details.rep.tzr > summary span{flex:1 1 100%;white-space:normal}
     if (SEC[part]) { if (!SECR[part]) setTimeout(function () { secLoad(part, false); }, 0); return null; }
     var R = SECR[part], h = '<a class="back" href="#struct">Структура</a><h1>' + esc(title) + '</h1>', p = secMe();
     var note = function (t) { return '<div class="igroup"><div class="cpl"><div>' + t + '</div></div></div>'; };
-    if (!p || p.st === 'pending' || !secLogged()) return h + note('Закрытый раздел — только для Т. В. и А. В. Сотрудник7. Войдите личным входом («Профиль» → «Войти»), затем откройте раздел снова.');
+    if (!p || p.st === 'pending' || !secLogged()) return h + note('Закрытый раздел — только для Т. В. и А. В. Сотрудник20. Войдите личным входом («Профиль» → «Войти»), затем откройте раздел снова.');
     if (!R) { setTimeout(function () { secLoad(part, false); }, 0); return h + note('Проверяю доступ…'); }
     if (R.busy) return h + note('Проверяю доступ…');
-    if (R.err) return h + note(R.err === 'login' ? 'Войдите личным входом.' : 'Не получилось: ' + esc(R.err) + ' <a href="#" onclick="return false" data-secre="' + part + '">Повторить</a>');
+    if (R.err) return h + note(R.err === 'login' ? 'Войдите личным входом.' : 'Не получилось: ' + esc(R.err) + ' <a href="#" data-secre="' + part + '">Повторить</a>');
     if (R.pin === 'wait') return h + note((R.sent ? '<b>Подтвердите в Telegram.</b> Бот «Фабрика» прислал вам кнопку «Да, это я» — нажмите её, затем ' : (esc(R.why || 'Нужно подтверждение в Telegram.') + ' Затем ')) + '<a href="#" data-secre="' + part + '">Проверить</a>.');
-    if (R.access === false) return h + note(R.req === 'sent' ? 'Сотрудник1 доступа отправлен Сотрудник91 Отчество40 в Telegram. Когда он нажмёт «Пустить» — <a href="#" data-secre="' + part + '">Проверить</a>.' :
-      R.req === 'again' ? 'Сотрудник1 уже у Сотрудник46 Отчество2. После его ответа — <a href="#" data-secre="' + part + '">Проверить</a>.' : esc(R.why || 'Доступа нет.'));
+    if (R.access === false) return h + note(R.req === 'sent' ? 'Запрос доступа отправлен Сотрудник90 Отчество38 в Telegram. Когда он нажмёт «Пустить» — <a href="#" data-secre="' + part + '">Проверить</a>.' :
+      R.req === 'again' ? 'Запрос уже у Сотрудник33 Отчество2. После его ответа — <a href="#" data-secre="' + part + '">Проверить</a>.' : esc(R.why || 'Доступа нет.'));
     if (R.none) return h + note(esc(R.why || 'Раздел ещё не выложен.'));
     return h + note('Нет данных. <a href="#" data-secre="' + part + '">Повторить</a>');
   }
@@ -299,7 +304,7 @@ details.rep.tzr > summary span{flex:1 1 100%;white-space:normal}
     var tiles = [['#sec-org', 'Оргструктура компании', 'отделы, участки, руководители, телефоны', 's_org'], ['#sec-kos', 'Коммерческий отдел: функционал', 'блок-схема, обязанности, графики ОП, подрядчики', 's_sales'],
       ['#ko', 'Коммерческий отдел: люди и зоны', 'кто за что отвечает, инструкции, изменения штата', 's_person'], ['#sec-sim', 'СИМ-карты МТС', 'сотрудники, устройства, счётчики', 's_phone'],
       ['#sec-con', 'Контакты сотрудников', 'ФИО и должность по структуре, корпоративный номер, почта, MAX ID', 's_chat']];   // 28.11.2026, Т. В.: карта ID
-    var h = '<a class="back" href="razdel.html#people">Люди</a><h1>Структура</h1><p class="lead">Оргструктура, коммерческий отдел, СИМ-карты и контакты сотрудников — только Т. В. и А. В. Сотрудник7; данные отдаёт бот по личному входу.</p>';
+    var h = '<a class="back" href="razdel.html#people">Люди</a><h1>Структура</h1><p class="lead">Оргструктура, коммерческий отдел, СИМ-карты и контакты сотрудников — только Т. В. и А. В. Сотрудник20; данные отдаёт бот по личному входу.</p>';
     if (!on) h += '<div class="igroup"><div class="cpl"><div>Войдите личным входом («Профиль» → «Войти») — бот пришлёт в Telegram кнопку «Да, это я».</div></div></div>';
     h += '<section class="fhome hub"><div class="hub-main"><div class="fh-cap"><h2>Контрольные точки раздела</h2></div><ul class="pk-grid hub-k" data-n="4" style="grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))">' + kp.map(function (k) {
       return '<li><a class="pk" href="' + k.href + '" style="--c:' + C + '" data-tone="n"><span class="pk-t">' + ic(k.ic) + esc(k.t) + '</span><span class="pk-v">' + (k.v != null ? esc(k.v) : '—') + '</span><span class="pk-s">' + esc(k.s) + '</span></a></li>';
@@ -382,7 +387,7 @@ details.rep.tzr > summary span{flex:1 1 100%;white-space:normal}
         return sxCard((a.n ? 'Уч. ' + a.n + ' · ' : 'Ночная смена · ') + a.title, a.staff ? a.staff + ' чел.' : '', [(a.blocks || []).join(', '), a.note].filter(Boolean).map(esc).join(' · '),
           [sxP(a.who, true)].concat((a.team || []).map(function (p) { return sxP(p); })));
       })));
-    // 12.11.2026, Т. В.: «брат с 1/11 технический директор — ему подчиняется Сотрудник82 и вся его служба, системный администратор и 1С-программисты»
+    // 12.11.2026, Т. В.: «брат с 1/11 технический директор — ему подчиняется Сотрудник81 и вся его служба, системный администратор и 1С-программисты»
     var td = O.tech_director, TD = DP.filter(function (d) { return (O.tech_depts || []).indexOf(d.key) >= 0; });
     if (td && TD.length) h += sxSec('og-t', 'Техническая служба · ' + TD.length, sxScheme([sxCard('Технический директор', TD.reduce(function (s, d) { return s + (Number(d.count) || 0); }, 0) + ' чел.', '', [sxP(td, true)], 'og-node')],
       TD.map(function (d) { return sxCard(d.title, d.count ? d.count + ' чел.' : '', d.note && !/^Подчиняется техническому/.test(d.note) ? esc(d.note) : (/уточняется/.test(d.note || '') ? 'состав службы уточняется' : ''), (d.heads || []).map(function (p) { return sxP(p, true); }).concat((d.staff || []).map(function (p) { return sxP(p); }))); })));
@@ -434,7 +439,7 @@ details.rep.tzr > summary span{flex:1 1 100%;white-space:normal}
     var two = function (z) { return /\//.test(z.lead || '') || !z.lead; }, nTwo = Z.filter(two).length;
     var G = {}, GO = []; (K.people || []).forEach(function (p) { if (!G[p.group]) { G[p.group] = []; GO.push(p.group); } G[p.group].push(p); });
     var dir = (K.people || []).filter(function (p) { return /коммерческий директор/i.test(p.role || ''); })[0];
-    var h = sxHead('Коммерческий отдел: люди и зоны', 'Кто за что отвечает, функционал и замещение каждого сотрудника · утверждено Т. В. Сотрудник7 02.11.2026',
+    var h = sxHead('Коммерческий отдел: люди и зоны', 'Кто за что отвечает, функционал и замещение каждого сотрудника · утверждено Т. В. Сотрудник20 02.11.2026',
       [{ t: 'Сотрудники', v: (K.people || []).length, s: 'в ' + GO.length + ' группах', go: 'ko-p' }, { t: 'Зоны ответственности', v: Z.length, s: 'кто отвечает и кто участвует', go: 'ko-z' },
        { t: 'Без одного ответственного', v: nTwo, s: nTwo ? 'запрошено одно ФИО' : 'везде один ответственный', tone: nTwo ? 'warn' : 'ok', go: 'ko-z' },
        { t: 'Изменения штата', v: W && W.changes ? W.changes.length : 0, s: W ? 'проверка ' + dd(String(W.t || '').slice(0, 10)) : 'проверка по понедельникам', tone: W && W.changes && W.changes.length ? 'warn' : 'n', go: 'ko-c' }],
@@ -459,12 +464,10 @@ details.rep.tzr > summary span{flex:1 1 100%;white-space:normal}
     })));
     var ch = [];
     if (W && W.changes && W.changes.length) W.changes.forEach(function (c) {
-      ch.push(sxCard(c.kind === 'gone' ? 'Уволен(а) / нет в списке' : c.kind === 'new' ? 'Сотрудник3 сотрудник' : c.kind === 'quiet' ? 'Нет активности' : 'Изменение', '', '',
+      ch.push(sxCard(c.kind === 'gone' ? 'Уволен(а) / нет в списке' : c.kind === 'new' ? 'Сотрудник2 сотрудник' : c.kind === 'quiet' ? 'Нет активности' : 'Изменение', '', '',
         [sxRow({ n: c.name, r: c.what || '', x: c.ask ? 'Вопрос' + (c.to ? ' (' + c.to + ')' : '') + ': ' + c.ask : '', chips: [[c.answer ? 'ответ: ' + c.answer : 'ответа нет', '', c.answer ? 'tag' : 'warn']] })], 'og-warn'));
     });
-    ch.push(sxCard('ОП Самара', '', '', [sxRow({ n: 'Руководитель офиса не назначен (в поиске)', r: 'Сотрудник23 Н. А. подчиняется руководителю сети офисов М. И. Сотрудник5 напрямую' })]));
-    if (SPB && SPB.list && SPB.list.length) ch.push(sxCard('ОП Санкт-Петербург закрыт с ' + dd(SPB.closed), SPB.list.length + ' клиентов', '', SPB.by.map(function (x) { return sxRow({ n: x[0], r: 'клиентов передано: ' + n(x[1]) }); }).concat(
-      ['<details class="og-fold"><summary>Список клиентов · ' + n(SPB.list.length) + '</summary>' + SPB.list.map(function (x) { return sxRow({ n: x[0], r: 'передан: ' + x[1] }); }).join('') + '</details>'])));
+    ch.push(sxCard('ОП Самара', '', '', [sxRow({ n: 'Руководитель офиса не назначен (в поиске)', r: 'Сотрудник59 Н. А. подчиняется руководителю сети офисов М. И. Сотрудник4 напрямую' })]));
     if ((K.check || []).length) ch.push(sxCard('Что проверить', K.check.length + '', '', K.check.map(function (c, i) { return sxRow({ n: (i + 1) + '.', r: c }); })));
     h += sxSec('ko-c', 'Изменения штата и сеть офисов', sxGrid(ch));
     sxDone(h + '<p class="ifoot">Проверка штата — раз в неделю (понедельник): кто уволен — какие зоны остались без человека и кому переданы; кто принят — какой у него функционал.</p>');
@@ -589,7 +592,7 @@ details.rep.tzr > summary span{flex:1 1 100%;white-space:normal}
       f.push(['Корп. мобильный', ph]);
       if (p.oph.length) f.push(['По структуре', p.oph.map(function (o) { return '<a href="' + conTel(o.x) + '">' + esc(conFmt(o.x)) + '</a><small>' + (o.other ? 'корпоративный, в реестре: ' + esc(o.other.who || o.other.sh) : SM ? 'не в реестре СИМ — личный или городской' : 'из оргструктуры') + '</small>'; }).join('')]);
       f.push(['Почта', p.e.length ? p.e.map(function (e) { return '<a href="mailto:' + esc(e) + '">' + esc(e) + '</a>'; }).join('<br>') : '<span class="no">нет рабочей почты</span>']);
-      f.push(['MAX ID', p.mx.length ? p.mx.map(function (u) { return '<span class="ct-id">' + esc(u) + '<button type="button" class="ct-cp" data-cp="' + esc(u) + '" aria-label="Скопировать MAX ID ' + esc(u) + '">Скопировать</button></span>'; }).join('') + (p.mx.length > 1 ? '<small class="no">два MAX ID — какой рабочий, уточнить у Сотрудник2</small>' : '') + (p.mxFz ? '<small>совпадение по фамилии и первой букве имени</small>' : '') : '<span class="no">' + (MX ? 'неизвестен' : 'карта MAX ID ещё не выложена') + '</span>']);
+      f.push(['MAX ID', p.mx.length ? p.mx.map(function (u) { return '<span class="ct-id">' + esc(u) + '<button type="button" class="ct-cp" data-cp="' + esc(u) + '" aria-label="Скопировать MAX ID ' + esc(u) + '">Скопировать</button></span>'; }).join('') + (p.mx.length > 1 ? '<small class="no">два MAX ID — какой рабочий, уточнить у Сотрудник1</small>' : '') + (p.mxFz ? '<small>совпадение по фамилии и первой букве имени</small>' : '') : '<span class="no">' + (MX ? 'неизвестен' : 'карта MAX ID ещё не выложена') + '</span>']);
       var tel = p.sim.length ? p.sim[0].ph : p.ph[0], a = [];
       a.push(p.mx.length ? '<a href="max://user/' + esc(p.mx[0]) + '" title="Откроется приложение MAX">Написать в MAX</a>' : '<span class="off" aria-disabled="true" title="MAX ID неизвестен">Написать в MAX</span>');
       a.push(tel ? '<a href="' + conTel(tel) + '">Позвонить</a>' : '<span class="off" aria-disabled="true" title="Номера нет">Позвонить</span>');
@@ -607,7 +610,7 @@ details.rep.tzr > summary span{flex:1 1 100%;white-space:normal}
     var seen = {}; mxo = mxo.filter(function (m) { if (seen[m[1]]) return false; seen[m[1]] = 1; return true; });
     if (sx.length || mxo.length) h += sxSec('ct-x', 'В реестрах есть, в оргструктуре нет', sxGrid([
       sx.length ? conFold('Номера СИМ на людей вне структуры', sx.length + '', 'уволен, не внесён в структуру или служебный номер — решает Т. В.', sx.map(function (s) { return sxRow({ n: s.who, chips: [[conFmt(s.ph), conTel(s.ph), 'tel']] }); })) : '',
-      mxo.length ? conFold('MAX ID без сотрудника в структуре', mxo.length + '', 'имя в MAX не совпало с ФИО по структуре — сверить с Сотрудник2', mxo.map(function (m) { return sxRow({ n: m[0] || 'без имени', r: 'MAX ID ' + m[1], x: m[2] || '' }); })) : ''].filter(Boolean)));
+      mxo.length ? conFold('MAX ID без сотрудника в структуре', mxo.length + '', 'имя в MAX не совпало с ФИО по структуре — сверить с Сотрудник1', mxo.map(function (m) { return sxRow({ n: m[0] || 'без имени', r: 'MAX ID ' + m[1], x: m[2] || '' }); })) : ''].filter(Boolean)));
     h += '<p class="ifoot">Оргструктура: ' + esc(String(O.generated || '').slice(0, 10) || '—') + (SM ? ' · реестр СИМ: ' + esc(String(SM.src || '').split(';')[0]) : '') + (MX ? ' · MAX ID: ' + esc(MX.src || '') : '') + '. ФИО и должности берутся только из штатной структуры — не из подписей писем и профилей MAX.</p>';
     V.innerHTML = h; conWire();
   }
@@ -651,8 +654,7 @@ details.rep.tzr > summary span{flex:1 1 100%;white-space:normal}
     V.innerHTML = '<a class="back" href="#struct">Структура</a><h1>' + esc(title) + '</h1><p class="lead">' + esc(D.src || '') + '</p><iframe id="secfr" sandbox="allow-scripts" style="width:100%;height:80vh;border:0;border-radius:12px;background:#fff"></iframe>';
     document.getElementById('secfr').srcdoc = String(D.html || '');
   }
-  // 03.11.2026: ответ М. И. Сотрудник5 02.11 — ОП Самара без руководителя (в поиске, Сотрудник23 подчиняется ему напрямую); ОП Санкт-Петербург закрыт 23.06 — кому переданы клиенты
-  var SPB = (function () { try { return JSON.parse(document.getElementById('spb-data').textContent || 'null'); } catch (e) { return null; } })();
+  // 03.11.2026: ответ М. И. Сотрудник4 02.11 — ОП Самара без руководителя (в поиске, Сотрудник59 подчиняется ему напрямую); ОП Санкт-Петербург закрыт 23.06 — кому переданы клиенты
   var RH = null;
   function route() {
     document.body.classList.add('wide');

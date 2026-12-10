@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Книга «Застойные остатки — к декабрьской распродаже» (25.11.2026). Источник — out_stale.json (stale.py), списки распродажи Сотрудник8 от 16.11 (traush_lists.json)."""
+"""Книга «Застойные остатки — к декабрьской распродаже» (25.11.2026). Источник — out_stale.json (stale.py), списки распродажи Сотрудник4 от 16.11 (employee20_lists.json)."""
 import json, re, collections, sys
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.utils import get_column_letter
-R = json.load(open('out_stale.json')); T = json.load(open('traush_lists.json'))
+R = json.load(open('out_stale.json')); T = json.load(open('employee20_lists.json'))
 nk = lambda s: re.sub(r'[^a-zа-я0-9]+', '', str(s).lower().replace('ё', 'е'))
 REG = {'Екатеринбург': 'ОП Екатеринбург', 'Краснодар': 'ОП Краснодар', 'Самара': 'ОП Самара'}
 inlist = {}
@@ -15,7 +15,7 @@ only = sys.argv[1:] or None
 F = lambda **k: Font(name='Arial', **k); thin = Side(style='thin', color='C8C8C8'); BR = Border(top=thin, bottom=thin, left=thin, right=thin)
 HF = PatternFill('solid', fgColor='DDE5F0'); Y = PatternFill('solid', fgColor='FFF2B3'); RD = PatternFill('solid', fgColor='F8D4D0')
 wb = Workbook(); ws = wb.active; ws.title = 'Сводка'
-regs = [r for r in ['ОП Москва Денежниково', 'ОП Самара', 'ОП Краснодар', 'ОП Екатеринбург', 'ОП Сотрудник14 Имя3', 'ОП Симферополь', 'Рязань'] if not only or r in only]
+regs = [r for r in ['ОП Москва Денежниково', 'ОП Самара', 'ОП Краснодар', 'ОП Екатеринбург', 'ОП Нижний Новгород', 'ОП Симферополь', 'Рязань'] if not only or r in only]
 ws['A1'] = 'Застойные остатки готовой продукции — к декабрьской распродаже'; ws['A1'].font = F(bold=True, size=14)
 ws['A2'] = 'Источник: отчёт 1С «Товары на складах» за октябрь и 01–24 ноября 2026. Цена — минимальная цена модели по прайс-листу от 28.10.2026 (оценка, точная цена зависит от исполнения).'; ws['A2'].font = F(size=9, italic=True)
 ws['A3'] = 'Без расхода 2 месяца — позиция была на складе уже в октябре и не отгружалась ни в октябре, ни в ноябре. Без расхода 1 месяц — не отгружалась в ноябре. Склады рекламаций и брака не учтены.'; ws['A3'].font = F(size=9, italic=True)
@@ -57,7 +57,7 @@ for j in (2, 3, 4, 5, 6):
     c = ws.cell(rr, j, '=SUM(%s6:%s%d)' % (get_column_letter(j), get_column_letter(j), rr - 1)); c.font = F(bold=True); c.number_format = '#,##0'; c.border = BR
 notes = ['Как пользоваться:', '1. На листе своего склада в жёлтом столбце «Предлагаемая скидка, %» поставьте скидку — цена со скидкой посчитается сама.',
          '2. Красным отмечены позиции без расхода два месяца — с них стоит начать.', '3. В столбце «В списке распродажи 16.11» — цена из вашего списка, если позиция в нём уже есть.',
-         '4. Скидка больше 5 % согласуется с Т. В. Сотрудник1 — пришлите заполненный файл ответом на письмо.']
+         '4. Скидка больше 5 % согласуется с Т. В. Сотрудник20 — пришлите заполненный файл ответом на письмо.']
 for i, t in enumerate(notes): ws.cell(rr + 2 + i, 1, t).font = F(bold=(i == 0), size=10)
 for col, w in zip('ABCDEFGH', (30, 13, 16, 18, 16, 18, 18, 18)): ws.column_dimensions[col].width = w
 out = 'Застойные_остатки_к_распродаже_25.11.2026%s.xlsx' % ('' if not only else '_' + names[only[0]])

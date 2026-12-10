@@ -22,10 +22,10 @@ T('список без токена', thr(() => call('mxlist', { tok: 'x' })) !=
 T('список пуст до бота', call('mxlist', { tok: 'ADM' }).reqs.length === 0);
 T('выдать до проверки бота нельзя', thr(() => call('mxgive', { tok: 'ADM', code: r1.code, box: 'A'.repeat(200), login: 'max1' })).startsWith('запрос не найден'));
 sigOk = false; T('бот без подписи', bot({ code: r1.code, uid: '1', name: 'X' }).ok === false); sigOk = true;
-T('бот: нет кода', bot({ code: '000000', uid: '140426852', name: 'Сотрудник5' }).st === 'nocode');
-T('бот: принят', bot({ code: r1.code, uid: '140426852', name: 'Сотрудник5 <b>Сотрудник5' }).st === 'sent');
-const g = call('mxget', { code: r1.code, rid }); T('проверен + имя без тегов', g.st === 'checked' && g.name === 'Сотрудник5 bСотрудник5');
-const l = call('mxlist', { tok: 'ADM' }).reqs; T('в списке администратора', l.length === 1 && l[0].uid === '140426852' && l[0].pub === pub && !('ridh' in l[0]));
+T('бот: нет кода', bot({ code: '000000', uid: '900000082', name: 'Сотрудник1' }).st === 'nocode');
+T('бот: принят', bot({ code: r1.code, uid: '900000082', name: 'Сотрудник1 <b>Сотрудник1' }).st === 'sent');
+const g = call('mxget', { code: r1.code, rid }); T('проверен + имя без тегов', g.st === 'checked' && g.name === 'Сотрудник1 bСотрудник1');
+const l = call('mxlist', { tok: 'ADM' }).reqs; T('в списке администратора', l.length === 1 && l[0].uid === '900000082' && l[0].pub === pub && !('ridh' in l[0]));
 T('коробка не b64', thr(() => call('mxgive', { tok: 'ADM', code: r1.code, box: '<script>'.repeat(20), login: 'max1' })) === 'неверные данные');
 T('выдача', call('mxgive', { tok: 'ADM', code: r1.code, box: 'Qk9Y'.repeat(50), login: 'max140426852' }).ok === true);
 T('устройство получило', call('mxget', { code: r1.code, rid }).box === 'Qk9Y'.repeat(50));

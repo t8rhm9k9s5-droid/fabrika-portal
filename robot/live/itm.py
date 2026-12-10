@@ -189,7 +189,7 @@ def body_text(msg):
         pass
     if part is None: return ''
     try: t = part.get_content()
-    except Exception:                                       # 05.12.2026 ревью №6: кодировка вроде unknown-8bit — LookupError и в запасном пути;
+    except Exception:                                       # 05.12.2026 ревью №6: сотрудник1 вроде unknown-8bit — LookupError и в запасном пути;
         cs = part.get_content_charset() or 'utf-8'          #   одно такое письмо ломало каждый прогон участка
         try: codecs.lookup(cs)
         except LookupError: cs = 'utf-8'
@@ -223,10 +223,14 @@ def authentic(msg, frm):
     # 05.12.2026 (проверка кода, решение Т. В.): только ВЕРХНИЙ заголовок нашего приёмного сервера (Google для 1c@, Mail.ru для itm@).
     #   Раньше склеивались все заголовки — отправитель мог дописать свой «dkim=pass header.d=fabrikant.su» и пройти.
     ars = [str(x) for x in (msg.get_all('Authentication-Results') or [])]
-    ar = next((x for x in ars if re.match(r'\s*(mx\.google\.com|[\w-]+(\.[\w-]+)*\.mail\.ru)\s*;', x, re.I)), '')
+    # 10.12.2026 ревью P4-43: строго самый верхний заголовок (его ставит наш приёмный сервер); не «первый похожий» — иначе при отсутствии
+    #   настоящего проходит поддельный с нужным именем сервера. Комментарии в скобках вырезаются (там можно написать «dkim=pass»).
+    ar = ars[0] if ars and re.match(r'\s*(mx\.google\.com|[\w-]+(\.[\w-]+)*\.mail\.ru)\s*;', ars[0], re.I) else ''
     if not ar: return False, 'нет отметки приёмного сервера (Google / Mail.ru)'
     d = (frm.split('@')[-1] or '').lower()
-    a = re.sub(r'\s+', ' ', ar.lower())
+    a = ar.lower()
+    for _ in range(3): a = re.sub(r'\([^()]*\)', ' ', a)
+    a = re.sub(r'\s+', ' ', a)
     m = re.search(r'dmarc=(\w+)[^;]*?header\.from=([\w.-]+)', a)
     if m and m.group(1) == 'pass' and m.group(2) == d: return True, 'dmarc=pass'
     for m in re.finditer(r'dkim=(\w+)[^;]*?header\.(?:i|d)=@?([\w.-]+)', a):
@@ -243,26 +247,26 @@ def authentic(msg, frm):
 def report_hdr(frm, subj):
     """по одному заголовку: может ли это быть отчёт (тогда письмо скачивается целиком)"""
     s = clean(subj).lower().replace('ё', 'е')
-    return ((frm == 'user30@example.org' and 'отчет' in s) or (frm in ('user19@example.org', 'user18@example.org')) or
-            (frm == 'user2@example.org') or (frm in ('user4@example.org', 'user3@example.org') and ('остатки' in s)) or frm == 'user32@example.org')
+    return ((frm == 'user35@example.org' and 'отчет' in s) or (frm in ('user22@example.org', 'user21@example.org')) or
+            (frm == 'user2@example.org') or (frm in ('user4@example.org', 'user3@example.org') and ('остатки' in s)) or frm == 'user37@example.org')
 
 
 def report_like(frm, subj, names):
     """те же отчёты, что live.py искал в Gmail (QUERY)"""
     s, low = subj.lower(), [n.lower() for n in names]
-    if not names: return frm in ('user19@example.org', 'user18@example.org') and 'гальваник' in s   # 03.11.2026: ПЭО «выпуска в 1С нет» — без вложения
-    if frm == 'user30@example.org' and 'отчет' in s.replace('ё', 'е'): return True
-    if frm in ('user19@example.org', 'user18@example.org') and ('гальваник' in s or any('гальваник' in n for n in low)): return True
+    if not names: return frm in ('user22@example.org', 'user21@example.org') and 'гальваник' in s   # 03.11.2026: ПЭО «выпуска в 1С нет» — без вложения
+    if frm == 'user35@example.org' and 'отчет' in s.replace('ё', 'е'): return True
+    if frm in ('user22@example.org', 'user21@example.org') and ('гальваник' in s or any('гальваник' in n for n in low)): return True
     if frm == 'user2@example.org' and any(k in s for k in ('складские остатки', 'жилпромсервис отчеты', 'пкс свободные остатки', 'продажи в разрезе', 'продажи в течение месяца')): return True   # 30.10: + продажи за день; 23.11: + окно 1С «в течение месяца»
     if frm in ('user4@example.org', 'user3@example.org') and any(k in s for k in ('пкс свободные остатки', 'складские остатки')): return True
     if frm == 'user2@example.org' and any(k in s for k in ('реестр рекламаций', 'тз в работе')): return True       # 03.11.2026: рассылки 1С для rep_1c.py (02.11) — без этого письма не доходили до разбора
-    if frm in ('user37@example.org', 'user6@example.org', 'user4@example.org', 'user3@example.org') and any('выгрузк' in n and 'отзыв' in n and n.endswith('.xlsx') for n in low): return True   # 03.11.2026: выгрузка отзывов Ozon (e-commerce, rev_oz.py); ~20:40 — и с user6@example.org (А. Сотрудник7 пишет оттуда)
-    if frm == 'user38@example.org' and 'продажи в разрезе' in s: return True     # 30.10.2026: В. В. Сотрудник12 — отчёт 1С «Продажи» за месяц по дням (в 1c@)
-    if frm in ('user38@example.org', 'user2@example.org') and any('продажи в разрезе' in x and x.endswith('.xlsx') for x in low): return True   # 03.11.2026: ответ Сотрудник12 02.11 15:52 шёл с темой «Ответ: Продажи 1С: ежедневная сводка…» — смотрим и имена файлов
-    if frm in ('user2@example.org', 'user38@example.org', 'user32@example.org', 'user39@example.org', 'user4@example.org', 'user3@example.org') and \
+    if frm in ('user42@example.org', 'user6@example.org', 'user4@example.org', 'user3@example.org') and any('выгрузк' in n and 'отзыв' in n and n.endswith('.xlsx') for n in low): return True   # 03.11.2026: выгрузка отзывов Ozon (e-commerce, rev_oz.py); ~20:40 — и с user6@example.org (А. Сотрудник20 пишет оттуда)
+    if frm == 'user43@example.org' and 'продажи в разрезе' in s: return True     # 30.10.2026: В. В. Сотрудник3 — отчёт 1С «Продажи» за месяц по дням (в 1c@)
+    if frm in ('user43@example.org', 'user2@example.org') and any('продажи в разрезе' in x and x.endswith('.xlsx') for x in low): return True   # 03.11.2026: ответ Сотрудник3 02.11 15:52 шёл с темой «Ответ: Продажи 1С: ежедневная сводка…» — смотрим и имена файлов
+    if frm in ('user2@example.org', 'user43@example.org', 'user37@example.org', 'user44@example.org', 'user4@example.org', 'user3@example.org') and \
             any(n.endswith('.xlsx') for n in low) and (any(k in s for k in ('запасы гп', 'товары на складах')) or any('товары на складах' in n or ('запас' in n and 'гп' in n) for n in low)):
-        return True      # 03.11.2026: 1С «Товары на складах» («Запасы ГП», образец — М. М. Сотрудник15 02.11; ежедневно — В. В. Сотрудник12 на 1c@) → stock_mv.py
-    return frm == 'user32@example.org' and any(n.endswith('.zip') for n in low)
+        return True      # 03.11.2026: 1С «Товары на складах» («Запасы ГП», образец — М. М. Сотрудник7 02.11; ежедневно — В. В. Сотрудник3 на 1c@) → stock_mv.py
+    return frm == 'user37@example.org' and any(n.endswith('.zip') for n in low)
 
 
 def att_names(msg):
@@ -304,7 +308,7 @@ def card(msg, folder, me):
 
 
 def refind(M, fl, st, nid, me, log):
-    """14.11.2026: ответ, одобренный по письму, запрос на которое уже вытеснен из dreq (ответ Сотрудник5 «повышение цен Крым» не ушёл:
+    """14.11.2026: ответ, одобренный по письму, запрос на которое уже вытеснен из dreq (ответ Сотрудник4 «повышение цен Крым» не ушёл:
     запрос вытеснили 12 более новых писем). Находит письмо заново по заметке (папка, отправитель, дата) и строит запрос, как card()."""
     note = next((n for n in st.get('notes') or [] if n.get('id') == nid), None)
     if not note or not note.get('f'): return None
@@ -480,7 +484,7 @@ def run_gas(L, CFG, st, res, me, log, jsave):
             if not req and d.get('send') and (d.get('text') or '').strip() and d.get('id') not in (st.get('ddone') or []):
                 lost(L, p, fn, d, st, res, log); continue                  # 14.11.2026: без IMAP письмо заново не найти — не выбрасывать молча
             if req and d.get('send') and (d.get('text') or '').strip():
-                r = send_reply(me, CFG.get('itm_name') or 'Сотрудник46 Сотрудник7', d, req)
+                r = send_reply(me, CFG.get('itm_name') or 'Сотрудник33 Сотрудник20', d, req)
                 if not str(r).startswith('ok'): raise RuntimeError(str(r))
                 res['sent'] = res.get('sent', 0) + 1; st['ddone'] = (st.get('ddone') or [])[-300:] + [d['id']]; st['dreq'].pop(d['id'], None)
                 st.setdefault('sent_log', []).append({'t': _now().strftime('%Y-%m-%dT%H:%M'), 'id': d['id'], 'to': req.get('n') or req['f'], 's': (req.get('s') or '')[:120]})
@@ -552,7 +556,7 @@ def run(L, CFG, ingest, log, jload, jsave, publish, budget=150, limit=80):
                     except Exception as e: log('  ! itm поиск письма для ответа:', e.__class__.__name__, e)
                     if not req: lost(L, p, fn, d, st, res, log); continue
                 if req and d.get('send') and (d.get('text') or '').strip():          # 29.10.2026: ответ выбрал / написал владелец — отправить, не в «Черновики»
-                    r = send_reply(me, CFG.get('itm_name') or 'Сотрудник46 Сотрудник7', d, req)
+                    r = send_reply(me, CFG.get('itm_name') or 'Сотрудник33 Сотрудник20', d, req)
                     if not str(r).startswith('ok'): raise RuntimeError(str(r))
                     res['sent'] = res.get('sent', 0) + 1; st['ddone'] = (st.get('ddone') or [])[-300:] + [d['id']]; st['dreq'].pop(d['id'], None)
                     st.setdefault('sent_log', []).append({'t': _now().strftime('%Y-%m-%dT%H:%M'), 'id': d['id'], 'to': req.get('n') or req['f'], 's': (req.get('s') or '')[:120]})
@@ -560,15 +564,15 @@ def run(L, CFG, ingest, log, jload, jsave, publish, budget=150, limit=80):
                     log('itm: ответ поставлен на отправку —', (req.get('s') or '')[:60], '→', req.get('n') or req['f'])
                 elif req and dbox and (d.get('text') or '').strip():
                     typ, _ = M.append('"%s"' % dbox, '(\\Draft \\Seen)', imaplib.Time2Internaldate(time.time()),
-                                      make_draft(me, CFG.get('itm_name') or 'Сотрудник46 Сотрудник7', d, req))
+                                      make_draft(me, CFG.get('itm_name') or 'Сотрудник33 Сотрудник20', d, req))
                     if typ != 'OK': raise RuntimeError('APPEND ' + str(typ))
                     res['drafts'] += 1; st['ddone'] = (st.get('ddone') or [])[-300:] + [d['id']]; st['dreq'].pop(d['id'], None)
                     log('itm: черновик в «Черновики» —', (req.get('s') or '')[:60])
                 os.replace(p, os.path.join(ddone, fn))
             except Exception as e: log('  ! itm черновик', fn, e.__class__.__name__, e)
-        try: res['scopied'] = copy_sent(M, fl, L, st, me, CFG.get('itm_name') or 'Сотрудник46 Сотрудник7', log)
+        try: res['scopied'] = copy_sent(M, fl, L, st, me, CFG.get('itm_name') or 'Сотрудник33 Сотрудник20', log)
         except Exception as e: log('  ! itm копия в «Отправленные»:', e.__class__.__name__, e)
-        try: res['old_sent'] = send_old_drafts(M, fl, L, st, me, CFG.get('itm_name') or 'Сотрудник46 Сотрудник7', log); res['old_diag'] = st.get('old_diag')
+        try: res['old_sent'] = send_old_drafts(M, fl, L, st, me, CFG.get('itm_name') or 'Сотрудник33 Сотрудник20', log); res['old_diag'] = st.get('old_diag')
         except Exception as e: log('  ! itm старые черновики:', e.__class__.__name__, e); res['old_diag'] = {'err': '%s: %s' % (e.__class__.__name__, str(e)[:120])}
         # 1–3) новые письма во всех папках, кроме спама, корзины, отправленных и черновиков — только чтение
         for raw, name, flags in fl:

@@ -15,7 +15,7 @@
   window.__t14relief = true;
 
   // ---------- шум без швов на плитке: целочисленный хеш, гладкая интерполяция, период = целое число ячеек ----------
-  function hash(i, j, s){ let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+  function hash(i, j, s){ let h = (Math.imul(i, 900000100) + Math.imul(j, 900000101) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
   function vn(u, v, fu, fv, s){
     const x = u * fu, y = v * fv, x0 = Math.floor(x), y0 = Math.floor(y), tx = x - x0, ty = y - y0, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
     const g = (i, j) => hash(((i % fu) + fu) % fu, ((j % fv) + fv) % fv, s);

@@ -92,7 +92,8 @@
     return S.importKey('raw', hex(KEY_HEX), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']).then(function (k) {
       var m = new Uint8Array(16 + ct.length); m.set(nonce); m.set(ct, 16);
       return S.sign('HMAC', k, m).then(function (t) {
-        t = new Uint8Array(t); for (var i = 0; i < 32; i++) if (t[i] !== tag[i]) throw new Error('подпись не сошлась');
+        t = new Uint8Array(t); var d = tag.length === 32 ? 0 : 1; for (var i = 0; i < 32; i++) d |= t[i] ^ tag[i];   // 09.12.2026 (ревью): сравнение за постоянное время, как в unseal2
+        if (d) throw new Error('подпись не сошлась');
         return xorStream(nonce, ct);
       });
     });
@@ -205,14 +206,16 @@
   var USED = {}, SHOWN = {}, SEEN = {}, HID = 0;
   var SELF = { '': 1, 'index.html': 1, 'home.html': 1, 'plan.html': 1 };   // перерисовываются сами по «t14live» / «t14bin»; другие — window.T14_LIVE_SELF = true
   function selfPaint() { return !!window.T14_LIVE_SELF || !!SELF[location.pathname.split('/').pop() || '']; }
-  function sig(d) {                                // отпечаток данных (длина + FNV-1a текста JSON)
-    var s = ''; try { s = JSON.stringify(d); } catch (e) { return ''; }
-    var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  // 10.12.2026 (ревью, P3-17): время выпуска t (любой файл) и status в ls.bin (состояние участков робота) меняются каждый проход —
+  //   в отпечаток не входят, иначе страницы без своей перерисовки перезагружались раз в 5–10 минут без новых данных.
+  function sig(d, name) {                          // отпечаток данных (длина + FNV-1a текста JSON)
+    var s = ''; try { s = JSON.stringify(d, function (k, v) { return (this === d && (k === 't' || (k === 'status' && name === 'ls.bin'))) ? undefined : v; }); } catch (e) { return ''; }
+    var h = 900000004; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 900000005); }
     return s.length + ':' + (h >>> 0);
   }
   function shownSig(name) {                       // отпечаток того, что страница показала (по тексту файла — страница могла поменять сам объект)
     var x = SHOWN[name]; if (!x) return Promise.resolve(null);
-    if (!x.p) x.p = x.t ? Promise.resolve(open(x.t)).then(sig, function () { return sig(x.o); }) : Promise.resolve(sig(x.o));
+    if (!x.p) x.p = x.t ? Promise.resolve(open(x.t)).then(function (d) { return sig(d, name); }, function () { return sig(x.o, name); }) : Promise.resolve(sig(x.o, name));
     return x.p;
   }
   function refresh(force) {
@@ -233,7 +236,7 @@
             else BINS[name] = Promise.resolve(d);
             try { window.dispatchEvent(new CustomEvent('t14bin', { detail: { name: name, data: d } })); } catch (e) { }
           }
-          if (mine && SHOWN[name]) return shownSig(name).then(function (s0) { if (s0 && sig(d) !== s0 && window.T14Update && window.T14Update.soft) window.T14Update.soft('data'); });
+          if (mine && SHOWN[name]) return shownSig(name).then(function (s0) { if (s0 && sig(d, name) !== s0 && window.T14Update && window.T14Update.soft) window.T14Update.soft('data'); });
         });
       }).catch(function () { });
     });

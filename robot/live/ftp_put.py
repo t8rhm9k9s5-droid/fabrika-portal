@@ -5,7 +5,7 @@
 Файл, который уже лежит на FTP с тем же размером, не перезаливается; чужой файл с тем же именем и другим размером не трогается
 (ошибка в отчёте). Загрузка — во временное имя «.part», проверка размера, потом имя. Задание целиком выполнено — его JSON удаляется
 из code/ (место на хостинге), итог — в state ftp_put.json. За прогон не больше PUT_BUDGET секунд."""
-import base64, glob, hashlib, io, json, os, posixpath, time
+import base64, ftplib, glob, hashlib, io, json, os, posixpath, time
 
 PUT_BUDGET = 120
 
@@ -21,8 +21,11 @@ def _mkdirs(F, path, made):
 
 
 def _size(F, p):
+    """размер файла на FTP; None — файла нет (только ответ 550). 10.12.2026 ревью P3-5: другая ошибка — исключение, а не «файла нет»"""
     try: return F.size(p)
-    except Exception: return None
+    except ftplib.error_perm as e:
+        if str(e)[:3] == '550': return None
+        raise
 
 
 def run(F, L, log, jload, jsave, t):
@@ -31,6 +34,8 @@ def run(F, L, log, jload, jsave, t):
     st = jload('ftp_put.json', {}) or {}; done = st.setdefault('done', {}); err = st.setdefault('err', {})
     if not jobs: return {'state': 'нет заданий', 'done': len(done)}
     t0, n_up, n_skip, made = time.time(), 0, 0, set()
+    try: F.voidcmd('TYPE I')                                      # 10.12.2026 ревью P3-5: после MLSD соединение в ASCII — SIZE не отвечает
+    except Exception: pass
     for jp in jobs:
         try:
             with open(jp, encoding='utf-8') as f: job = json.load(f)
@@ -38,9 +43,11 @@ def run(F, L, log, jload, jsave, t):
             err[os.path.basename(jp)] = 'задание не читается: %s' % str(e)[:80]; continue
         jid = str(job.get('id') or os.path.basename(jp)); left = 0
         for i, x in enumerate(job.get('files') or []):
-            p, s = str(x.get('p') or ''), int(x.get('s') or 0)
+            try: p, s = str(x.get('p') or ''), int(x.get('s') or 0)   # 10.12.2026 ревью P3-8: битое задание — ошибка навсегда, очередь не стоит
+            except (TypeError, ValueError, AttributeError): err['%s#%d' % (jid, i)] = 'плохой путь или размер'; continue
             if not p.startswith('/') or '..' in p or not s: err[p or '%s#%d' % (jid, i)] = 'плохой путь или размер'; continue   # навсегда: задание не держит
-            cur = _size(F, p)
+            try: cur = _size(F, p)
+            except Exception as e: err[p] = 'размер на FTP не узнать: %s' % str(e)[:80]; left += 1; continue
             if cur == s: n_skip += 1; continue
             if cur is not None: err[p] = 'на FTP другой файл с тем же именем (%d байт) — не трогаю' % cur; continue
             if time.time() - t0 > PUT_BUDGET: left += 1; continue

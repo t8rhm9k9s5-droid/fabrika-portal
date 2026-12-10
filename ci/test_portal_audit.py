@@ -55,11 +55,11 @@ class PortalAudit(unittest.TestCase):
         self.assertEqual(links.targets, [('b1', 'A & "B"')])
         self.assertEqual(counts, {'b': 1, 'c': 0})
 
-    def REDACTED_B64_21(self):
-        self.assertEqual(repair_note('Отчёт на user124@example.org; с понедельника открыто.'), 'Отчёт; с понедельника открыто.')
+    def REDACTED_B64_40(self):
+        self.assertEqual(repair_note('Отчёт на depot@example.org; с понедельника открыто.'), 'Отчёт; с понедельника открыто.')
         self.assertEqual(repair_note('Сведения на; приложение обновлено.'), 'Сведения; приложение обновлено.')
         self.assertEqual(repair_note('Отчёт на завтра.'), 'Отчёт на завтра.')
-        self.assertEqual(repair_note('Данные на user125@example.org.'), 'Данные.')
+        self.assertEqual(repair_note('Данные на desk@example.org.'), 'Данные.')
 
 
 if __name__ == '__main__':

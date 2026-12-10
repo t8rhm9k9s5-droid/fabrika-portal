@@ -1,49 +1,27 @@
-/* «Фабрика» — общий модуль Autonomy.gs (шаг 5 ночи 05.11.2026): боты сами — рекламация, запрос цены, спор с клиентом, тихие часы,
-   руководители, маскирование контактов для внешних ИИ. Т. В. 04.11 ~19:40: «боты — максимально автономные … набиваем память»;
-   ~19:50 — спор с клиентом: сначала спросить, какой договор подписан. Один и тот же файл в обоих проектах Apps Script 1c@
-   (Telegram «Фабрика — уведомления», MAX «Фабрика — бот MAX»). Префикс au_. Подпись ответов — от имени Т. В. Сотрудник1.
-   Зависимости: службы Google (PropertiesService, CacheService, DriveApp, SpreadsheetApp, LockService, Utilities), свойства скрипта и
-   общий модуль KbFind.gs (bf_json — bot_rules.json, price_now.json, recl.bin из «Для ботов»; kb_norm — ключи слов). Функций MAX/TG
-   (Store.gs, mx_*, tm_*, g4_*) здесь нет. Сообщения, письма и кнопки модуль НЕ отправляет — только готовит тексты; отправку делает вызывающий.
-
-   Правила — bot_rules.json (gk — проверенные статьи ГК РФ, contract_points — пункты НАШИХ договоров по юрлицу, reg_terms — сроки регламента,
-   scenarios recl/price/dispute, holidays, bans) и price_now.json (прайс 28.10: items[] {id, model, spec, p{I..V}, same}, city_basis).
-   Нет файла — встроенные запасные правила (без ссылок на ГК и без номеров пунктов: они берутся только из проверенного bot_rules).
-
-   Состояние — листы au_* ОДНОЙ общей таблицы обоих проектов «Фабрика — боты — автономность» (свойство AU_SHEET_ID; нет — поиск по имени
-   на Диске 1c@, нет — создать и записать id в свойство): au_recl_watch (наблюдения за рекламациями), au_price (запросы цены: кнопки
-   нажимаются в Telegram, а запрос приходит из MAX — поэтому таблица общая), au_settings (key/value: leader, not_leader, holiday,
-   workday, quiet_from, quiet_to, ban), au_log (журнал без персональных данных). Запись — под LockService.
-   Всё новое — при MODE === 'google'; иначе au_detect → {kind:null}, тексты — '', списки — [], au_isQuiet — только часы 19–07, au_isLeader — встроенный
-   список (без Диска и таблиц). Ключи и токены не нужны и не выводятся.
-   Добавлено проверкой 2 (05.11): au_isHoliday(dateMs) — один источник праздников для обоих проектов; au_sign(nowMs) — подпись (днём Т. В.,
-   ночью и в праздники — голос бота); au_setup() — создать общую таблицу из редактора и показать её id. */
-
-var AU_SIGN = 'Т. В. Сотрудник1';                   // подпись от имени владельца (RULES 04.11 ~18:15)
-var AU_SIGN_BOT = 'Бот «Фабрика» (по правилам компании)';   // голос бота в личках в тихие часы 19–07 и праздники (проверка 2, 05.11): ночью от имени Т. В. не пишем
+var AU_SIGN = 'Т. В. Сотрудник20';
+var AU_SIGN_BOT = 'Бот «Фабрика» (по правилам компании)';
 var AU_SHEET_NAME = 'Фабрика — боты — автономность';
-var AU_QUIET_FROM = 19, AU_QUIET_TO = 7;          // тихие часы МСК для групп и сотрудников (RULES 04.11 ~18:15; au_settings quiet_from/quiet_to)
-var AU_WATCH_WD = 2;                              // рабочих дней до проверки реестра рекламаций
-var AU_WATCH_HOUR = 8;                            // срок проверки — 08:00 МСК дня после AU_WATCH_WD рабочих дней
-var AU_WATCH_KEEP_DAYS = 45;                      // закрытые наблюдения старше — удаляются
-var AU_PRICE_TTL_DAYS = 14;                       // запрос цены без нажатия кнопки старше — удаляется
-var AU_OWNER_PCT = 5;                             // скидка больше — «нужно ваше решение» (price_now.discount_owner_pct)
-var AU_SET_TTL = 600;                             // кэш настроек листа, секунд
+var AU_QUIET_FROM = 19, AU_QUIET_TO = 7;
+var AU_WATCH_WD = 2;
+var AU_WATCH_HOUR = 8;
+var AU_WATCH_KEEP_DAYS = 45;
+var AU_PRICE_TTL_DAYS = 14;
+var AU_OWNER_PCT = 5;
+var AU_SET_TTL = 600;
 var AU_LOG_KEEP = 1500;
-var AU_ITM = 'user5@example.org', AU_PTO = 'user13@example.org';
-var AU_PEO_TO = ['user15@example.org'], AU_PEO_CC = ['user16@example.org', 'user5@example.org'];
-var AU_LAWYER = 'Сотрудник49 Н. Я., user14@example.org';
+var AU_ITM = 'user1@example.org', AU_PTO = 'user19@example.org';
+var AU_PEO_TO = ['user21@example.org'], AU_PEO_CC = ['user22@example.org'];
+var AU_LAWYER = 'Сотрудник38 Н. Я., user20@example.org';
 var AU_SHEETS = {
   au_recl_watch: ['id', 't', 'bot', 'group', 'chat', 'mid', 'client', 'defect', 'manager', 'due', 'status', 'checked', 'reminded', 'note'],
   au_price: ['id', 't', 'status', 'bot', 'chat', 'group', 'manager', 'client', 'item_id', 'position', 'basis', 'city', 'price', 'requested', 'dev_pct', 'qty', 'acted'],
   au_settings: ['key', 'value', 'note'],
   au_log: ['t', 'kind', 'info']
 };
-// запасные правила обнаружения — те же, что scenarios.*.detect_rx в bot_rules.json (04.11)
 var AU_RX_RECL = 'брак|дефект|слома|трещин|скол|царапин|порва|разош|не работает|не фиксир|рекламац|претенз|возврат|замен';
 var AU_RX_RECL_STRONG = /брак|дефект|слома|трещин|скол|царапин|порва|разош|не работает|не фиксир|рекламац/;
 var AU_RX_DISPUTE = 'спор|конфликт|отказ\\w* (от|принять|приним|оплат|плат)|не (хотят|хочет|будут|будет) (принимать|платить|оплачивать|забирать)|вернуть деньги|возврат денег|неустойк|штраф|суд|юрист|претенз|требу\\w* замен|не соответству|не то,? что заказ';
-var AU_RX_DISPUTE_STRONG = /(^|[^а-яa-z])спор(?!т)|конфликт|отказ\w* (от|принять|приним|оплат|плат)|не (хотят|хочет|будут|будет) (принимать|платить|оплачивать|забирать)|вернуть деньги|возврат денег|неустойк|штраф|(^|[^а-яa-z])суд|юрист|не соответству|не то,? что заказ|требу\w* замен/;   // \b в JS не знает кириллицы — границы слов вручную
+var AU_RX_DISPUTE_STRONG = /(^|[^а-яa-z])спор(?!т)|конфликт|отказ\w* (от|принять|приним|оплат|плат)|не (хотят|хочет|будут|будет) (принимать|платить|оплачивать|забирать)|вернуть деньги|возврат денег|неустойк|штраф|(^|[^а-яa-z])суд|юрист|не соответству|не то,? что заказ|требу\w* замен/;
 var AU_RX_PRICE = 'цен[аыу]|стоимост|почем|почём|сколько стоит|скидк|дешевл|последн\\w* цен|прайс|₽|руб';
 var AU_RX_PRICE_ASK = /скидк|дешевл|сколько стоит|почем|прайс|последн\w* цен|стоимост|цен[аыу](?![а-я])|за штук|₽|руб/;
 var AU_RX_HIDDEN = /через \d+ (мес|недел|год)|гарант|скрыт|спустя|эксплуатац|разош|через (месяц|полгода|год)|после (месяца|года)/;
@@ -54,22 +32,19 @@ var AU_RX_MONEY = /деньг|скидк|компенсац|вернуть|ви�
 var AU_RX_NOT_OURS = /договор (клиента|заказчика|покупателя|их|не наш|иной|другой)|(их|не наш|чужой|сторонний|клиентск\w*) договор|по (их|его) (форме|договору)|протокол разногласий/;
 var AU_GENERIC = { 'стул': 1, 'кресл': 1, 'диван': 1, 'стол': 1, 'new': 1, 'компл': 1, 'набор': 1, 'шт': 1 };
 var AU_SYN = { 'велюр': 'velur', 'веллюр': 'velur', 'экокож': 'eco', 'эко': 'eco', 'наппа': 'nappa', 'хуго': 'hugo', 'альянс': 'allianc', 'бум': 'boom' };
-// руководители (RULES 03.11, leaders.json): бот вопросов не задаёт — помогает сроками и пунктами. Лист au_settings: leader / not_leader добавляют и убирают.
 var AU_LEADERS = [
-  { fio: 'Сотрудник1 Сотрудник2 Отчество1', names: ['Сотрудник2 М', 'Сотрудник2 Сотрудник1', 'Сотрудник1 Сотрудник2', 'Сотрудник2 Отчество1', 'Т. В. Сотрудник1'], mail: ['user5@example.org', 'user4@example.org'], uniq: false },
-  { fio: 'Сотрудник29 Сотрудник90 Отчество35', names: ['Сотрудник90 Сотрудник29', 'Сотрудник90 Отчество35'], mail: ['user42@example.org'], uniq: true },
-  { fio: 'Сотрудник13 Сотрудник17 Отчество29', names: ['Сотрудник17 Сотрудник13', 'Сотрудник17 Отчество29'], mail: ['user37@example.org'], uniq: true },
-  { fio: 'Сотрудник42 Сотрудник48 Отчество1', names: ['Сотрудник48 Сотрудник42', 'Сотрудник48 Отчество1'], mail: ['user39@example.org'], uniq: false },
-  { fio: 'Сотрудник26 Сотрудник58 Отчество12', names: ['Сотрудник58 Сотрудник26', 'Сотрудник58 Отчество12'], mail: ['user17@example.org'], uniq: true },
-  { fio: 'Сотрудник16 Сотрудник47 Отчество11', names: ['Сотрудник47 Сотрудник16', 'Сотрудник47 Отчество11'], mail: ['user18@example.org'], uniq: true },
-  { fio: 'Сотрудник1 Сотрудник63 Отчество27', names: ['Сотрудник63 Сотрудник1', 'Сотрудник1 Сотрудник63'], mail: ['user6@example.org'], uniq: false }
+  { fio: 'Сотрудник20 Сотрудник33 Отчество1', names: ['Сотрудник33 М', 'Сотрудник33 Сотрудник20', 'Сотрудник20 Сотрудник33', 'Сотрудник33 Отчество1', 'Т. В. Сотрудник20'], mail: ['user4@example.org', 'user3@example.org'], uniq: false },
+  { fio: 'Сотрудник13 Сотрудник89 Отчество29', names: ['Сотрудник89 Сотрудник13', 'Сотрудник89 Отчество29'], mail: ['user50@example.org'], uniq: true },
+  { fio: 'Сотрудник7 Сотрудник10 Отчество23', names: ['Сотрудник10 Сотрудник7', 'Сотрудник10 Отчество23'], mail: ['user44@example.org'], uniq: true },
+  { fio: 'Сотрудник28 Сотрудник37 Отчество1', names: ['Сотрудник37 Сотрудник28', 'Сотрудник37 Отчество1'], mail: ['user46@example.org'], uniq: false },
+  { fio: 'Сотрудник12 Сотрудник54 Отчество14', names: ['Сотрудник54 Сотрудник12', 'Сотрудник54 Отчество14'], mail: ['user23@example.org'], uniq: true },
+  { fio: 'Сотрудник8 Сотрудник11 Отчество13', names: ['Сотрудник11 Сотрудник8', 'Сотрудник11 Отчество13'], mail: ['user17@example.org'], uniq: true },
+  { fio: 'Сотрудник4 Сотрудник10', names: ['Сотрудник10 Сотрудник4', 'Сотрудник4 Сотрудник10'], mail: [], uniq: true },   // 10.12.2026 (аудит, решение Т. В.)
+  { fio: 'Сотрудник20 Сотрудник63 Отчество21', names: ['Сотрудник63 Сотрудник20', 'Сотрудник20 Сотрудник63'], mail: ['user6@example.org'], uniq: false }
 ];
 var AU_MEMO = { rules: undefined, price: undefined, set: undefined, ss: null, items: null };
-
-// ================================================================ свойства, режим, данные
 function au_prop_(k) { return String(PropertiesService.getScriptProperties().getProperty(k) || '').trim(); }
 function au_mode_() { return au_prop_('MODE') === 'google'; }
-/** Какой это бот: 'tg' | 'max' | '' — по свойствам проекта (BOT_NAME, TG_TOKEN / константа GAS_VER, MAX_TOKEN). */
 function au_bot_() {
   var n = au_prop_('BOT_NAME').toLowerCase();
   if (/telegram|tg/.test(n)) return 'tg'; if (/max|макс/.test(n)) return 'max';
@@ -78,13 +53,11 @@ function au_bot_() {
   return '';
 }
 function au_err_(e) { return String(e && e.message ? e.message : e).slice(0, 200); }
-/** bot_rules.json из «Для ботов» (один раз за запуск); нет файла или ошибка — null (встроенные запасные правила). */
 function au_rules_() {
   if (AU_MEMO.rules !== undefined) return AU_MEMO.rules;
   var r = null; try { r = bf_json('bot_rules.json'); } catch (e) { console.log('au_rules: ' + au_err_(e)); }
   AU_MEMO.rules = r && typeof r === 'object' ? r : null; return AU_MEMO.rules;
 }
-/** price_now.json (один раз за запуск) | null. */
 function au_price_() {
   if (AU_MEMO.price !== undefined) return AU_MEMO.price;
   var p = null; try { p = bf_json('price_now.json'); } catch (e) { console.log('au_price: ' + au_err_(e)); }
@@ -92,9 +65,6 @@ function au_price_() {
 }
 function au_scen_(kind) { var R = au_rules_(); return (R && R.scenarios && R.scenarios[kind]) || {}; }
 function au_rx_(s, fallback) { try { return new RegExp(String(s || fallback), 'i'); } catch (e) { return new RegExp(fallback, 'i'); } }
-
-// ================================================================ общая таблица au_*
-/** Общая таблица автономности (обоих проектов): AU_SHEET_ID → кэш id → поиск по имени на Диске (самая старая) → создать. */
 function au_ss_() {
   if (AU_MEMO.ss) return AU_MEMO.ss;
   var P = PropertiesService.getScriptProperties(), id = au_prop_('AU_SHEET_ID'), c = CacheService.getScriptCache();
@@ -106,19 +76,17 @@ function au_ss_() {
     var it = DriveApp.getFilesByName(AU_SHEET_NAME), best = null, bt = Infinity;
     while (it.hasNext()) { var f = it.next(); if (f.isTrashed()) continue; var t = f.getDateCreated().getTime(); if (t < bt) { bt = t; best = f; } }
     var ss = best ? SpreadsheetApp.openById(best.getId()) : SpreadsheetApp.create(AU_SHEET_NAME);
-    try { P.setProperty('AU_SHEET_ID', ss.getId()); } catch (e4) { /* свойство не обязательно */ }
-    try { c.put('au:ss', ss.getId(), 21600); } catch (e5) { /* кэш не обязателен */ }
+    try { P.setProperty('AU_SHEET_ID', ss.getId()); } catch (e4) { }
+    try { c.put('au:ss', ss.getId(), 21600); } catch (e5) { }
     AU_MEMO.ss = ss; return ss;
   } finally { if (got) lock.releaseLock(); }
 }
-/** Лист по имени (создаётся с заголовком). */
 function au_sheet_(name) {
   var ss = au_ss_(), sh = ss.getSheetByName(name);
   if (!sh) { sh = ss.insertSheet(name); sh.appendRow(AU_SHEETS[name]); }
   else if (sh.getLastRow() === 0) sh.appendRow(AU_SHEETS[name]);
   return sh;
 }
-/** Все строки листа → [{_row, <колонки>}]. */
 function au_rows_(name) {
   var sh = au_sheet_(name), n = sh.getLastRow(), H = AU_SHEETS[name], out = []; if (n < 2) return out;
   var V = sh.getRange(2, 1, n - 1, H.length).getValues();
@@ -127,37 +95,30 @@ function au_rows_(name) {
 }
 function au_cell_(v) { v = v == null ? '' : v; if (v instanceof Date) return v; if (typeof v === 'object') v = JSON.stringify(v); return String(v).slice(0, 2000); }
 function au_append_(name, o) { var H = AU_SHEETS[name]; au_sheet_(name).appendRow(H.map(function (k) { return au_cell_(o[k]); })); }
-/** Обновить поля записи ПО КЛЮЧУ id (столбец 1): строка ищется заново в момент записи (C-A3 — никаких сохранённых номеров строк
-    через границу замка: общую таблицу пишут оба проекта, а ScriptLock у каждого свой). → true — записано, false — записи с таким id нет. */
 function au_updateById_(name, id, o) {
   var H = AU_SHEETS[name], sh = au_sheet_(name), n = sh.getLastRow(); if (n < 2 || !id) return false;
   var f = sh.getRange(2, 1, n - 1, 1).createTextFinder(String(id)).matchEntireCell(true).findNext(); if (!f) return false;
   var row = f.getRow();
   for (var k in o) { var j = H.indexOf(k); if (j >= 0) sh.getRange(row, j + 1).setValue(au_cell_(o[k])); }
-  return String(sh.getRange(row, 1).getValue()) === String(id);               // перепроверка: строка не сдвинулась во время записи
+  return String(sh.getRange(row, 1).getValue()) === String(id);
 }
 function au_ms_(v) { if (v instanceof Date) return v.getTime(); var n = Number(v); if (n) return n; var d = new Date(v).getTime(); return isNaN(d) ? 0 : d; }
-/** Журнал au_log (без персональных данных: почты/телефоны/ip маскируются). Никогда не бросает исключение. */
 function au_log_(kind, info) {
   try {
     var sh = au_sheet_('au_log'); sh.appendRow([new Date(), String(kind), au_maskContacts(String(info || '')).text.slice(0, 300)]);
     var n = sh.getLastRow(); if (n > AU_LOG_KEEP + 200) sh.deleteRows(2, n - 1 - AU_LOG_KEEP);
   } catch (e) { console.log('au_log: ' + au_err_(e)); }
 }
-/** Под замком скрипта (ScriptLock проекта — защищает от параллельных запусков ЭТОГО проекта; второй проект пишет ту же таблицу под своим замком,
-    поэтому записи — только по ключу id, физическое удаление — только au_compact в одном проекте). Замок не получен за AU_LOCK_MS → fn НЕ выполняется
-    (fail-closed; C-A3), возвращается busy. Не вызывать au_* под своим ScriptLock (повторный tryLock той же исполняемой функции не гарантирован). */
 var AU_LOCK_MS = 5000;
 function au_lock_(fn, busy) {
   var lock = LockService.getScriptLock(), got = false; try { got = lock.tryLock(AU_LOCK_MS); } catch (e) { got = false; }
   if (!got) { console.log('au_lock: замок занят — операция не выполнена'); return busy; }
   try { return fn(); } finally { lock.releaseLock(); }
 }
-/** Настройки листа au_settings: {leader:[], not_leader:[], holiday:{}, workday:{}, ban:[], quiet_from, quiet_to} (кэш AU_SET_TTL). */
 function au_settings_() {
   if (AU_MEMO.set) return AU_MEMO.set;
   var c = CacheService.getScriptCache(), s = null; try { s = c.get('au:set'); } catch (e) { s = null; }
-  if (s) { try { AU_MEMO.set = JSON.parse(s); return AU_MEMO.set; } catch (e1) { /* перечитаем */ } }
+  if (s) { try { AU_MEMO.set = JSON.parse(s); return AU_MEMO.set; } catch (e1) { } }
   var S = { leader: [], not_leader: [], holiday: {}, workday: {}, ban: [], quiet_from: null, quiet_to: null };
   try {
     au_rows_('au_settings').forEach(function (r) {
@@ -167,16 +128,13 @@ function au_settings_() {
       else if (k === 'quiet_from' || k === 'quiet_to') S[k] = Number(v);
     });
   } catch (e2) { console.log('au_settings: ' + au_err_(e2)); }
-  try { c.put('au:set', JSON.stringify(S), AU_SET_TTL); } catch (e3) { /* кэш не обязателен */ }
+  try { c.put('au:set', JSON.stringify(S), AU_SET_TTL); } catch (e3) { }
   AU_MEMO.set = S; return S;
 }
-
-// ================================================================ время МСК, рабочие дни, праздники
 function au_msk_(ms) {
   var d = new Date(Number(ms) || Date.now()), f = function (p) { return Utilities.formatDate(d, 'Europe/Moscow', p); };
   return { date: f('yyyy-MM-dd'), h: Number(f('H')), m: Number(f('m')), u: Number(f('u')), ms: d.getTime() };
 }
-/** 'yyyy-MM-dd' из строки даты/Date/мс ('05.11.2026' тоже). */
 function au_dateStr_(v) {
   if (v instanceof Date) return au_msk_(v.getTime()).date;
   var s = String(v || '').trim(), m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(s);
@@ -184,7 +142,6 @@ function au_dateStr_(v) {
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
   var n = Number(s); return n > 1e11 ? au_msk_(n).date : s;
 }
-/** Полночь МСК даты 'yyyy-MM-dd' в мс. */
 function au_dayMs_(date) { var p = String(date).split('-'); return Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])) - 3 * 3600000; }
 function au_addDays_(date, n) { return au_msk_(au_dayMs_(date) + n * 86400000 + 12 * 3600000).date; }
 function au_holidays_() {
@@ -192,62 +149,43 @@ function au_holidays_() {
   ((R && R.holidays) || []).forEach(function (d) { H[au_dateStr_(d)] = 1; });
   return H;
 }
-/** Рабочий день: пн–пт и не праздник (лист au_settings: holiday добавляет выходной, workday — рабочую субботу). */
 function au_isWorkday_(date) {
   var S = au_settings_(); if (S.workday[date]) return true;
   if (au_holidays_()[date]) return false;
   var u = Number(Utilities.formatDate(new Date(au_dayMs_(date) + 12 * 3600000), 'Europe/Moscow', 'u'));
   return u <= 5;
 }
-/** Дата через n рабочих дней после date (выходные и праздники в срок не входят). */
 function au_addWorkdays_(date, n) { var d = date, k = 0; while (k < n) { d = au_addDays_(d, 1); if (au_isWorkday_(d)) k++; } return d; }
-/** Срок проверки наблюдения: AU_WATCH_HOUR МСК дня через AU_WATCH_WD рабочих дней после сообщения. */
 function au_due_(tMs) { return au_dayMs_(au_addWorkdays_(au_msk_(tMs).date, AU_WATCH_WD)) + AU_WATCH_HOUR * 3600000; }
-/** Тихие часы: 19:00–07:00 МСК (au_settings quiet_from/quiet_to) и праздники (bot_rules.holidays + au_settings holiday). Без MODE google — только часы. */
 function au_isQuiet(nowMs) {
   var k = au_msk_(nowMs);
-  if (!au_mode_()) return k.h >= AU_QUIET_FROM || k.h < AU_QUIET_TO;                 // без режима google — только часы, без Диска и таблиц
+  if (!au_mode_()) return k.h >= AU_QUIET_FROM || k.h < AU_QUIET_TO;
   var S = au_settings_(), from = S.quiet_from === null || isNaN(S.quiet_from) ? AU_QUIET_FROM : S.quiet_from, to = S.quiet_to === null || isNaN(S.quiet_to) ? AU_QUIET_TO : S.quiet_to;
   if (from > to ? (k.h >= from || k.h < to) : (k.h >= from && k.h < to)) return true;
   return !!au_holidays_()[k.date] && !S.workday[k.date];
 }
-/** Праздник ли день (мс любого момента этого дня МСК): bot_rules.holidays + лист au_settings (holiday добавляет, workday — рабочая суббота).
-    Один источник праздников для обоих проектов (проверка 2, 05.11): таймеры MAX (tm_*) берут его при наличии, иначе свой список TM_HOLIDAYS.
-    Без MODE google — false (без Диска и таблиц). Выходные (сб, вс) здесь не считаются — для них au_isWorkday_. */
 function au_isHoliday(dateMs) {
   if (!au_mode_()) return false;
   var date = au_msk_(dateMs).date, S = au_settings_();
   return !!au_holidays_()[date] && !S.workday[date];
 }
-/** Подпись ответов в личках: днём — от имени Т. В. (AU_SIGN), в тихие часы 19–07 и праздники — голос бота (AU_SIGN_BOT): человек сам написал боту,
-    ответить можно, но ночью от имени владельца не пишем и ничего не инициируем (проверка 2, 05.11). В группах тихие часы — только чтение (вызывающий). */
 function au_sign(nowMs) { return au_isQuiet(nowMs || Date.now()) ? AU_SIGN_BOT : AU_SIGN; }
-/** Из редактора, один раз при переключении (любой из проектов): общая таблица автономности с листами, id — в журнал выполнения (не секрет),
-    чтобы вписать AU_SHEET_ID во второй проект и оба точно писали в одну таблицу. Ничего не отправляет. */
-function au_setup() {
-  var ss = au_ss_(); Object.keys(AU_SHEETS).forEach(function (n) { au_sheet_(n); });
-  console.log('таблица «' + AU_SHEET_NAME + '»: AU_SHEET_ID = ' + ss.getId() + ' (впишите это свойство во второй проект)');
-  return ss.getId();
-}
 function au_dmy_(date) { var p = String(date).split('-'); return p[2] + '.' + p[1] + '.' + p[0]; }
-
-// ================================================================ люди: руководители, обращение, запреты
 function au_nrm_(s) { return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[.,;:!?()«»"']/g, ' ').replace(/\s+/g, ' ').trim(); }
-/** Руководитель ли (имя, «Фамилия И.», почта или id MAX/Telegram): встроенный список RULES 03.11 + лист au_settings (leader добавляет, not_leader убирает). */
 function au_isLeader(nameOrId) {
-  var raw = String(nameOrId == null ? '' : nameOrId).trim().toLowerCase(), S = au_mode_() ? au_settings_() : { leader: [], not_leader: [], ban: [] };   // без google — встроенный список
+  var raw = String(nameOrId == null ? '' : nameOrId).trim().toLowerCase(), S = au_mode_() ? au_settings_() : { leader: [], not_leader: [], ban: [] };
   if (raw.indexOf('@') > 0) return AU_LEADERS.some(function (L) { return L.mail.indexOf(raw) >= 0; }) || S.leader.some(function (x) { return String(x).trim().toLowerCase() === raw; });
   var s = au_nrm_(raw); if (!s) return false;
   if (S.not_leader.some(function (x) { return au_nrm_(x) === s; })) return false;
   if (S.leader.some(function (x) { return au_nrm_(x) === s; })) return true;
-  if (/^\d+$/.test(s)) return false;                                    // числовой id — только из au_settings
+  if (/^\d+$/.test(s)) return false;
   var toks = s.split(' ').filter(function (t) { return t.length > 1 || /^[а-яa-z]$/.test(t); });
   function hit(L) {
     if (au_nrm_(L.fio) === s || L.names.some(function (n) { return au_nrm_(n) === s; }) || L.mail.indexOf(s) >= 0) return true;
     var F = au_nrm_(L.fio).split(' '), sur = F[0], nm = F[1] || '', pat = F[2] || '';
     if (toks.indexOf(sur) < 0) return false;
     var rest = toks.filter(function (t) { return t !== sur; });
-    if (!rest.length) return L.uniq;                                      // одна фамилия — только если она однозначна
+    if (!rest.length) return L.uniq;
     return rest.every(function (t) { return (nm && nm.indexOf(t) === 0) || (pat && pat.indexOf(t) === 0); });
   }
   for (var i = 0; i < AU_LEADERS.length; i++) if (hit(AU_LEADERS[i])) return true;
@@ -255,14 +193,12 @@ function au_isLeader(nameOrId) {
   for (var j = 0; j < extra.length; j++) if (extra[j].fio.split(' ').length > 1 && hit(extra[j])) return true;
   return false;
 }
-/** Имя7 и Джановой лично бот ничего не адресует (RULES 04.11 ~18:15, bot_rules.bans, лист au_settings ban). */
 function au_isBanned_(name) {
   var s = au_nrm_(name); if (!s) return false;
   if (/(^|\s)(попов|джанов)/.test(s)) return true;
   if (!au_mode_()) return false;
   return au_settings_().ban.some(function (b) { b = au_nrm_(b); return b && (s === b || s.indexOf(b) >= 0); });
 }
-/** Обращение: «Имя Отчество» из ФИО, иначе имя из двух слов, иначе как есть; пусто/запрет — «коллеги». */
 function au_address_(name) {
   var raw = String(name || '').replace(/[^\wа-яёА-ЯЁ.\- ]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!raw || au_isBanned_(raw)) return 'коллеги';
@@ -277,10 +213,6 @@ function au_address_(name) {
   }
   return raw;
 }
-
-// ================================================================ маскирование контактов для внешних ИИ (Т. В. 04.11 ~21:25)
-/** Почты, телефоны и адреса сети → {{email1}}, {{phone1}}, {{ip1}}; ФИО и должности остаются. restore(answer) возвращает контакты в ответ модели.
-    Телефоны: +7/8 и 10 цифр с любыми разделителями, международные +NN…, короткие 25-30-40 / 2-30-40; суммы («1 250 000 руб»), даты и годы не трогаются. */
 function au_maskContacts(text) {
   var map = {}, cnt = { email: 0, phone: 0, ip: 0 }, back = {};
   function tok(kind, v) {
@@ -304,15 +236,11 @@ function au_maskContacts(text) {
     }
   };
 }
-
-// ================================================================ обнаружение ситуации
-/** Что за ситуация в сообщении: {kind:'recl'|'price'|'dispute'|null, words:[совпавшие слова]}. hasMedia — есть фото/видео. */
 function au_detect(text, hasMedia) {
   var out = { kind: null, words: [] };
   if (!au_mode_()) return out;
-  var t = String(text || '').toLowerCase().replace(/ё/g, 'е').trim(); if (!t || t.indexOf(AU_SIGN.toLowerCase()) === 0 || t.indexOf(AU_SIGN_BOT.toLowerCase().replace(/ё/g, 'е')) === 0) return out;   // свои ответы (подпись Т. В. или бота) — не повод
+  var t = String(text || '').toLowerCase().replace(/ё/g, 'е').trim(); if (!t || t.indexOf(AU_SIGN.toLowerCase()) === 0 || t.indexOf(AU_SIGN_BOT.toLowerCase().replace(/ё/g, 'е')) === 0) return out;
   var reclRx = au_rx_(au_scen_('recl').detect_rx, AU_RX_RECL), dispRx = au_rx_(au_scen_('dispute').detect_rx, AU_RX_DISPUTE), priceRx = au_rx_(au_scen_('price').detect_rx, AU_RX_PRICE);
-  // 10.11 Т. В.: отчёт («ОП …» в начале или нумерованный список от 3 строк) — не повод для автоответа; строка со счётом («выставлен сч…») — продажа, не рекламация
   var lines = t.split(/\n+/), nNum = lines.filter(function (s) { return /^\s*\d{1,3}\s*[.)]?\s+\S/.test(s); }).length;
   if (/^оп\s/.test(t) || nNum >= 3) return out;
   var tr = lines.filter(function (s) { return !/выставлен\S*\s+сч|сч\S*\s+(на оплату|на согласование|выставлен)/.test(s); }).join('\n');
@@ -325,9 +253,6 @@ function au_detect(text, hasMedia) {
   if (price.length) { var N = au_numbers_(t); if (AU_RX_PRICE_ASK.test(t) || N.requested !== null || N.pct !== null) return { kind: 'price', words: price }; }
   return out;
 }
-
-// ================================================================ рекламация: ответ от имени Т. В.
-/** Юрлицо/вид договора по тексту: 'ЖПС' | 'ПКС' | 'ФТС' | 'экспорт ЖПС' | 'ФТС монтаж' | '' (не названо). */
 function au_contractOf_(text) {
   var t = String(text || '').replace(/ё/g, 'е');
   if (/монтаж/i.test(t) && /фтс/i.test(t)) return 'ФТС монтаж';
@@ -338,46 +263,39 @@ function au_contractOf_(text) {
   if (/поставк\w* и монтаж|договор\w* монтаж/i.test(t)) return 'ФТС монтаж';
   return '';
 }
-/** Пункты договора по юрлицу: {cp: {...}, name, known} (нет bot_rules — cp пустой). */
 function au_points_(contract) {
   var R = au_rules_(), CP = (R && R.contract_points) || {}, c = contract && CP[contract] ? contract : (CP['ЖПС'] ? 'ЖПС' : '');
   return { cp: c ? CP[c] : {}, name: c, known: !!contract && !!CP[contract], note: String(CP.note || '') };
 }
-/** «п. 6.4» из поля contract_points (с пояснением в скобках — только номер). '' — пункта нет. */
 function au_pt_(cp, key) {
   var v = String(cp && cp[key] || '').trim(); if (!v || v.charAt(0) === '—') return '';
   var m = /^([\d.]+(?:\s*[,и]\s*[\d.]+)*)/.exec(v); return m ? (m[1].indexOf(',') > 0 || / и /.test(m[1]) ? 'пп. ' : 'п. ') + m[1].replace(/\.$/, '') : '';
 }
 function au_withPt_(cp, key, tail) { var p = au_pt_(cp, key); return p ? ' (' + p + (tail || '') + ')' : ''; }
-/** Несколько пунктов одной скобкой: ' (пп. 6.1, 6.3)' | ' (п. 6.1)' | ''. */
 function au_withPts_(cp, keys) {
   var a = []; keys.forEach(function (k) { var p = au_pt_(cp, k); if (p) a.push(p.replace(/^пп?\. /, '')); });
   return a.length ? ' (' + (a.length > 1 || /,| и /.test(a[0]) ? 'пп. ' : 'п. ') + a.join(', ') + ')' : '';
 }
-/** Статья ГК из bot_rules.gk (только проверенные): 'ст. 513 п. 2 ГК РФ' | '' (нет в списке). */
 function au_gk_(art, p) {
   var R = au_rules_(), L = (R && R.gk) || [];
   for (var i = 0; i < L.length; i++) if (String(L[i].art) === String(art)) return 'ст. ' + art + (p ? ' ' + p : '') + ' ГК РФ';
   return '';
 }
 function au_joinGk_(list) { var a = list.filter(String); return a.length ? a.join(', ') : ''; }
-/** Сроки регламента: {pto, client} дней из reg_terms (нет — 5 и 3). */
 function au_regDays_() {
   var R = au_rules_(), out = { pto: 5, client: 3 };
   ((R && R.reg_terms) || []).forEach(function (x) { if (!x.days) return; if (/ПТО рассматривает/.test(x.what)) out.pto = x.days; if (/ответ клиенту/.test(x.what)) out.client = x.days; });
   return out;
 }
-/** Ответ на рекламацию от имени Т. В.: акт по форме РК 01 на почту (и technolog@ с № рекламации 1С), сроки по пунктам нашего договора
-    и регламенту, 1–2 проверенные статьи ГК. ctx = {name, text, hasMedia, words, group, sign?, contract?, hidden?}. Руководителю —
-    без просьб (только сроки и пункты). → текст ('' — MODE не google). */
 function au_reclReply(ctx) {
   if (!au_mode_()) return '';
   ctx = ctx || {};
-  var nm = ctx.name || ctx.who || ctx.manager || '', sign = String(ctx.sign || au_sign()), who = au_address_(nm), leader = au_isLeader(nm), text = String(ctx.text || '');   // ctx.sign не задан — днём Т. В., в тихие часы голос бота (au_sign)
+  var nm = ctx.name || ctx.who || ctx.manager || '', sign = String(ctx.sign || au_sign()), who = au_address_(nm), leader = au_isLeader(nm), text = String(ctx.text || '');
   var contract = ctx.contract || au_contractOf_(text), P = au_points_(contract), cp = P.cp, works = P.name === 'ФТС монтаж';
   var hidden = ctx.hidden === true || (ctx.hidden !== false && AU_RX_HIDDEN.test(text.toLowerCase().replace(/ё/g, 'е')));
   var reg = au_regDays_(), R = au_rules_();
   var actTo = (R && R.scenarios && R.scenarios.recl && R.scenarios.recl.act_to && R.scenarios.recl.act_to[0]) || AU_ITM;
+  if (/user31@example\.org/i.test(String(actTo))) actTo = AU_ITM;   // 10.12 W3: itm@ людям не показываем
   var pto = (R && R.scenarios && R.scenarios.recl && R.scenarios.recl.pto) || AU_PTO;
   var L = [];
   L.push(sign + ' — ' + who + ', добрый день! ' + (ctx.hasMedia ? 'Спасибо, что сразу показали фото.' : 'Спасибо, что сразу написали.'));
@@ -391,7 +309,7 @@ function au_reclReply(ctx) {
       '; акт о недостатках мы рассматриваем 10 рабочих дней' + au_withPt_(cp, 'review_10wd_claim_limit_10wd') + '; ответ на акт рекламации — письмом в течение 10 рабочих дней' + au_withPt_(cp, 'may_reject_answer_10wd') +
       '; гарантия на товар и работы — 12 месяцев с даты УПД или акта работ' + au_withPt_(cp, 'warranty_12m_from_upd_act') + '.');
   } else {
-    var head = P.name ? 'Сроки по нашему типовому договору (' + P.name + (P.known ? '' : '; у ПКС и ФТС номера пунктов чуть другие — уточню, если скажете, какое юрлицо') + ')' : 'Сроки по нашему типовому договору';
+    var head = P.name ? 'Сроки по нашему типовому договору (' + String(P.name).replace(/ЖПС/g, 'Жилпромсервис') + (P.known ? '' : '; у ПКС и ФТС номера пунктов чуть другие — уточню, если скажете, какое юрлицо') + ')' : 'Сроки по нашему типовому договору';
     if (hidden) {
       S.push(head + ': это похоже на скрытый дефект — такие претензии рассматриваются в гарантийный срок 12 месяцев с даты поставки при правильно оформленном акте с фото' + au_withPt_(cp, 'hidden_warranty_12m') +
         '; ответ на акт — письмом в течение 10 рабочих дней с его получения' + au_withPt_(cp, 'may_reject_answer_10wd') + '.');
@@ -411,12 +329,7 @@ function au_reclReply(ctx) {
   L.push('Через ' + AU_WATCH_WD + ' рабочих дня загляну в реестр рекламаций 1С. ' + (leader ? 'Если нужна помощь с актом — подключимся.' : 'Если что-то мешает или нужна помощь с актом — напишите, подключимся.'));
   return L.join('\n');
 }
-
-// ================================================================ наблюдение за рекламацией: лист au_recl_watch, реестр recl.bin
 function au_id_(prefix) { return prefix + Date.now().toString(36) + Utilities.getUuid().replace(/-/g, '').slice(0, 4); }
-/** Записать наблюдение: rec = {group, chat|cid, mid, client, defect, manager, t}. Повтор (тот же чат и mid; тот же клиент+дефект за сутки; без mid — тот же
-    менеджер+дефект за час) — не дублируется.
-    → id записи | '' (дубль или MODE не google). */
 function au_reclWatchAdd(rec) {
   if (!au_mode_() || !rec) return '';
   var chat = String(rec.chat || rec.cid || ''), mid = String(rec.mid || ''), t = au_ms_(rec.t) || Date.now();
@@ -427,15 +340,14 @@ function au_reclWatchAdd(rec) {
       var r = R[i]; if (String(r.chat) !== chat) continue;
       if (mid && String(r.mid) === mid) return '';
       if (client && au_nrm_(r.client) === au_nrm_(client) && au_nrm_(r.defect) === au_nrm_(defect) && Math.abs(au_ms_(r.t) - t) < 86400000) return '';
-      if (!mid && au_nrm_(r.manager) === au_nrm_(manager) && au_nrm_(r.defect) === au_nrm_(defect) && Math.abs(au_ms_(r.t) - t) < 3600000) return '';   // повтор вебхука без id сообщения
+      if (!mid && au_nrm_(r.manager) === au_nrm_(manager) && au_nrm_(r.defect) === au_nrm_(defect) && Math.abs(au_ms_(r.t) - t) < 3600000) return '';
     }
     var id = au_id_('w');
     au_append_('au_recl_watch', { id: id, t: new Date(t), bot: au_bot_(), group: rec.group, chat: chat, mid: mid, client: client, defect: defect, manager: manager, due: au_due_(t), status: 'open', checked: '', reminded: '', note: '' });
     au_log_('recl_watch', 'добавлено наблюдение ' + id + ' (' + String(rec.group || chat) + ')');
     return id;
-  }, '');                                                                      // замок занят → '' (вызывающий видит «не записано», повтор вебхука запишет)
+  }, '');
 }
-/** Клиент без ООО/ИП/кавычек, нижний регистр → слова. */
 function au_clientKey_(s) {
   var F = { 'ооо': 1, 'ип': 1, 'зао': 1, 'оао': 1, 'пао': 1, 'ао': 1, 'нко': 1, 'гк': 1, 'тд': 1, 'компания': 1, 'фирма': 1 };
   return au_nrm_(s).replace(/[^a-zа-я0-9 ]/g, ' ').split(' ').filter(function (w) { return w.length >= 3 && !F[w]; });
@@ -444,7 +356,6 @@ function au_sameClient_(a, b) {
   var A = au_clientKey_(a), B = au_clientKey_(b); if (!A.length || !B.length) return false;
   return A.some(function (w) { return B.some(function (v) { return v === w || (w.length >= 5 && v.indexOf(w.slice(0, 5)) === 0) || (v.length >= 5 && w.indexOf(v.slice(0, 5)) === 0); }); });
 }
-/** Документы реестра (open ∪ all по номеру) → [{no, d, cl, text}] (text — описание дефектов строк). */
 function au_reclDocs_(recl) {
   var byNo = {}, out = [];
   [((recl || {}).open || {}).docs || [], ((recl || {}).all || {}).docs || []].forEach(function (D) {
@@ -460,7 +371,6 @@ function au_reclDocs_(recl) {
   for (var k in byNo) out.push(byNo[k]);
   return out;
 }
-/** Есть ли в реестре рекламация по наблюдению: клиент (если известен) совпал и дата ≥ дата сообщения − 1 день; клиента нет — по словам дефекта. */
 function au_reclFound_(docs, w) {
   var since = au_addDays_(au_msk_(au_ms_(w.t)).date, -1), client = String(w.client || ''), defect = kb_norm(String(w.defect || ''), null, 8);
   for (var i = 0; i < docs.length; i++) {
@@ -470,11 +380,6 @@ function au_reclFound_(docs, w) {
   }
   return '';
 }
-/** Проверка наблюдений (таймер 08:30 МСК): прошло AU_WATCH_WD рабочих дня — реестр recl.bin: записи нет → одно мягкое напоминание менеджеру
-    в той же группе ([{group, chat, text, id, key}]); есть — наблюдение закрыто. Реестр недоступен или старее сообщения — ждём (не напоминаем по устаревшим данным);
-    ещё через AU_WATCH_WD рабочих дня без записи — только Т. В. ({owner:true, text, id, key}; людям второго напоминания нет). → [] в тихие часы и при MODE не google.
-    C-A3/C-A4: записи — по ключу id (au_updateById_), физического удаления здесь нет (au_compact); статус reminded/escalated = «решение принято»,
-    доставку подтверждает вызывающий через Outbox по key ('au:recl:<id>:chat' | 'au:recl:<id>:owner'); замок занят → [] (следующий запуск). */
 function au_reclWatchCheck(nowMs) {
   if (!au_mode_()) return [];
   nowMs = Number(nowMs) || Date.now();
@@ -485,30 +390,35 @@ function au_reclWatchCheck(nowMs) {
     for (var i = R.length - 1; i >= 0; i--) {
       var w = R[i], st = String(w.status || 'open'), t = au_ms_(w.t), due = au_ms_(w.due), id = String(w.id || '');
       if (!id || (st !== 'open' && st !== 'reminded')) continue;
-      if (mine && w.bot && String(w.bot) !== mine) continue;              // напоминает тот бот, который видел сообщение
+      if (mine && w.bot && String(w.bot) !== mine) continue;
       if (!due || due > nowMs) continue;
       if (recl === undefined) {
         try { recl = bf_json('recl.bin'); } catch (e) { recl = null; au_log_('recl_watch', 'реестр недоступен: ' + au_err_(e)); }
         docs = recl ? au_reclDocs_(recl) : []; asof = recl ? String(((recl.open || {}).asof) || ((recl.all || {}).asof) || '') : '';
       }
       var upd = { checked: new Date(nowMs) };
-      if (!recl || !asof || asof < au_msk_(t).date) {                      // реестра нет или он старее сообщения — по таким данным не напоминаем
+      if (!recl || !asof || asof < au_msk_(t).date) {
         upd.note = recl ? 'реестр на ' + asof + ' старее сообщения' : 'реестр недоступен';
         var esc = null;
         if (nowMs - due > 2 * AU_WATCH_WD * 86400000 && st !== 'escalated') {
           upd.status = 'escalated';
           esc = { owner: true, group: String(w.group || ''), chat: '', id: id, key: 'au:recl:' + id + ':owner', text: 'Рекламация ' + (w.client || 'по сообщению от ' + au_dmy_(au_msk_(t).date)) + (w.defect ? ' (' + w.defect + ')' : '') + ' в группе «' + w.group + '»: реестр рекламаций 1С ' + (recl ? 'старее сообщения (на ' + asof + ')' : 'недоступен') + ' — проверьте, пожалуйста, вручную.' };
         }
-        if (au_updateById_('au_recl_watch', id, upd) && esc) out.push(esc);   // уведомление — только после записи решения (записи нет — её убрал другой проект)
+        if (au_updateById_('au_recl_watch', id, upd) && esc) out.push(esc);
         continue;
       }
       var no = au_reclFound_(docs, w);
       if (no) { au_updateById_('au_recl_watch', id, { status: 'closed', checked: new Date(nowMs), note: 'в реестре: № ' + no }); au_log_('recl_watch', id + ' закрыто: рекламация в реестре'); continue; }
       if (st === 'open') {
         var txt = tpl.replace('<Имя Отчество>', au_address_(w.manager)).replace('<клиент>', w.client ? String(w.client) : 'по сообщению в группе').replace('<дефект>', w.defect ? String(w.defect) : 'дефект по фото').replace('<дата>', au_dmy_(au_msk_(t).date));
-        if (!/^Т\. В\. Сотрудник1/.test(txt)) txt = AU_SIGN + ' — ' + txt;
-        if (au_isLeader(w.manager)) txt = AU_SIGN + ' — ' + au_address_(w.manager) + ', добрый день! Рекламации ' + (w.client || 'по сообщению от ' + au_dmy_(au_msk_(t).date)) + (w.defect ? ' (' + w.defect + ')' : '') + ' в реестре 1С пока не вижу — если нужна помощь с актом или регистрацией, подключимся.';
-        if (!au_updateById_('au_recl_watch', id, { status: 'reminded', checked: new Date(nowMs), reminded: new Date(nowMs), due: au_due_(nowMs), note: 'напоминание менеджеру' })) continue;   // записи уже нет
+        if (!/^Т\. В\. Сотрудник20/.test(txt)) txt = AU_SIGN + ' — ' + txt;
+        if (au_isLeader(w.manager)) {
+          if (!au_updateById_('au_recl_watch', id, { status: 'escalated', checked: new Date(nowMs), note: 'руководство — не напоминаем (28.11), Т. В.' })) continue;
+          out.push({ owner: true, group: String(w.group || ''), chat: '', id: id, key: 'au:recl:' + id + ':owner', text: 'Рекламация ' + (w.client || 'по сообщению от ' + au_dmy_(au_msk_(t).date)) + (w.defect ? ' (' + w.defect + ')' : '') + ' в группе «' + w.group + '»: в реестре 1С записи нет; ответственный — ' + (w.manager || '') + ' (руководство, бот не напоминает).' });
+          au_log_('recl_watch', id + ': руководство — без напоминания, Т. В.');
+          continue;
+        }
+        if (!au_updateById_('au_recl_watch', id, { status: 'reminded', checked: new Date(nowMs), reminded: new Date(nowMs), due: au_due_(nowMs), note: 'напоминание менеджеру' })) continue;
         out.push({ group: String(w.group || ''), chat: String(w.chat || ''), id: id, key: 'au:recl:' + id + ':chat', text: txt });
         au_log_('recl_watch', id + ': напоминание менеджеру');
       } else {
@@ -522,9 +432,6 @@ function au_reclWatchCheck(nowMs) {
   if (!done) au_log_('recl_watch', 'замок занят — проверка отложена');
   return done ? out : [];
 }
-/** Компакция общей таблицы (C-A3): вызывать из ОДНОГО проекта (MAX, ночной тик) — под его замком, по ключам из свежего чтения, снизу вверх,
-    с перепроверкой id перед каждым удалением: au_recl_watch — closed/escalated старше AU_WATCH_KEEP_DAYS; au_price — старше AU_PRICE_TTL_DAYS
-    (решение по ним уже принято или кнопки истекли). Остальное время строки не удаляются (мягкое удаление статусом). → {watch, price} удалённых. */
 function au_compact(nowMs) {
   var out = { watch: 0, price: 0 };
   if (!au_mode_()) return out;
@@ -535,7 +442,7 @@ function au_compact(nowMs) {
       var sh = au_sheet_(x[0]), R = au_rows_(x[0]);
       for (var i = R.length - 1; i >= 0; i--) {
         if (!x[1](R[i])) continue;
-        if (String(sh.getRange(R[i]._row, 1).getValue()) !== String(R[i].id)) continue;   // перепроверка ключа: строка сдвинулась — не трогаем
+        if (String(sh.getRange(R[i]._row, 1).getValue()) !== String(R[i].id)) continue;
         sh.deleteRow(R[i]._row); out[x[2]]++;
       }
     });
@@ -545,9 +452,6 @@ function au_compact(nowMs) {
   if (out.watch || out.price) au_log_('compact', 'удалено: наблюдений ' + out.watch + ', запросов цены ' + out.price);
   return out;
 }
-
-// ================================================================ запрос цены: прайс price_now.json
-/** Ключи слов для сравнения с прайсом: kb_norm + короткие коды (BL, CH, МБ, ТГ…) + синонимы обивок. */
 function au_tok_(s) {
   var t = String(s || '').toLowerCase().replace(/ё/g, 'е'), out = {}, k;
   kb_norm(t, null, 60).forEach(function (w) { out[AU_SYN[w] || w] = 1; });
@@ -556,7 +460,6 @@ function au_tok_(s) {
 }
 function au_specText_(it) { var s = it.spec || {}, a = []; for (var k in s) if (s[k]) a.push(String(s[k])); return a.join(', '); }
 function au_position_(it) { return String(it.model || '') + (au_specText_(it) ? ' — ' + au_specText_(it) : '') + (Number(it.pack) > 1 ? ' (упаковка ' + it.pack + ' шт)' : ''); }
-/** Прайс с ключами позиций (один раз за запуск): [{it, mt:[ключи модели без общих слов], all:{}}]. */
 function au_items_() {
   if (AU_MEMO.items) return AU_MEMO.items;
   var P = au_price_(), out = [];
@@ -567,7 +470,6 @@ function au_items_() {
   });
   AU_MEMO.items = out; return out;
 }
-/** Базис по тексту: {basis, city, why} — «базис II», город или регион из city_basis (как в тексте). */
 function au_basis_(text) {
   var P = au_price_(), t = String(text || '').toLowerCase().replace(/ё/g, 'е'), m = /базис[а-я]*\s*[:—-]?\s*(iv|v|iii|ii|i|[1-5])\b/i.exec(t);
   if (m) { var r = { '1': 'I', '2': 'II', '3': 'III', '4': 'IV', '5': 'V' }, b = r[m[1]] || m[1].toUpperCase(); return { basis: b, city: au_basisCities_(b), why: 'базис назван в сообщении' }; }
@@ -581,8 +483,6 @@ function au_basis_(text) {
   return { basis: '', city: '', why: 'базис не определён — назовите город клиента или офис продаж' };
 }
 function au_basisCities_(b) { var P = au_price_(), L = (P && P.bases) || []; for (var i = 0; i < L.length; i++) if (L[i].k === b) return (L[i].cities || []).join(', '); return ''; }
-/** Запрошенная цена и количество из текста: {requested, pct, qty}. Числа, приклеенные к буквам (BOX4, Альфа(700)), номера документов
-    (№ 123, 123/26), годы и количества (10 шт) ценой не считаются; «19 900» читается как 19900. */
 function au_numbers_(text) {
   var t = String(text || '').replace(/ё/g, 'е').replace(/(\d)[\s ](?=\d{3}(?!\d))/g, '$1'), out = { requested: null, pct: null, qty: null };
   var pm = /(\d{1,2}(?:[.,]\d)?)\s*%/.exec(t); if (pm) out.pct = Number(pm[1].replace(',', '.'));
@@ -592,15 +492,13 @@ function au_numbers_(text) {
     var val = Number(m[2] + (m[3] ? '.' + m[3] : '')), after = t.slice(m.index + m[0].length, m.index + m[0].length + 12), before = t.slice(Math.max(0, m.index - 24), m.index).toLowerCase();
     if (/^\s*(шт|штук|изделий|кресел|стул|единиц|ед\.|%|мес|дн|день|год|г\.|мм|см|кг|[\/\-]\d)/i.test(after)) continue;
     if (/(№|#|n|заказ\w*|сч[её]т\w*|договор\w*|накладн\w*|упд)\s*[:—-]?\s*$/i.test(before)) continue;
-    if (/^(19|20)\d{2}$/.test(m[2]) && !/^\s*(₽|руб|р\.)/i.test(after)) continue;                          // год, не цена
+    if (/^(19|20)\d{2}$/.test(m[2]) && !/^\s*(₽|руб|р\.)/i.test(after)) continue;
     if (/^\s*(₽|руб|р\.|р(?![а-яa-z])|рублей)/i.test(after) || /(по|за|цен[аыу]|стоит|просит|предлага|готов|хочет|хотят|дать|дайте|отда|за штуку|за шт)\s*[:—-]?\s*$/.test(before)) strong.push(val); else weak.push(val);
   }
   if (strong.length) out.requested = strong[strong.length - 1]; else if (weak.length === 1 && weak[0] >= 100) out.requested = weak[0];
   return out;
 }
 function au_fmtMoney_(n) { var s = String(Math.round(Number(n) || 0)), o = ''; while (s.length > 3) { o = ' ' + s.slice(-3) + o; s = s.slice(0, -3); } return s + o; }
-/** Поиск позиции прайса по словам и базису: {found, item, basis, city, basis_why, price, prices, requested, qty, dev_pct, same, variants, id, note}.
-    Нет позиции — found=false и note с пояснением. ctx (необязательно) = {chat|cid, group, manager|name, client, mid} — для кнопок и письма ПЭО. */
 function au_priceLookup(text, ctx) {
   var out = { found: false, item: null, basis: '', city: '', basis_why: '', price: null, prices: null, requested: null, qty: null, dev_pct: null, same: [], variants: [], id: '', note: '' };
   if (!au_mode_()) { out.note = 'MODE не google'; return out; }
@@ -620,14 +518,14 @@ function au_priceLookup(text, ctx) {
   out.found = true; out.item = { id: it.id, model: it.model, spec: au_specText_(it), group: it.group || '', pack: it.pack || 1, position: au_position_(it) };
   out.basis = B.basis; out.city = B.city; out.basis_why = B.why; out.prices = it.p || null; out.price = price || null; out.same = it.same || []; out.qty = N.qty;
   out.variants = ties.length > 1 ? ties.map(function (c) { return { id: c.x.it.id, position: au_position_(c.x.it), price: B.basis && c.x.it.p ? Number(c.x.it.p[B.basis]) : null, prices: c.x.it.p || null }; }) : [];
-  if (N.requested !== null && (!price || (N.requested >= price * 0.3 && N.requested <= price * 3))) out.requested = N.requested;   // число вне 30–300 % цены — не цена
+  if (N.requested !== null && (!price || (N.requested >= price * 0.3 && N.requested <= price * 3))) out.requested = N.requested;
   else if (N.pct !== null && price) out.requested = Math.round(price * (1 - N.pct / 100));
   if (out.requested !== null && price) out.dev_pct = Math.round((out.requested - price) / price * 1000) / 10;
   if (!B.basis) out.note = B.why; else if (ties.length > 1) out.note = 'несколько исполнений подходят — показаны все (до 5)';
   var c0 = ctx || {}, client = String(c0.client || au_clientOf_(text) || '').slice(0, 120);
   out.client = client; out.manager = String(c0.manager || c0.name || '').slice(0, 120); out.chat = String(c0.chat || c0.cid || ''); out.group = String(c0.group || '');
   out.id = au_id_('p');
-  try {                                                                       // только добавление строки (старые чистит au_compact — C-A3); замок занят → не записано
+  try {
     var w = au_lock_(function () {
       au_append_('au_price', { id: out.id, t: new Date(), status: 'new', bot: au_bot_(), chat: out.chat, group: out.group, manager: out.manager, client: client, item_id: it.id, position: out.item.position,
         basis: B.basis, city: B.city, price: price || '', requested: out.requested === null ? '' : out.requested, dev_pct: out.dev_pct === null ? '' : out.dev_pct, qty: N.qty || '', acted: '' });
@@ -637,19 +535,16 @@ function au_priceLookup(text, ctx) {
   } catch (e) { out.note = (out.note ? out.note + '; ' : '') + 'запрос не записан (кнопки могут не сработать): ' + au_err_(e); au_log_('price', 'запись запроса: ' + au_err_(e)); }
   return out;
 }
-/** Клиент из текста: «для ООО «Ромашка»», «клиент ИП Сотрудник5». */
 function au_clientOf_(text) {
   var m = /(?:для|клиент[ау]?|заказчик[ау]?|покупател[ья])\s*[:—-]?\s*((?:ооо|ип|зао|оао|ао|пао|гк|тд)\s*[«"]?[^»"\n,;:()]{2,60}[»"]?|[«"][^»"\n]{2,60}[»"])/i.exec(String(text || ''));
   return m ? m[1].replace(/\s+/g, ' ').trim() : '';
 }
 function au_html_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function au_pct_(z) { var s = (Math.abs(z) % 1 === 0 ? String(Math.abs(z)) + ',0' : String(Math.abs(z)).replace('.', ',')); return (z < 0 ? '−' : z > 0 ? '+' : '') + s + ' %'; }
-/** Сообщение Т. В. в Telegram (HTML) с кнопками по результату au_priceLookup: {text, buttons:[{label, data:'au:price:peo|ok|no:<id>'}]}.
-    ctx (необязательно) = {group, name, time} — заголовок «Сотрудник4 цены — …» (MAX добавляет свой заголовок сам). */
 function au_priceMessage(res, ctx) {
   if (!au_mode_() || !res) return { text: '', buttons: [] };
   var P = au_price_() || {}, L = [], c = ctx || {};
-  if (c.group || c.name) L.push('Сотрудник4 цены — ' + au_html_([c.group ? '«' + c.group + '»' : '', c.name, c.time].filter(String).join(', ')));
+  if (c.group || c.name) L.push('Запрос цены — ' + au_html_([c.group ? '«' + c.group + '»' : '', c.name, c.time].filter(String).join(', ')));
   if (!res.found) { L.push('Позиция по прайсу не найдена: ' + au_html_(res.note || '')); return { text: L.join('\n'), buttons: [] }; }
   L.push('Позиция: ' + au_html_(res.item.position) + ' (прайс ' + au_dmy_(String(P.date || '')) + ', ' + au_html_(res.item.id) + ')');
   if (res.variants && res.variants.length > 1) L.push('Подходят несколько исполнений:\n' + res.variants.map(function (v) { return '• ' + au_html_(v.position) + (v.price ? ' — ' + au_fmtMoney_(v.price) + ' ₽' : '') + ' (' + v.id + ')'; }).join('\n'));
@@ -665,74 +560,22 @@ function au_priceMessage(res, ctx) {
   L.push('Прайс действует для договоров поставки до 09.09.2026; для новых договоров цена может отличаться.');
   var btn = (au_scen_('price').buttons || []), lab = function (i, d) { return String(btn[i] || d); };
   return { text: L.join('\n'), buttons: res.id ? [
-    { label: lab(0, 'Сотрудник4 в ПЭО на расчёт новой цены'), data: 'au:price:peo:' + res.id },
+    { label: lab(0, 'Запрос в ПЭО на расчёт новой цены'), data: 'au:price:peo:' + res.id },
     { label: lab(1, 'Скидка возможна'), data: 'au:price:ok:' + res.id },
     { label: lab(2, 'Нет'), data: 'au:price:no:' + res.id }] : [] };
 }
-/** Нажатие кнопки Т. В. (data 'au:price:peo|ok|no:<id>') → {mail?:{to, cc, subject, body}, groupText?, ownerText, chat, group, manager, kind, id, done, decided}.
-    peo — письмо в ПЭО (econom-3@, копия econom-2@ и itm@; отправка — вызывающим по контракту Р3) и короткий ответ менеджеру; ok/no — ответ менеджеру
-    от имени Т. В. Отправку делает вызывающий; groupText — менеджеру (личка MAX или рабочая группа, не клиенту).
-    C-A4: решение (status, acted) фиксируется в листе по ключу id сразу; тексты уведомлений строятся ДЕТЕРМИНИРОВАННО из строки — поэтому повторное
-    нажатие (done=true) возвращает те же mail/groupText для ПРИНЯТОГО решения (decided = peo|ok|no, а не нажатая кнопка): вызывающий кладёт их в Outbox
-    идемпотентно (ob_put по тем же ключам → dup) и досылает только недоставленное; при done ничего не слать напрямую. Замок занят → error + busy:true. */
-function au_priceAction(data) {
-  var m = /^au:price:(peo|ok|no):([\w\-]+)$/.exec(String(data || '')), out = { kind: m ? m[1] : '', id: m ? m[2] : '', done: false };
-  if (!au_mode_()) { out.error = 'MODE не google'; return out; }
-  if (!m) { out.error = 'неизвестная кнопка'; return out; }
-  var rec = null, first = false;
-  var got = au_lock_(function () {
-    var R = au_rows_('au_price');
-    for (var i = R.length - 1; i >= 0; i--) if (String(R[i].id) === out.id) { rec = R[i]; break; }
-    if (rec && String(rec.status || 'new') === 'new') { first = au_updateById_('au_price', out.id, { status: out.kind, acted: new Date() }); if (first) rec.status = out.kind; }
-    return true;
-  }, false);
-  if (!got) { out.error = 'занято — нажмите, пожалуйста, ещё раз'; out.busy = true; return out; }
-  if (!rec) { out.error = 'запрос цены ' + out.id + ' не найден (старше ' + AU_PRICE_TTL_DAYS + ' дней или другая таблица)'; au_log_('price', out.error); return out; }
-  out.chat = String(rec.chat || ''); out.group = String(rec.group || ''); out.manager = String(rec.manager || '');
-  var kind = /^(peo|ok|no)$/.test(String(rec.status)) ? String(rec.status) : out.kind;     // принятое решение (при повторе — первое)
-  out.decided = kind;
-  var NAMES = { peo: 'Сотрудник4 в ПЭО', ok: 'Скидка возможна', no: 'Нет' };
-  if (!first) { out.done = true; out.ownerText = 'По этому запросу уже выбрано: «' + (NAMES[kind] || kind) + '».'; }
-  var P = au_price_() || {}, sc = au_scen_('price'), who = au_address_(rec.manager), pos = String(rec.position || ''), basis = String(rec.basis || '') || '—', city = String(rec.city || '');
-  var X = rec.price !== '' && rec.price != null ? Number(rec.price) : null, Y = rec.requested !== '' && rec.requested != null ? Number(rec.requested) : null, Z = rec.dev_pct !== '' && rec.dev_pct != null ? Number(rec.dev_pct) : null;
-  var client = String(rec.client || '') || 'по сообщению в группе' + (rec.group ? ' «' + rec.group + '»' : ''), qty = rec.qty ? String(rec.qty) : 'не указано', basisTxt = basis + (city ? ' (' + city + ')' : '');
-  if (kind === 'peo') {
-    var PL = sc.peo_letter || {}, to = Array.isArray(PL.to) && PL.to.length ? PL.to : AU_PEO_TO, cc = Array.isArray(PL.cc) && PL.cc.length ? PL.cc : AU_PEO_CC;
-    var peoName = (sc.peo && sc.peo[0] && sc.peo[0].name) || (P.peo && P.peo[0] && P.peo[0].name) || 'Имя10 Отчество31', addr = au_address_(peoName);
-    out.mail = { to: to.slice(), cc: cc.slice(), subject: 'Расчёт цены: ' + pos + ', базис ' + basis,
-      body: addr + ', добрый день!\nПросим, пожалуйста, рассчитать цену для клиента ' + client + (rec.manager ? ' (менеджер ' + rec.manager + (rec.group ? ', «' + rec.group + '»' : '') + ')' : '') + ': ' + pos + ', количество ' + qty + ', базис ' + basisTxt + '.' +
-        (X ? ' Сейчас по прайсу ' + au_dmy_(String(P.date || '')) + ' — ' + au_fmtMoney_(X) + ' ₽ с НДС' : ' Цены прайса на этом базисе нет') + (Y ? ', клиент просит ' + au_fmtMoney_(Y) + ' ₽' + (Z !== null ? ' (' + au_pct_(Z) + ')' : '') : '') + '.\n' +
-        'Если получится, ответ — на ' + AU_ITM + '.\nСпасибо!\n\nзапрос Сотрудник2 Отчество2 Сотрудник1 через ИИ-ассистента' };
-    out.groupText = AU_SIGN + ' — ' + who + ': по ' + pos + (rec.client ? ' для ' + rec.client : '') + ' запросил расчёт цены в ПЭО' + (Y ? ' (просят ' + au_fmtMoney_(Y) + ' ₽)' : '') + ' — как ответят, сообщу.';
-    if (first) out.ownerText = 'Письмо в ПЭО подготовлено: ' + to.join(', ') + ' (копия ' + cc.join(', ') + ').';
-  } else if (kind === 'ok') {
-    out.groupText = AU_SIGN + ' — ' + who + ': по ' + pos + (rec.client ? ' для ' + rec.client : '') + (Y ? ' цена ' + au_fmtMoney_(Y) + ' ₽ согласована' : ' скидка возможна — согласуйте, пожалуйста, цену со мной') + (basis !== '—' ? ' (базис ' + basisTxt + ')' : '') + '.';
-    if (first) out.ownerText = 'Менеджеру передано: скидка возможна.';
-  } else {
-    out.groupText = AU_SIGN + ' — ' + who + ': по ' + pos + (Y ? ' цена ' + au_fmtMoney_(Y) + ' ₽, к сожалению, не получится' : ' скидки, к сожалению, не получится') + (X ? '; действует цена прайса ' + au_fmtMoney_(X) + ' ₽' + (basis !== '—' ? ' (базис ' + basisTxt + ')' : '') : '') + '. Если клиенту важен объём — давайте посчитаем с ПЭО.';
-    if (first) out.ownerText = 'Менеджеру передано: по этой цене — нет.';
-  }
-  au_log_('price', out.id + ': ' + (first ? kind : 'повтор кнопки ' + out.kind + ', решение ' + kind));
-  return out;
-}
-
-// ================================================================ спор с клиентом
-/** Ответ по сценарию спора. step 0/1 — вопрос, какой договор подписан (назван в тексте — сразу шаги); step 2 — ответ человека: наш типовой →
-    шаги по пунктам contract_points (юрлицо не названо — ЖПС с оговоркой), не наш (ctx.ours === false или «договор клиента») → копию договора, пока —
-    общие правила ГК; step ≥ 3 без договора в тексте → '' (диалог окончен). Деньги/скидки/вина — решение Т. В.
-    ctx = {name|who, text, sign?, contract?, ours?: true|false, group}. → текст ('' — MODE не google). */
 function au_disputeReply(step, ctx) {
   if (!au_mode_()) return '';
   ctx = ctx || {};
-  var nm = ctx.name || ctx.who || ctx.manager || '', sign = String(ctx.sign || au_sign()), who = au_address_(nm), text = String(ctx.text || ''), t = text.toLowerCase().replace(/ё/g, 'е');   // подпись — как в au_reclReply
+  var nm = ctx.name || ctx.who || ctx.manager || '', sign = String(ctx.sign || au_sign()), who = au_address_(nm), text = String(ctx.text || ''), t = text.toLowerCase().replace(/ё/g, 'е');
   var contract = ctx.contract || au_contractOf_(text), notOurs = ctx.ours === false || (!contract && AU_RX_NOT_OURS.test(t)), R = au_rules_();
   var lawyer = (R && R.scenarios && R.scenarios.dispute && R.scenarios.dispute.lawyer) ? R.scenarios.dispute.lawyer.name + ', ' + R.scenarios.dispute.lawyer.mail : AU_LAWYER;
   step = Number(step) || 1;
-  if (step === 1 && !contract && !notOurs && ctx.ours !== true) {                     // первый вопрос (MAX зовёт step 1, Telegram — 0; ответ человека с юрлицом → сразу шаги)
-    return sign + ' — ' + who + ', добрый день! Чтобы подсказать точно, уточните, пожалуйста: с клиентом подписан наш типовой договор поставки (какое юрлицо — ЖПС, ПКС или ФТС; поставка (сбыт) или поставка и монтаж; номер и дата) или договор клиента / другой?';
+  if (step === 1 && !contract && !notOurs && ctx.ours !== true) {
+    return sign + ' — ' + who + ', добрый день! Чтобы подсказать точно, уточните, пожалуйста: с клиентом подписан наш типовой договор поставки (какое юрлицо — Жилпромсервис, ПКС или ФТС; поставка (сбыт) или поставка и монтаж; номер и дата) или договор клиента / другой?';
   }
-  var money = AU_RX_MONEY.test(t) ? '\nДеньги, скидки, признание вины и сроки сверх договора не обещаем — это решение Т. В. Сотрудник1; вопрос ему передан.' : '';
-  if (step >= 3 && !contract && !notOurs && ctx.ours !== true) return '';                // третий ответ без договора — добавить нечего, диалог окончен
+  var money = AU_RX_MONEY.test(t) ? '\nДеньги, скидки, признание вины и сроки сверх договора не обещаем — это решение Т. В. Сотрудник20; вопрос ему передан.' : '';
+  if (step >= 3 && !contract && !notOurs && ctx.ours !== true) return '';
   if (notOurs) {
     var gk = au_joinGk_([au_gk_('513'), au_gk_('474')]);
     return sign + ' — ' + who + ', спасибо! Пришлите, пожалуйста, копию договора сюда или на ' + AU_ITM + ' (и в ПТО, ' + AU_PTO + ' — по И-КО-06 п. 1) — посмотрю условия о приёмке и рекламациях. ' +
@@ -740,7 +583,7 @@ function au_disputeReply(step, ctx) {
       'Окончательно — после чтения договора; если вопрос сложный, подключим юриста (' + lawyer + ').' + money;
   }
   var P = au_points_(contract), cp = P.cp, works = P.name === 'ФТС монтаж', L = [], n = 0, num = function () { return (++n) + ') '; };
-  L.push(sign + ' — ' + who + ', спасибо! Тогда по ' + (works ? 'договору поставки и монтажа (ФТС)' : 'договору ' + (P.name || 'поставки') + (P.known ? '' : ' (номера пунктов — для ЖПС; скажете юрлицо — уточню)')) + ' действуем так.');
+  L.push(sign + ' — ' + who + ', спасибо! Тогда по ' + (works ? 'договору поставки и монтажа (ФТС)' : 'договору ' + String(P.name || 'поставки').replace(/ЖПС/g, 'Жилпромсервиса') + (P.known ? '' : ' (номера пунктов — для Жилпромсервиса; скажете юрлицо — уточню)')) + ' действуем так.');
   if (AU_RX_LOOKS.test(t)) L.push(num() + 'Внешний вид товара может немного отличаться от фото, образца и другой партии — это не признак ненадлежащего качества' + au_withPt_(cp, 'looks_differ_not_defect') + (au_pt_(cp, 'colors_sizes_reference') ? '; цвета и размеры в каталоге и на сайте справочные (' + au_pt_(cp, 'colors_sizes_reference') + ')' : '') + '. Это можно спокойно объяснить клиенту.');
   if (works) {
     L.push(num() + 'Заказчик осматривает и принимает товар и работы в течение 2 календарных дней с уведомления о готовности; недостатки — в акт работ и УПД, акт о недостатках с фото составляем вместе' + au_withPt_(cp, 'accept_goods_and_works_2cd') + '; акт о недостатках рассматриваем 10 рабочих дней' + au_withPt_(cp, 'review_10wd_claim_limit_10wd') + '.');
@@ -753,10 +596,10 @@ function au_disputeReply(step, ctx) {
     L.push(num() + 'Мы вправе запросить товар на проверку или экспертизу — по всему заявленному количеству' + au_withPts_(cp, ['inspection_return_buyer_cost', 'expertise_whole_qty_notice', 'expertise_cost_whole_qty']) +
       '; неверно оформленный акт вправе не рассматривать' + au_withPt_(cp, 'may_reject_answer_10wd') + '; замена — при доставке на наш склад и сохранённом товарном виде' + au_withPts_(cp, ['delivery_to_our_wh', 'return_terms']) + '.');
     if (AU_RX_DELAY.test(t) && au_pt_(cp, 'delay_penalty')) L.push(num() + 'По сроку поставки: неустойка за просрочку — 0,01 % в день, не больше 10 % (' + au_pt_(cp, 'delay_penalty') + ')' + (au_pt_(cp, 'liability_cap_5pct') ? '; общий предел ответственности — 5 % (' + au_pt_(cp, 'liability_cap_5pct') + ')' : '') + '; выходные и праздники в рабочие дни не входят.');
-    if (AU_RX_PAY.test(t) && au_pt_(cp, 'prepay_100')) L.push(num() + 'Оплата — по условиям договора: предоплата 100 %' + au_withPt_(cp, 'prepay_100') + '; отсрочки и скидки — только по решению Т. В. Сотрудник1.');
+    if (AU_RX_PAY.test(t) && au_pt_(cp, 'prepay_100')) L.push(num() + 'Оплата — по условиям договора: предоплата 100 %' + au_withPt_(cp, 'prepay_100') + '; отсрочки и скидки — только по решению Т. В. Сотрудник20.');
   }
   L.push(num() + 'Всё фиксируем письменно: письмо клиента, фото, акт' + (works ? ', акт работ и УПД' : ', УПД') + '; пришёл акт — регистрируем рекламацию в 1С и отправляем на ' + AU_PTO + ' (Р-КО-01).');
-  L.push(num() + 'До заключения ПТО брак не признаём и замену, скидку, деньги или сроки сверх договора не обещаем — это решение Т. В. Сотрудник1.');
+  L.push(num() + 'До заключения ПТО брак не признаём и замену, скидку, деньги или сроки сверх договора не обещаем — это решение Т. В. Сотрудник20.');
   L.push('Если клиент пришлёт свой вариант договора или протокол разногласий — передайте, пожалуйста, мне и юристу (' + lawyer + ').');
   return L.join('\n');
 }

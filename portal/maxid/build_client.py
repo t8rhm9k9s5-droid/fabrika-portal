@@ -8,8 +8,8 @@ def once(s, a, b):
 L = g.get('index.html').decode('utf-8'); assert g.get('login.html').decode('utf-8') == L and g.get('404.html').decode('utf-8') == L, 'три копии страницы входа различаются'
 assert 'toMx' not in L, 'страница входа уже с MAX ID'
 (OUT / 'login.before-mx.html').write_text(L, encoding='utf-8')
-L = once(L, '<button class="link" type="button" id="toReg">Нет личного входа? Сотрудник4 доступ</button>',
-         '<button class="link" type="button" id="toReg">Нет личного входа? Сотрудник4 доступ</button>\n    <button class="link" type="button" id="toMx">Войти через MAX — без пароля</button>')
+L = once(L, '<button class="link" type="button" id="toReg">Нет личного входа? Запросить доступ</button>',
+         '<button class="link" type="button" id="toReg">Нет личного входа? Запросить доступ</button>\n    <button class="link" type="button" id="toMx">Войти через MAX — без пароля</button>')
 L = once(L, '<section id="fq" hidden', '<section id="fm" hidden aria-live="polite"><h2>Вход через MAX</h2><p class="lead">Откройте MAX и отправьте боту «Фабрика» сообщение:</p><p class="mxcode" id="fmC"></p>'
          '<a class="go" id="fmB" href="https://max.ru/example1" target="_blank" rel="noopener">Открыть бота в MAX</a><button class="link" type="button" id="fmCp">Скопировать сообщение</button>'
          '<p class="lead" id="fmT"></p><button class="link" type="button" id="fmX">Отмена</button></section>\n  <section id="fq" hidden')

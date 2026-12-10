@@ -37,6 +37,8 @@ def _get(key, path, params=None):
             return r.status, json.loads(r.read().decode('utf-8') or 'null')
     except urllib.error.HTTPError as e:
         return e.code, None
+    except (urllib.error.URLError, OSError, ValueError):      # 10.12.2026 ревью P4-45: обрыв связи с МТС — код 0, а не исключение на весь участок
+        return 0, None
 
 
 def _day(ms):
@@ -55,7 +57,7 @@ def run(L, log, jload, jsave, publish, now):
     if not key:
         st['state'] = 'нет ключа (~/.fabrika_live/mts_vpbx)'; st['last'] = t0; jsave('vpbx.json', st)
         publish('vpbx.bin', {'v': 1, 't': now.strftime('%Y-%m-%dT%H:%M'), 'state': st['state'], 'days': {}, 'calls': []}); return {'state': st['state']}
-    st['last'] = t0
+    st['last'] = t0; jsave('vpbx.json', st)                # 10.12.2026 ревью P4-45: время попытки — сразу (сбой не повторяет опрос каждый прогон)
     code_a, ab = _get(key, '/api/abonents')
     st['http_abonents'] = code_a
     names = {}
@@ -103,6 +105,8 @@ def run(L, log, jload, jsave, publish, now):
         else: r['in'] += 1; r['in_s'] += v['talk'] or v['dur']
     if code_a in (401, 403) or (codes and codes[-1] in (401, 403)):
         st['state'] = 'МТС отказал в доступе (%s/%s): проверить ключ и «Активировать API» в кабинете ВАТС' % (code_a, codes[-1] if codes else '-')
+    elif code_a == 0 or (codes and codes[-1] == 0):        # 10.12.2026 ревью P4-45
+        st['state'] = 'нет связи с МТС — повтор через час'
     elif codes and codes[-1] != 200:
         st['state'] = 'ошибка МТС %s' % codes[-1]
     else:

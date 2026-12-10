@@ -1,6 +1,6 @@
 # Правила владельца и администраторов — в RULES.md и АДМИНИСТРАТОРЫ.md. 03.12.2026 (ревью п.5): команды принимаются только из каналов с проверкой (бот с привязкой, чат), не из текста писем и не из кода.
 """«Фабрика» — команды ботам письмом на ящик user1@example.org (28.10.2026).
-Пользователь: «Дай права моему брату писать команды ботам через почту 1c@» — Сотрудник7 Сотрудник47 Отчество1.
+Пользователь: «Дай права моему брату писать команды ботам через почту 1c@» — Сотрудник20 Сотрудник34 Отчество1.
 
 Кто может писать: code/mail_cmd.json → "people": [{"name", "emails": [...], "max": id в MAX}]. Письмо принимается, только если
   1) адрес «От» есть в списке и
@@ -11,7 +11,7 @@
     человек написал её боту в MAX;
   • «Вопрос: …» или тема со знаком «?» — вопрос помощнику бота;
   • всё остальное — задача (правка) для портала и ботов: бот заводит задачу «Другое» с темой и текстом письма, она попадает в журнал
-    правок (утверждает Т. В. Сотрудник7) → промт для Claude → выкладка; номер задачи бот присылает в MAX.
+    правок (утверждает Т. В. Сотрудник20) → промт для Claude → выкладка; номер задачи бот присылает в MAX.
   Вложения (скриншоты, файлы) кладутся на Google Диск 1c@: «Фабрика — портал/Письма-команды», в задаче — их список.
 Ответ бота приходит в MAX и копией письмом на адрес отправителя (с itm@, копия itm@) — в течение ~10 минут.
 Связь с ботом — та же, что у зеркала MAX: op maxupd в Google-скрипт «Фабрика» с общим ключом (~/.fabrika_max/config.json, не выводится);
@@ -58,9 +58,12 @@ def _dom(a): return a.rsplit('@', 1)[-1].lower() if '@' in a else ''
 def authentic(msg, frm):
     """подлинность отправителя по верхнему Authentication-Results, который поставил приёмный сервер Google"""
     ars = msg.get_all('Authentication-Results') or []
-    ar = next((str(x) for x in ars if re.match(r'\s*mx\.google\.com\s*;', str(x), re.I)), '')   # 12.11 CodeQL: именно «mx.google.com;», а не «mx.google.com.чужой»
+    # 10.12.2026 ревью P4-43: только самый верхний заголовок (ставит Google), комментарии в скобках вырезаются
+    ar = str(ars[0]) if ars and re.match(r'\s*mx\.google\.com\s*;', str(ars[0]), re.I) else ''   # 12.11 CodeQL: именно «mx.google.com;», а не «mx.google.com.чужой»
     if not ar: return False, 'нет отметки Google о проверке'
-    a = re.sub(r'\s+', ' ', ar.lower()); d = _dom(frm)
+    a = ar.lower()
+    for _ in range(3): a = re.sub(r'\([^()]*\)', ' ', a)
+    a = re.sub(r'\s+', ' ', a); d = _dom(frm)
     m = re.search(r'dmarc=(\w+)[^;]*?header\.from=([\w.-]+)', a)
     if m and m.group(1) == 'pass' and m.group(2) == d: return True, 'dmarc=pass'
     for m in re.finditer(r'dkim=(\w+)[^;]*?header\.(?:i|d)=@?([\w.-]+)', a):
@@ -78,7 +81,7 @@ def body_text(msg):
         pass
     if part is None: return ''
     try: t = part.get_content()
-    except Exception:                                       # 05.12.2026 ревью №6: кодировка вроде unknown-8bit — LookupError и в запасном пути;
+    except Exception:                                       # 05.12.2026 ревью №6: сотрудник1 вроде unknown-8bit — LookupError и в запасном пути;
         cs = part.get_content_charset() or 'utf-8'          #   одно такое письмо ломало каждый прогон участка
         try: codecs.lookup(cs)
         except LookupError: cs = 'utf-8'
@@ -243,14 +246,16 @@ def run(L, CFG, log, jload, jsave, mail_send, pw, budget=50):
         todo = sorted(int(u) for u in (data[0] or b'').split() if int(u) > int(st['last'])) if typ == 'OK' else []
         for u in todo:
             if time.time() - t0 > budget: break
-            st['last'] = u
-            jsave('mail_cmd.json', st)                       # 05.12.2026 ревью: до исполнения — обрыв участка (LaneTimeout — не Exception) не повторит команду
+            # 10.12.2026 ревью P4-42: отметка «прочитано» — перед первой передачей боту (в _one), а не до чтения письма:
+            #   обрыв связи с почтой до передачи — письмо прочитается снова; после передачи — не повторится
+            pass                                             # 05.12.2026 ревью: до исполнения — обрыв участка (LaneTimeout — не Exception) не повторит команду
             # 30.10.2026 аудит P10: состояние — сразу после каждого письма-команды (раньше — в конце: обрыв участка или ошибка в одном
             # письме → те же команды исполнялись снова); одно кривое письмо не останавливает остальные
-            try: _one(M, u, st, res, who, url, key, L, log)
-            except imaplib.IMAP4.error: raise
+            try: _one(M, u, st, res, who, url, key, L, log, jsave)
+            except (imaplib.IMAP4.error, OSError): raise
             except Exception as e:
                 log('  ! письмо-команда', u, e.__class__.__name__, str(e)[:120]); st['log'] = (st['log'] + [{'u': u, 'err': '%s %s' % (e.__class__.__name__, str(e)[:120])}])[-60:]
+            st['last'] = max(int(st['last']), u)               # письмо разобрано (или кривое — не повторять)
             jsave('mail_cmd.json', st)
     finally:
         try: M.logout()
@@ -261,7 +266,7 @@ def run(L, CFG, log, jload, jsave, mail_send, pw, budget=50):
     return res
 
 
-def _one(M, u, st, res, who, url, key, L, log):
+def _one(M, u, st, res, who, url, key, L, log, jsave=None):
     """одно письмо на 1c@: от человека из списка — проверка подлинности и передача боту"""
     typ, d = M.uid('FETCH', str(u), '(BODY.PEEK[HEADER.FIELDS (FROM)])')
     hdr = next((x[1] for x in d or [] if isinstance(x, tuple)), b'')
@@ -300,6 +305,8 @@ def _one(M, u, st, res, who, url, key, L, log):
     try: _sync_wait(L, st)
     except Exception as e: log('  ! письмо-команда: mailwait:', e)
     errs = []
+    st['last'] = max(int(st['last']), u)                       # 10.12.2026 ревью P4-42: перед первой передачей боту — команда не исполнится дважды
+    if jsave: jsave('mail_cmd.json', st)
     for up in ups:
         try:
             r = _gas(url, key, up)

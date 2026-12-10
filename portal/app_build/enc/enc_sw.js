@@ -7,7 +7,7 @@ const CORE = 't14-core-' + VERSION, DOCS = 't14-docs', PUB = 't14-public';
 const BASE = new URL('./', self.location).href;
 const OFF_PLAN = __OFFPLAN__;   // 09.12.2026: что скачает «Загрузить на устройство» ({n файлов, mb}; без fsu/) — до ограничений доступа человека
 const PUBLIC = new Set(['sw.js', 'manifest.webmanifest', 'm.bin', '404.html', 'login.html', 'fabrika.apk', 'applink.js']);   // applink.js: «Приложение для Android» в меню (24.10.2026)
-const isPublic = p => PUBLIC.has(p) || p.startsWith('b/') || p.startsWith('icons/') || p.startsWith('k/') || p.startsWith('wx/') || p.startsWith('st/') || p.startsWith('menutest/') || p.startsWith('gtest/');   // 29.11.2026: тестовая копия /gtest/ — своё приложение, основной SW её не трогает (Safari открывал «Такой страницы нет»)   // 15.11.2026: тест меню — отдельное приложение, не через портал   // st/q.php: анонимная статистика устройств для «Качество: Авто» (26.10.2026)   // wx/f.php: погода Сотрудник13 с сервера (26.10.2026)   // k/<id>.bin: the site key for each personal login (wrapped by the person's key)
+const isPublic = p => PUBLIC.has(p) || p.startsWith('b/') || p.startsWith('icons/') || p.startsWith('k/') || p.startsWith('wx/') || p.startsWith('st/') || p.startsWith('menutest/') || p.startsWith('gtest/');   // 29.11.2026: тестовая копия /gtest/ — своё приложение, основной SW её не трогает (Safari открывал «Такой страницы нет»)   // 15.11.2026: тест меню — отдельное приложение, не через портал   // st/q.php: анонимная статистика устройств для «Качество: Авто» (26.10.2026)   // wx/f.php: погода Яндекса с сервера (26.10.2026)   // k/<id>.bin: the site key for each personal login (wrapped by the person's key)
 
 // ---------- key and map in IndexedDB ----------
 // 21.11.2026 (аудит): одно соединение с базой на весь Service Worker — раньше каждое фото «Сайта» после сна SW открывало базу заново
@@ -22,6 +22,9 @@ function idb() {
 async function kvGet(k) { const db = await idb(); return new Promise((ok, bad) => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); }); }
 async function kvSet(k, v) { const db = await idb(); return new Promise((ok, bad) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => ok(); t.onerror = () => bad(t.error); }); }
 async function kvPut(o) { const db = await idb(); return new Promise((ok, bad) => { const t = db.transaction('kv', 'readwrite'), st = t.objectStore('kv'); for (const k in o) st.put(o[k], k); t.oncomplete = () => ok(); t.onerror = () => bad(t.error); }); }   // several keys in one transaction
+// 09.12.2026 (ревью): удалить все ключи с префиксом (подкарты разделов mp:*, закрытые кэши sc:*)
+async function kvDelPrefix(pre) { const db = await idb(); return new Promise(ok => { const t = db.transaction('kv', 'readwrite'), st = t.objectStore('kv'), r = st.openKeyCursor ? st.openKeyCursor() : st.openCursor();
+  r.onsuccess = () => { const c = r.result; if (!c) return; if (typeof c.key === 'string' && c.key.startsWith(pre)) st.delete(c.key); c.continue(); }; t.oncomplete = () => ok(); t.onerror = () => ok(); t.onabort = () => ok(); }); }
 async function kvDel(k) { const db = await idb(); return new Promise(ok => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => ok(); t.onerror = () => ok(); }); }
 
 let ST = null, STP = null;                         // {key, map} in memory; STP — одно чтение на все одновременные запросы (21.11.2026, аудит)
@@ -56,7 +59,29 @@ async function keyring() {                       // the personal keyring of this
 }
 async function rekey() { const k = await keyring(); return k && k.key; }   // the site key has changed: a personal login gets the new one by itself
 const fkey = (st, f) => (f[3] ? (st.sets || {})[f[3]] : st.key);           // a group page — the key of its set; a common one — the site key
-const NOGROUP = () => new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><p style="font:16px system-ui;padding:24px">Этот раздел открыт только своей группе. Доступ даёт администратор портала (раздел «Управление»).</p>',
+// 10.12.2026 (ревью SITE-1): ключи групп устройства — только этого входа. Есть личный вход (uk/uid) — из k/<id>.bin; связи нет — прежние;
+//   личного входа нет (вышел, общий пароль) — НИКАКИХ. Раньше общий пароль после выхода «Продаж» оставлял их ключи — разделы были открыты.
+async function setsNow() {
+  if (!(await kvGet('uk')) || !(await kvGet('uid'))) return {};
+  try { const kr = await keyring(); if (kr) return kr.sets; } catch (e) { /* нет связи — прежние */ }
+  return (await kvGet('sets')) || {};
+}
+// расшифрованные страницы разделов, ключей которых у устройства больше нет, — из всех кэшей (версии портала, документы, «Загрузить на устройство»)
+async function dropClosed(st) {
+  if (!st || !st.map || !st.map.files) return;
+  for (const n of await caches.keys()) {
+    if (!(n.startsWith('t14-core-') || n === DOCS || n === 't14-data')) continue;
+    const c = await caches.open(n);
+    for (const q of await c.keys()) { const p = relPath(new URL(q.url)), f = p !== null && st.map.files[p]; if (f && f[3] && !fkey(st, f)) await c.delete(q); }
+  }
+}
+const lost = (a, b) => Object.keys(a || {}).some(k => !(b || {})[k]);   // у устройства пропал хоть один набор групп
+// 10.12.2026 (доступ по группам, волна 3): экран закрытого раздела — понятный текст и кнопка запроса (лист «Запросить доступ» на главной)
+const NOGROUP = p => new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Раздел закрыт</title>' +
+  '<div style="font:16px/1.45 -apple-system,system-ui,sans-serif;padding:max(24px,env(safe-area-inset-top)) 20px 24px;max-width:520px;margin:0 auto"><p style="font-size:20px;font-weight:600;margin:24px 0 8px">Раздел открыт только своей группе</p>' +
+  '<p style="margin:0 0 20px;opacity:.75">Чтобы его видеть, запросите доступ у Т. В. — запрос уйдёт ему в Telegram.</p>' +
+  '<p><a href="' + BASE + 'home.html#dostup=' + encodeURIComponent(p || '') + '" style="display:inline-block;padding:12px 18px;border-radius:12px;background:#0a84ff;color:#fff;text-decoration:none;font-weight:600">Запросить доступ</a>' +
+  '<a href="' + BASE + 'home.html" style="display:inline-block;padding:12px 6px;margin-left:12px;color:#0a84ff;text-decoration:none">На главную</a></p></div>',
   { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 async function loadMap(key) {                     // the newest map from the host; throws if the password no longer fits
   const r = await fetch(BASE + 'm.bin', { cache: 'no-cache' });
@@ -98,7 +123,7 @@ async function plain(st, p) {                     // decrypted response for a si
     body = await decrypt(k, await r.arrayBuffer());
   }
   const h = { 'Content-Type': f[1], 'Content-Length': String(body.byteLength), 'X-T14-Blob': f[0] };   // the blob name = the version of the file
-  if (CSP_TYPES.test(f[1] || '')) { h[CSP_HDR] = CSP; h['X-Frame-Options'] = 'SAMEORIGIN'; h['X-Content-Type-Options'] = 'nosniff'; }   // 21.11.2026: CSP — сразу, без второго копирования страницы
+  if (CSP_TYPES.test(f[1] || '')) { h[CSP_HDR] = await cspFor(body); h['X-T14-CSP'] = CSP_V; h['X-Frame-Options'] = 'SAMEORIGIN'; h['X-Content-Type-Options'] = 'nosniff'; }   // 09.12.2026: политика — по тексту страницы (хэши её скриптов)   // 21.11.2026: CSP — сразу, без второго копирования страницы
   return new Response(body, { status: 200, headers: h });
 }
 // 15.11.2026 (облачный браузер Рекса: «Quota exceeded.» при входе): места в браузере мало — сохраняем, сколько влезает, вход не ломаем;
@@ -116,7 +141,8 @@ async function precache(st, report, prev, until) {  // prev: the map of the vers
       if (until && Date.now() > until) full = true;
       if (!full && !(await c.match(BASE + p))) {
         let r = null;
-        if (olds.length && prev.files[p] && prev.files[p][0] === st.map.files[p][0]) for (const oc of olds) { r = await oc.match(BASE + p); if (r) break; }
+        // 10.12.2026 (ревью P4-16): из прошлой версии — только копия с тем же блоком (X-T14-Blob); карта на устройстве могла обновиться раньше файлов («Загрузить на устройство»)
+        if (olds.length && prev.files[p] && prev.files[p][0] === st.map.files[p][0]) for (const oc of olds) { const o = await oc.match(BASE + p); if (o && o.headers.get('X-T14-Blob') === st.map.files[p][0]) { r = o; break; } }
         try { await c.put(BASE + p, r || await plain(st, p)); } catch (e) { if (isQuota(e)) full = true; else throw e; }
       }
       done++; if (report) report(done, pre.length);
@@ -135,7 +161,9 @@ async function refresh(until) {                     // a new version on a device
   if (!(key instanceof CryptoKey)) return;
   // 15.11.2026: пока шла проверка старого ключа, человек мог войти заново — новый ключ (он открывает карту сайта) не стираем
   const signOut = async () => { try { const cur = await kvGet('key'); if (cur) { await loadMap(cur); return; } } catch (e0) { /* старый ключ — стираем */ }
-    await kvDel('key'); await kvDel('map'); await kvDel('sets'); ST = null; };
+    await kvDel('key'); await kvDel('map'); await kvDel('sets'); ST = null;
+    // 10.12.2026 (аудит): доступ снят (ключ сайта сменился, личного ключа нет) — расшифрованные копии страниц и документов с устройства тоже убрать
+    try { await kvDelPrefix('mp:'); await kvDelPrefix('sc:'); for (const k in PARTS) delete PARTS[k]; for (const k of await caches.keys()) if (k.startsWith('t14-core-') || k === DOCS || k === OFFC) await caches.delete(k); } catch (e6) { } };
   let k = key, map = null, kr = null;
   try { map = await loadMap(key); }
   catch (err) {
@@ -147,10 +175,12 @@ async function refresh(until) {                     // a new version on a device
   }
   // ключи групп — свежие с каждой версией: выдали или сняли группу — телефон узнаёт при следующем обновлении
   if (!kr) { try { kr = await keyring(); } catch (e4) { kr = null; } }
-  const sets = kr ? kr.sets : ((await kvGet('sets')) || {});
+  const was = (await kvGet('sets')) || {}, hasUk = !!(await kvGet('uk')) && !!(await kvGet('uid'));
+  const sets = kr ? kr.sets : (hasUk ? was : {});   // 10.12.2026 (ревью SITE-1): без личного входа ключей групп нет (прежние — от вышедшего)
   const next = { key: k, map, docs: new Set(map.docs), sets };
   try { await precache(next, null, await kvGet('map'), until); } catch (e5) { /* связь или место — докачается позже */ }
   await kvPut({ key: k, map, sets }); ST = next;
+  if (lost(was, sets)) try { await dropClosed(next); } catch (e7) { /* */ }
 }
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -194,19 +224,36 @@ self.addEventListener('message', e => {
       else key = await kvGet('key');
       if (!(key instanceof CryptoKey)) throw new Error('Страница входа устарела — обновите страницу (потяните вниз) и войдите ещё раз.');
       // ключи наборов групп — тоже в сообщении (Safari не даёт Service Worker'у ключи, записанные страницей)
+      // 10.12.2026 (ревью SITE-1): набор ключей групп ЗАМЕНЯЕТСЯ всегда — из сообщения, иначе по личному входу устройства (setsNow), иначе пустой
+      const was = (await kvGet('sets')) || {};
+      let sets = {};
       if (d.sets && typeof d.sets === 'object') {
-        const sets = {};
         for (const s of Object.keys(d.sets)) if (validSetId(s) && /^[0-9a-f]{64}$/.test(d.sets[s])) sets[s] = await crypto.subtle.importKey('raw', new Uint8Array(d.sets[s].match(/../g).map(h => parseInt(h, 16))), 'AES-GCM', false, ['decrypt']);
-        await kvSet('sets', sets);
-      }
+      } else sets = await setsNow();
+      await kvSet('sets', sets);
       const map = await loadMap(key), prev = await kvGet('map');
-      const next = { key, map, docs: new Set(map.docs), sets: (await kvGet('sets')) || {} };
+      const next = { key, map, docs: new Set(map.docs), sets };
+      if (lost(was, sets)) try { await dropClosed(next); } catch (e7) { /* */ }
       const pc = await precache(next, (n, all) => src && src.postMessage({ type: 'progress', n, all }), prev, Date.now() + 5000);   // 20.11.2026 (Т. В.: «не могу запустить»): вход не ждёт сохранения сайта — не дольше 5 с, остальное фоном (fillLater), чего нет в кэше — с хостинга
       await kvSet('map', map); ST = next;
       src && src.postMessage({ type: 'unlocked', partial: !!(pc && pc.partial) });
     } catch (err) { src && src.postMessage({ type: 'error', text: String(err && err.message || err) }); }
   })());
-  if (d.type === 'lock') e.waitUntil((async () => { await kvDel('key'); await kvDel('map'); await kvDel('sets'); ST = null; for (const k of await caches.keys()) if (k.startsWith('t14-core-') || k === DOCS || k === OFFC) await caches.delete(k); src && src.postMessage({ type: 'locked' }); })());
+  // 09.12.2026 (ревью, п. 3): блокировка стирает ключ сайта, карты (и подкарты разделов mp:*), токен входа (tokx) и закрытые кэши (sc:*).
+  //   uk/uid (личный ключ входа, им зашифрован k/<id>.bin) и qldk/ql (быстрый вход) ОСТАЮТСЯ: без них после блокировки нельзя снова войти
+  //   по Face ID / коду — это задумано; ключ сайта без нового входа (пароль/Face ID/код → signIn) из них не получить.
+  // 10.12.2026 (доступ по группам, волна 3): какие разделы этому устройству закрыты (по его ключам групп, без запроса на сервер) — страница прячет ссылки на них
+  // 10.12.2026 (ревью SITE-1): выход из личного входа (acct_core forget) — ключи групп забыть сразу (и в памяти), их страницы убрать из кэша
+  if (d.type === 'dropsets') e.waitUntil((async () => {
+    try { await kvDel('sets'); const st = await state(); if (st) { st.sets = {}; await dropClosed(st); } } catch (x) { /* */ }
+    src && src.postMessage({ type: 'setsdropped' });
+  })());
+  if (d.type === 'closed') e.waitUntil((async () => {
+    const st = await state(), L = [];
+    if (st) for (const p in st.map.files) { const f = st.map.files[p]; if (f[3] && !fkey(st, f)) L.push(p); }
+    const port = e.ports && e.ports[0]; (port || src) && (port || src).postMessage({ type: 'closed', list: L });
+  })());
+  if (d.type === 'lock') e.waitUntil((async () => { await kvDel('key'); await kvDel('map'); await kvDel('sets'); await kvDel('tokx'); await kvDelPrefix('mp:'); await kvDelPrefix('sc:'); for (const k in PARTS) delete PARTS[k]; ST = null; for (const k of await caches.keys()) if (k.startsWith('t14-core-') || k === DOCS || k === OFFC) await caches.delete(k); src && src.postMessage({ type: 'locked' }); })());
 });
 
 // ---------- requests ----------
@@ -231,18 +278,50 @@ self.addEventListener('fetch', e => {
 });
 // 04.11.2026, остаток аудита безопасности 29.10 (В6): страницы после входа собирает этот обработчик (plain → new Response), заголовки Apache
 // (.htaccess) к ним не применяются — CSP ставится здесь, на каждый ответ HTML/SVG/XML: из сети, из кэша и из кэша прошлой версии.
-// Текст — ТОТ ЖЕ, что в app_build/host/htaccess (проверяет fix/security_1104/tests/test_csp.py). ЭТАП 1 — только отчёты (Report-Only);
+// Текст — как в app_build/host/htaccess, КРОМЕ script-src (с 09.12.2026: здесь хэши считает cspFor, там — csp_pub.py и blob: для T14Lite;
+//   старая проверка fix/security_1104/tests/test_csp.py «текст одинаковый» больше не применима). ЭТАП 1 — только отчёты (Report-Only);
 // ЭТАП 2 (после 5–7 дней без нарушений от своих страниц в st/csp.php) — CSP_HDR = 'Content-Security-Policy' здесь и в .htaccess.
 // 28.11.2026 (bezopasnost2, задача №96): ЭТАП 2 — блокировка. Проверка: все страницы выложенной версии (портал, сайт /fsu/, вход, 404)
 //   с данными робота st/*.bin в Chromium с этим заголовком — 0 нарушений (tests/csp_live_check.js). В .htaccess — та же замена.
 const CSP_HDR = 'Content-Security-Policy';
-const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://suggest-maps.yandex.ru https://*.maps.yandex.net https://yandex.ru https://yastatic.net; style-src 'self' 'unsafe-inline' blob: https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yastatic.net; img-src 'self' data: blob: https://*.maps.yandex.net https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yandex.ru https://yastatic.net; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://api.met.no https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://suggest-maps.yandex.ru https://*.maps.yandex.net https://yandex.ru; frame-src 'self' blob: https://api-maps.yandex.ru; child-src 'self' blob: https://api-maps.yandex.ru; worker-src 'self' blob:; media-src 'self' data: blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests; report-uri /st/csp.php";
+// 09.12.2026 (ревью Gemini, п. 1): без 'unsafe-inline' и 'unsafe-eval' в script-src. Встроенные <script> страницы разрешаются по хэшам
+//   sha256 — Service Worker считает их сам по тексту отдаваемой страницы (страницы — только из зашифрованной сборки, ключ сайта; подменить
+//   текст без ключа нельзя: AES-GCM). Так работают и страницы прошлой версии из кэша, и офлайн-копия. Атрибуты onclick=/onerror= и
+//   «внедрённые» скрипты (innerHTML, данные) — не выполняются. 'wasm-unsafe-eval' — только WebAssembly (разбор DWG, libredwg), не eval.
+//   Яндекс Карты JS API 2.1 (calls.html, transport.html): проверка 09.12.2026 в Chromium и WebKit — Map, Placemark (islands#circleIcon,
+//   circleDotIcon, StretchyIcon, iconContent), Polyline, GeoObjectCollection, балун, подсказка, шаблоны templateLayoutFactory — работают
+//   БЕЗ 'unsafe-eval', нарушений 0. Если какой-то функции карты он всё же понадобится (придёт отчёт в st/csp.php: «script-src eval» со
+//   страницы карты) — вернуть его только этим страницам: CSP_MAP = /api-maps\.yandex\.ru\/2\.1/.
+//   X-T14-CSP — метка «политика посчитана этим Service Worker'ом» (в кэше лежат ответы с ней — повторно не считается).
+const CSP_V = 'h1';
+const CSP_A = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'";
+const CSP_B = " https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://suggest-maps.yandex.ru https://*.maps.yandex.net https://yandex.ru https://yastatic.net; style-src 'self' 'unsafe-inline' blob: https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yastatic.net; img-src 'self' data: blob: https://*.maps.yandex.net https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yandex.ru https://yastatic.net; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://api.met.no https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://suggest-maps.yandex.ru https://*.maps.yandex.net https://yandex.ru; frame-src 'self' blob: https://api-maps.yandex.ru; child-src 'self' blob: https://api-maps.yandex.ru; worker-src 'self' blob:; media-src 'self' data: blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests; report-uri /st/csp.php";
+const CSP = CSP_A + CSP_B;                         // без встроенных скриптов (SVG, XML, страница без <script>)
+const CSP_MAP = null;                              // страницы, которым нужен 'unsafe-eval' (сейчас — никому, см. выше)
 const CSP_TYPES = /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/xml|application\/xml)\b/i;
+const SCRIPT_RX = /<script\b([^>]*)>([\s\S]*?)<\/script[\s\/>]/gi;
+const JS_TYPE = /^\s*(|text\/javascript|application\/javascript|module|text\/ecmascript|application\/ecmascript)\s*$/i;
+async function cspFor(buf) {                       // буфер страницы → текст политики с хэшами её встроенных скриптов
+  const t = typeof buf === 'string' ? buf : new TextDecoder().decode(buf), te = new TextEncoder(), hs = new Set(), jobs = [];
+  SCRIPT_RX.lastIndex = 0; let m;
+  while ((m = SCRIPT_RX.exec(t))) {
+    const a = m[1] || '';
+    if (/(^|\s)src\s*=/i.test(a)) continue;                                    // внешний — по 'self' / адресу
+    const ty = /(?:^|\s)type\s*=\s*["']?([^"'\s>]*)/i.exec(a);
+    if (ty && !JS_TYPE.test(ty[1])) continue;                                   // данные (application/json и т. п.) не выполняются
+    const code = m[2].replace(/\r\n?/g, '\n');
+    if (hs.has(code)) continue; hs.add(code);
+    jobs.push(crypto.subtle.digest('SHA-256', te.encode(code)).then(d => { let b = ''; new Uint8Array(d).forEach(x => { b += String.fromCharCode(x); }); return "'sha256-" + btoa(b) + "'"; }));
+  }
+  const H = await Promise.all(jobs);
+  return CSP_A + (CSP_MAP && CSP_MAP.test(t) ? " 'unsafe-eval'" : '') + (H.length ? ' ' + H.join(' ') : '') + CSP_B;
+}
 async function withCsp(r) {
-  if (!r || r.type === 'opaque' || !CSP_TYPES.test(r.headers.get('Content-Type') || '') || r.headers.get(CSP_HDR) === CSP) return r;
+  if (!r || r.type === 'opaque' || !CSP_TYPES.test(r.headers.get('Content-Type') || '') || r.headers.get('X-T14-CSP') === CSP_V) return r;
   // 28.11.2026: копия из кэша прошлой версии несёт старый заголовок отчётов — убрать, иначе каждое нарушение придёт отчётом дважды
-  const h = new Headers(r.headers); h.delete('Content-Security-Policy-Report-Only'); h.set(CSP_HDR, CSP); h.set('X-Frame-Options', 'SAMEORIGIN'); h.set('X-Content-Type-Options', 'nosniff');
-  return new Response(await r.arrayBuffer(), { status: r.status, statusText: r.statusText, headers: h });   // 14.11.2026: arrayBuffer(), не blob() и не body — ответ из Blob на iPhone при смене версии давал «WebKitBlobResource, ошибка 1»
+  const buf = await r.arrayBuffer();               // 14.11.2026: arrayBuffer(), не blob() и не body — ответ из Blob на iPhone при смене версии давал «WebKitBlobResource, ошибка 1»
+  const h = new Headers(r.headers); h.delete('Content-Security-Policy-Report-Only'); h.set(CSP_HDR, await cspFor(buf)); h.set('X-T14-CSP', CSP_V); h.set('X-Frame-Options', 'SAMEORIGIN'); h.set('X-Content-Type-Options', 'nosniff');
+  return new Response(buf, { status: r.status, statusText: r.statusText, headers: h });
 }
 const HTML = t => new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><p style="font:16px system-ui;padding:24px">' + t + '</p>',
   { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
@@ -265,7 +344,7 @@ async function serve(p, req) {
   // 21.11.2026 (аудит): applink.js вставляет сборка (build_enc), CSP ставит plain() — страница не перекладывается в памяти дважды;
   //   старые копии без заголовка (кэш прошлой версии) — по-прежнему через withApp/withCsp
   let r = await serve0(p, req);
-  if (r && r.status === 200 && r.headers.get(CSP_HDR) !== CSP && CSP_TYPES.test(r.headers.get('Content-Type') || '')) r = await withCsp(await withApp(p, r));
+  if (r && r.status === 200 && r.headers.get('X-T14-CSP') !== CSP_V && CSP_TYPES.test(r.headers.get('Content-Type') || '')) r = await withCsp(await withApp(p, r));
   return range(req, r);
 }
 // 21.11.2026 (аудит): Safari на iPhone и Mac запрашивает видео частями (Range) — отвечаем 206 с нужным отрезком
@@ -284,7 +363,8 @@ async function withApp(p, r) {                     // 24.10.2026: each page gets
   if (!/\.html$/.test(p) || !r || r.status !== 200) return r;
   const t = await r.clone().text();
   if (t.indexOf('applink.js') >= 0) return r;
-  const tag = '<script src="applink.js?v=20261025" defer></script>', i = t.lastIndexOf('</body>');
+  const tag = '<script src="applink.js?v=20261025" defer></script>'; let i = t.lastIndexOf('</body>');
+  if (i >= 0 && t.lastIndexOf('<script', i) > t.lastIndexOf('</script', i)) i = -1;   // 10.12.2026: «</body>» внутри кода скрипта — вставлять в конец
   const h = new Headers(r.headers); h.delete('Content-Length');
   return new Response(i >= 0 ? t.slice(0, i) + tag + t.slice(i) : t + tag, { status: 200, headers: h });
 }
@@ -310,18 +390,36 @@ async function fq(st, req) {
   const body = q.get('withTotal') ? { items: its, total } : its;
   return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
+// 10.12.2026 (t/b3d «Такой страницы нет» у Т. В. на iPhone и в Chrome при верной карте на хостинге): если при установке новой версии карту
+//   не удалось скачать (связь), refresh() оставляет прежнюю — и новых страниц устройство «не знает» до следующего выпуска. Теперь при переходе
+//   на страницу, которой нет в карте, карта один раз (не чаще раза в 30 с) перечитывается с хостинга; новая — сохраняется.
+let FRESH_T = 0;
+async function freshMap(st) {
+  if (Date.now() - FRESH_T < 30000) return false; FRESH_T = Date.now();
+  try {
+    const m = await loadMap(st.key); if (!m || m.v === st.map.v) return false;
+    st.map = m; st.docs = new Set(m.docs || []); for (const id in PARTS) delete PARTS[id];
+    await kvPut({ key: st.key, map: m, sets: st.sets }); return true;
+  } catch (e) { return false; }
+}
 async function serve0(p, req) {
   const st = await state();
   if (!st) return req.mode === 'navigate' ? login() : new Response('', { status: 401 });
   if (p === 'fsu/_q') return fq(st, req);
   try { await need(st, p); } catch (e0) { if (req.mode === 'navigate') return HTML('Нет связи: раздел ещё не открывался на этом устройстве. Откройте его при интернете.'); return new Response('', { status: 504 }); }
   if (!st.map.files[p] && /^fsu\//.test(p) && req.mode === 'navigate') { p = 'fsu/index.html'; try { await need(st, p); } catch (e1) { } }   // 20.11.2026: копия fabrikant.su — адреса страниц сайта ведут в её оболочку
+  // 10.12.2026 (аудит, t/b3d): адрес папки «…/b3d/» — её index.html; адрес без «/» на конце — переход на «…/b3d/» (иначе относительные ссылки страницы ведут мимо)
+  const dirIdx = async () => { if (st.map.files[p] || !req.mode || req.mode !== 'navigate') return null; const q = p.endsWith('/') ? p + 'index.html' : p + '/index.html';
+    try { await need(st, q); } catch (e) { } if (!st.map.files[q]) return null; if (p.endsWith('/') || p === '') { p = q; return null; } return Response.redirect(BASE + p + '/', 302); };
+  let rd = await dirIdx(); if (rd) return rd;
+  if (!st.map.files[p] && req.mode === 'navigate' && await freshMap(st)) { try { await need(st, p); } catch (e2) { } rd = await dirIdx(); if (rd) return rd; }   // 10.12.2026: на устройстве могла остаться карта прошлой версии — перечитать с хостинга
   if (!st.map.files[p]) return req.mode === 'navigate' ? HTML('Такой страницы нет.') : new Response('', { status: 404 });
-  if (!fkey(st, st.map.files[p])) return req.mode === 'navigate' ? NOGROUP() : new Response('', { status: 403 });
+  if (!fkey(st, st.map.files[p])) return req.mode === 'navigate' ? NOGROUP(p) : new Response('', { status: 403 });
   const name = st.docs.has(p) ? DOCS : CORE;
   const c = await caches.open(name);
   const hit = await c.match(BASE + p);
-  if (hit && (name === CORE || hit.headers.get('X-T14-Blob') === st.map.files[p][0])) return hit;   // a document changed on the site: download it again
+  // 10.12.2026 (ревью P4-16): и в кэше версии — только тот же блок, что в карте (карту мог обновить «Загрузить на устройство» до скачивания файлов); нет связи — старая копия ниже
+  if (hit && (hit.headers.get('X-T14-Blob') === st.map.files[p][0] || (name === CORE && !hit.headers.get('X-T14-Blob')))) return hit;   // a document changed on the site: download it again
   // 28.11.2026 (скорость, Т. В.: «быстро на слабом интернете и на iPhone»): вышла новая версия портала, а установка (не дольше 8 с) не успела
   //   перенести эту страницу в новый кэш — та же страница (тот же блок, X-T14-Blob) берётся из кэша прошлой версии сразу, без скачивания.
   //   Раньше в этом случае страница (до 1,3 МБ) заново качалась с хостинга и расшифровывалась — на 1–2 Мбит/с это секунды на каждый раздел.
@@ -338,6 +436,8 @@ async function serve0(p, req) {
     try { await c.put(BASE + p, r.clone()); } catch (e) { /* 15.11.2026: места в браузере нет — страница всё равно открывается */ }
     return r;
   } catch (err) {
+    // 10.12.2026 (аудит): блока нет на хостинге (404) — карта на устройстве устарела (хостинг хранит блоки только 2 последних версий): свежая карта и ещё раз
+    if (/ 404$/.test(String(err && err.message)) && await freshMap(st)) { try { await need(st, p); if (st.map.files[p] && fkey(st, st.map.files[p])) { const r2 = await plain(st, p); try { await c.put(BASE + p, r2.clone()); } catch (e) { } return r2; } } catch (e3) { } }
     if (hit) return hit;                          // no connection: the old copy is better than nothing
     try {   // 21.11.2026 (аудит): без связи после обновления — прошлая сохранённая версия страницы из кэша прошлой версии портала
       for (const k of await caches.keys()) { if (!k.startsWith('t14-core-') || k === CORE) continue; const o = await (await caches.open(k)).match(BASE + p); if (o) return o; }

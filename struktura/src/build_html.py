@@ -6,7 +6,7 @@ import html, base64
 from data_fabrikant import REDACTION
 from data_fabrikant import (COMPANY, LEADERSHIP, DIRECTORS, SECRETARY,
                             DEPARTMENTS, DEPT_ORDER, dept_count, count_people,
-                            ROMANOV_V, AREAS, AREAS_STAFF, AREA_CARDS)
+                            EMPLOYEE10_V, AREAS, AREAS_STAFF, AREA_CARDS)
 
 with open(_os.path.join(_SRC, "logo_white.png"), "rb") as _f:
     LOGO_B64 = base64.b64encode(_f.read()).decode()
@@ -54,7 +54,7 @@ _styles = ["council", "gd", "council"]
 leadership_html = "".join(f'<div class="dir-wrap">{node(p, _styles[i])}</div>' for i, p in enumerate(LEADERSHIP))
 def _dir(p):
     link = (f'<a class="area-link" href="#areas">Производственные участки: {len(AREAS)} · ≈ {AREAS_STAFF} чел.</a>'
-            if p is ROMANOV_V else "")
+            if p is EMPLOYEE10_V else "")
     return f'<div class="dir-wrap">{node(p, "dir")}{link}</div>'
 directors_html = "".join(_dir(p) for p in DIRECTORS)
 
@@ -178,7 +178,7 @@ HTML = f"""<!DOCTYPE html>
   <div class="lead-block"><div class="row lead-row">{leadership_html}</div>{secretary_html}</div>
   <div class="tier-label">Директора направлений</div>
   <div class="row">{directors_html}</div>
-  <div class="tier-label" id="areas">Производственные участки · директор по производству Сотрудник42 В. В. · {len(AREAS)} участков, ≈ {AREAS_STAFF} чел.</div>
+  <div class="tier-label" id="areas">Производственные участки · директор по производству Сотрудник28 В. В. · {len(AREAS)} участков, ≈ {AREAS_STAFF} чел.</div>
   <div class="areas">{areas_html}</div>
   <p class="areas-note">Численность приблизительная, по схеме участков. Мастера и телефоны сверены с оргструктурой.</p>
   <div class="tier-label">Отделы</div>

@@ -174,7 +174,7 @@ class T14Controls {
   _begin(from){                         // (re)start the gesture for the pointers now down
     const P = [...this._pts.values()]; this._goal(); this._over = 0;
     if (P.length === 1){ const p = P[0]; this._g = {n:1, pan:p.pan, lx:p.x, ly:p.y, hist:from && from.hist ? from.hist : [], wait:from ? performance.now() + 180 : 0, two:!!(from && from.two)}; return; }
-    const [a, b] = P; this._g = {n:2, d:Math.hypot(a.x - b.x, a.y - b.y), lx:(a.x + b.x) / 2, ly:(a.y + b.y) / 2, mv:0, hist:[], two:true};
+    const [a, b] = P; this._g = {n:2, d:Math.hypot(a.x - b.x, a.y - b.y), lx:(a.x + b.x) / 2, ly:(a.y + b.y) / 2, an:Math.atan2(b.y - a.y, b.x - a.x), tw:0, twOn:false, mv:0, hist:[], two:true};
   }
   _down(e){
     if (!this.enabled) return;
@@ -206,6 +206,11 @@ class T14Controls {
       g.mv += Math.hypot(mx - g.lx, my - g.ly) + Math.abs(d - g.d);
       const dp = this._panBy(w, g.lx, g.ly, mx, my);
       if (g.d > 0 && d > 0) this._zoomAbout(w, mx, my, g.d / d);
+      // 10.12.2026 (Т. В.: «поворот двумя пальцами»): поворот пальцами вокруг середины между ними — как в картах; включается после ~7°, чтобы щипок не крутил вид
+      const an = Math.atan2(b.y - a.y, b.x - a.x); let da = an - g.an; da = Math.atan2(Math.sin(da), Math.cos(da)); g.an = an;
+      if (!g.twOn){ g.tw += da; if (Math.abs(g.tw) > .12){ g.twOn = true; da = g.tw; } else da = 0; }
+      if (da && d > 40){ const A = this._anchorAt(mx, my); w.th += da; if (A){ const o = w.t.clone().sub(A); o.y = 0; o.applyAxisAngle(this._up, da); w.t.x = A.x + o.x; w.t.z = A.z + o.z; this._clampT(w.t); } }
+      g.mv += Math.abs(da) * d / 2;
       g.d = d; g.lx = mx; g.ly = my; this._rec(0, 0, dp); this._changed = true;
     }
   }
@@ -680,7 +685,7 @@ function buildDet(b){
     root.traverse(o => { if (o.isMesh) pickables.push(o); }); bMeshes[b.k] = root; return;
   }
   const D = b.det, P = b.poly, n = P.length, g0 = gy(b.base - (b.stack || 0)) + (b.stack || 0), R = D.roof || {t:'flat'};
-  const PR = (R.rect && R.rect.length === 4) ? R.rect : P;   // 09.12.2026: R.rect — 4 угла кровли, когда контур стен не четырёхугольник (стены идут по b.poly)
+  const PR = (R.rect && R.rect.length === 4) ? (typeof hEditXf === 'function' ? R.rect.map(hEditXf(b).f) : R.rect) : P;   // 09.12.2026: R.rect — 4 угла кровли, когда контур стен не четырёхугольник (стены идут по b.poly); 10.12.2026 (ревью, 3dplan2): углы кровли едут за правкой «сдвиг/поворот», как контур (b43)
   const prof = R.t === 'basilica' || R.t === 'prof', PF = prof ? dProf(b, R, P) : null;   // 09.12.2026: кровля по поперечному профилю (dProf)
   const pitched = prof || ((R.t === 'gable' || R.t === 'arch' || R.t === 'shed' || R.t === 'hip' || R.t === 'multi') && PR.length === 4);   // 09.12.2026: + shed (односкатная), hip (вальмовая)
   const H = b.h, eave = prof ? PF.zmin : pitched ? Math.min(R.eave || H - 1.5, H) : H;
@@ -1025,7 +1030,7 @@ function heroDet(b){
   gB.add(root); bMeshes[b.k] = root; return true;
 }
 
-// Часовня лит. Н — по фото Сотрудник14 О. В. 26–27.10.2026 (5 снимков: фасад со входом, тыл с рельефным крестом, бока), кадру камеры 012.
+// Часовня лит. Н — по фото Сотрудник5 О. В. 26–27.10.2026 (5 снимков: фасад со входом, тыл с рельефным крестом, бока), кадру камеры 012.
 // Local frame: x from the entrance facade (−L/2) to the rear (+L/2), z across, y up from the building base (b.base).
 function chapelModel(G, L, W, H){
   const F = H.floor != null ? H.floor : .45;            // floor of the chapel (top of the podium) above b.base
@@ -1225,8 +1230,15 @@ function hWindow(col, M, w, s0, s1, y0, y1, dep, kind){
   if (kind !== 'single'){ hwBox(col, M.frame, w, sc, yc, dep, .06, gh - 2 * fr, .09); }
   hwBox(col, M.frame, w, sc, y1 - gh * .24, dep, gw - 2 * fr, .05, .09);
 }
+// 10.12.2026 (ревью P4-18): правки «сдвиг», «поворот», «высота» из редактора — так же, как applyEditsData двигает контур (E.xf вокруг центра исходного контура)
+function hEditXf(b){
+  const k = b.parent || b.k, e = typeof E !== 'undefined' && E.get('b:' + k), o = typeof S0 !== 'undefined' && S0.b[k];
+  const f = e && o && (e.dx || e.dy || e.rot) ? E.xf(e, E.centroid(o.poly)) : (p => p);
+  return {f, rot: e && e.rot ? -e.rot * Math.PI / 180 : 0, sy: o && o.h && b.h && Math.abs(b.h - o.h) > 1e-6 ? b.h / o.h : 1};
+}
 function hAdminFrame(b, H, yBase){
-  const root = new THREE.Group(); root.position.copy(V(H.c[0], H.c[1], gy(yBase))); root.rotation.y = H.th; return root;
+  const X = hEditXf(b), c = X.f(H.c);
+  const root = new THREE.Group(); root.position.copy(V(c[0], c[1], gy(yBase))); root.rotation.y = H.th + X.rot; root.scale.y = X.sy; return root;
 }
 function adminHero(b){
   const H = b.det.hero; if (!H || !H.c) return false;
@@ -1348,6 +1360,9 @@ function hSteps(col, M, w, sc, sw, h, d, tr){
    Данные — S.land (review/corr_0912_land.py): brickfence, kovka, gate, wall, nbr. buildLand() вызывается после buildParking/buildFleet.
    Всё в стиле hero_part: THREE r128, Lambert/Phong, uv в метрах (hBoxGeo), userData {kind:'rv'|'surf'|'gate2'} — карточки открываются как у соседей. ---------- */
 const LM = {};
+// 10.12.2026 (ревью P4-26): соседний участок, пандусы у ворот склада, грунт у рампы, опора-эстакада — своя группа без слоя (всегда видна);
+//   раньше они лежали в группе «Ограждение» (gF) и пропадали вместе с ней
+const gLx = G('landx');
 function lMat(key, mk){ return LM[key] || (LM[key] = mk()); }
 function lLam(key, c){ return lMat('L' + key + c, () => new THREE.MeshLambertMaterial({color:c, side:THREE.DoubleSide})); }
 function lPh(key, c, o){ return lMat('P' + key + c, () => new THREE.MeshPhongMaterial(Object.assign({color:c, shininess:40, side:THREE.DoubleSide}, o || {}))); }
@@ -1495,7 +1510,7 @@ function lNeighbour(par, N, W){
 function buildLand(){
   try { for (const c of gTree.children) if (c.material && c.material.color && c.material.color.getHex() === 0x2f2c29 && !c.userData.landTag){ c.material = lMat('birchMark', () => new THREE.MeshLambertMaterial({color:0x8d877d})); } } catch (e) {}
   const L = typeof S !== 'undefined' && S.land; if (!L) return;
-  for (const g of [gF]) for (const c of g.children.slice()) if (c.userData && c.userData.landTag) g.remove(c);
+  for (const g of [gF, gLx]) for (const c of g.children.slice()) if (c.userData && c.userData.landTag) dropDeep(g, c);   // 10.12.2026 (ревью P4-6): с освобождением геометрии
   try {
     for (const K of L.kovka || []) lKovka(gF, K);
     for (const BF of L.brickfence || []) lBrickFence(gF, BF);
@@ -1504,18 +1519,30 @@ function buildLand(){
           const gp = c.geometry && c.geometry.parameters; if (gp && !c.userData.landTag && Math.abs(gp.width - (Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]) + 1.2)) < .01 && Math.abs(gp.height - .08) < .01) c.visible = false; }
         lGate(gF, L.gate, g); } }
     for (const W of L.wall || []) lWall(gF, W);
-    if (L.nbr && (L.wall || [])[0]) lNeighbour(gF, L.nbr, L.wall[0]);
+    if (L.nbr && (L.wall || [])[0]) lNeighbour(gLx, L.nbr, L.wall[0]);   // 10.12.2026 (ревью P4-26): не в «Ограждении»
   } catch (e){ console.error('buildLand', e); }
 }
 
 // 09.12.2026: точки подключения для правок по зонам камер. Каждый app/zone_<зона>.js кладёт свою функцию в ZONE_BUILDERS; buildZones() вызывается после buildLand().
 var ZONE_BUILDERS = [];
-function buildZones() { for (var i = 0; i < ZONE_BUILDERS.length; i++) { try { ZONE_BUILDERS[i](); } catch (e) { console.error('zone', i, e); } } }
+function buildZones() { for (var i = 0; i < ZONE_BUILDERS.length; i++) { try { ZONE_BUILDERS[i](); } catch (e) { console.error('zone', i, e); } } pickPrune(); }
+// 10.12.2026 (ревью P4-6): при правке плана сцена пересобирается на каждый кадр перетаскивания. Убранный объект — вместе со всеми вложенными деталями:
+//   геометрия освобождается в видеопамяти (dispose), детали уходят из списка кликабельных. Материалы общие (lMat/dMat) — их не трогаем.
+function dropDeep(par, o) {
+  if (par) par.remove(o);
+  var gone = new Set();
+  o.traverse(function (q) { gone.add(q); if (q.geometry && q.geometry.dispose) q.geometry.dispose(); });
+  for (var i = pickables.length - 1; i >= 0; i--) if (gone.has(pickables[i])) pickables.splice(i, 1);
+}
+// кликабельные, чей корневой объект уже не сцена (группа очищена clear() или убрана целиком), — вон; раньше на каждое перетаскивание оставалось ~1 300 мёртвых ссылок
+function pickPrune() {
+  for (var i = pickables.length - 1; i >= 0; i--) { var r = pickables[i]; while (r.parent) r = r.parent; if (r !== scene) pickables.splice(i, 1); }
+}
 
 // 09.12.2026, зона A (периметр, ворота, северо-восток): колючая проволока поверху ограды (данные S.camA.wire — review/corr_0912_camA.py)
 ZONE_BUILDERS.push(function(){
   const C = typeof S !== 'undefined' && S.camA; if (!C) return;
-  for (const c of gF.children.slice()) if (c.userData && c.userData.zoneA) gF.remove(c);
+  for (const c of gF.children.slice()) if (c.userData && c.userData.zoneA) dropDeep(gF, c);   // 10.12.2026 (ревью P4-6)
   const wm = lLam('wireA', 0x4a4f53);
   for (const W of C.wire || []){
     const a = S.fence[W.seg], b = S.fence[W.seg + 1]; if (!a || !b) continue;
@@ -1525,14 +1552,14 @@ ZONE_BUILDERS.push(function(){
     for (const zz of [W.top + .12, W.top + .6]) nBeam(A, v(W.t0, zz), v(W.t1, zz), .012, .012);
     for (let k = 0; k < n; k++){ const t0 = W.t0 + (W.t1 - W.t0) * k / n, t1 = W.t0 + (W.t1 - W.t0) * (k + 1) / n, up = k % 2;
       nBeam(A, v(t0, W.top + (up ? .6 : .12)), v(t1, W.top + (up ? .12 : .6)), .01, .01); }
-    const m = nMesh(A, wm); m.userData = Object.assign({zoneA:true}, lUD('Ограждение', 'Колючая проволока по ограде', 'Спираль «егоза» поверху ограды: высота ≈0,5 м, положение — по кадрам камер 26.10.2026.', W.src, [['Длина', '≈ ' + L.toFixed(0) + ' м']])); gF.add(m);
+    const m = nMesh(A, wm); m.userData = Object.assign({zoneA:true}, lUD('Ограждение', 'Колючая проволока по ограде', 'Спираль «егоза» поверху ограды: высота ≈0,5 м, положение — по кадрам камер 26.10.2026.', W.src, [['Длина', '≈ ' + L.toFixed(0) + ' м']])); gF.add(m); pickables.push(m);   // 10.12.2026 (ревью P4-26): выбирается кликом
   }
 });
 
 // 09.12.2026, зона B1 (центральный двор): решётчатая опора-эстакада у камеры 055 (данные S.camB1.mast — review/corr_0912_camB1.py)
 ZONE_BUILDERS.push(function(){
   const C = typeof S !== 'undefined' && S.camB1; if (!C) return;
-  for (const c of gF.children.slice()) if (c.userData && c.userData.zoneB1) gF.remove(c);
+  for (const g of [gF, gLx]) for (const c of g.children.slice()) if (c.userData && c.userData.zoneB1) dropDeep(g, c);   // 10.12.2026 (ревью P4-6; P4-26 — группа gLx)
   const rust = lPh('mastB1', 0x7a4a32, {shininess:12});
   for (const M of C.mast || []){
     const g0 = zat(M.x, M.y), h = M.h, w = M.w / 2, v = (dx, dy, z) => V(M.x + dx, M.y + dy, gy(g0) + z);
@@ -1542,20 +1569,20 @@ ZONE_BUILDERS.push(function(){
       for (let i = 0; i < 4; i++){ const a = cn[i], b = cn[(i + 1) % 4]; nBeam(A, v(a[0], a[1], z), v(b[0], b[1], z), .035, .035);   // пояса
         if (k < nz){ const z1 = h * (k + 1) / nz; nBeam(A, v(a[0], a[1], z), v(b[0], b[1], z1), .03, .03); } } }                       // раскосы
     nBeam(A, v(-w - .15, 0, h + .05), v(w + .15, 0, h + .05), .08, .08);                                // оголовок под трубу
-    const m = nMesh(A, rust); m.userData = Object.assign({zoneB1:true}, lUD('Конструкция', 'Опора-эстакада (решётчатая)', 'Стальная решётчатая опора 0,5 × 0,5 м, ≈' + h.toFixed(1) + ' м, под трубой; место по лучу камеры 055, ±2 м.', M.src, [['Высота', '≈ ' + h.toFixed(1) + ' м']])); gF.add(m);
+    const m = nMesh(A, rust); m.userData = Object.assign({zoneB1:true}, lUD('Конструкция', 'Опора-эстакада (решётчатая)', 'Стальная решётчатая опора 0,5 × 0,5 м, ≈' + h.toFixed(1) + ' м, под трубой; место по лучу камеры 055, ±2 м.', M.src, [['Высота', '≈ ' + h.toFixed(1) + ' м']])); gLx.add(m); pickables.push(m);   // 10.12.2026 (ревью P4-26): не в «Ограждении», выбирается кликом
   }
 });
 
 // 09.12.2026, зона B2 (склады): настилы у ворот склада — тёмная сталь на балках (кадры 042, 043, 053) и грунт вместо зелёного газона у камеры 042
 ZONE_BUILDERS.push(function(){
-  for (const c of gF.children.slice()) if (c.userData && c.userData.zoneB2) gF.remove(c);
+  for (const g of [gF, gLx]) for (const c of g.children.slice()) if (c.userData && c.userData.zoneB2) dropDeep(g, c);   // 10.12.2026 (ревью P4-6; P4-26: настилы и грунт — в gLx, не в «Ограждении»)
   const tag = o => { o.userData = Object.assign({zoneB2:true}, o.userData); return o; };
   const steel = lLam('b2steel', 0x3d3a37), beam = lLam('b2beam', 0x5b4636);
   const deck = (cx, cy, L, W, ang, top, name, note) => {
     const g = zat(cx, cy), h = Math.max(.25, top - g);
     const ud = lUD('Конструкция', name, note, 'кадры камер 042, 043, 053 (26.10.2026)', [['Верх настила', '≈ ' + top.toFixed(2) + ' м']]);
-    const m = lBox(gF, steel, L, h, W, cx, cy, 0, ang, ud, g); tag(m);
-    const m2 = lBox(gF, beam, L, .12, W - .3, cx, cy, h - .02, ang, null, g); tag(m2);
+    const m = lBox(gLx, steel, L, h, W, cx, cy, 0, ang, ud, g); tag(m);
+    const m2 = lBox(gLx, beam, L, .12, W - .3, cx, cy, h - .02, ang, null, g); tag(m2);
   };
   // рампа у ворот по оси 1 (западная сторона склада): на кадре 042 шире модельной — ≈4,5 м
   { const ax = [5.27, 10.28], l = Math.hypot(ax[0], ax[1]), u = [ax[0] / l, ax[1] / l], nn = [-.889, .458], w = 4.5;
@@ -1571,7 +1598,7 @@ ZONE_BUILDERS.push(function(){
     buckets.forEach((qs, i) => { if (!qs.length) return; const pos = [];
       for (const P of qs) for (const k of [0, 1, 2, 0, 2, 3]) pos.push(P[k].x, P[k].y, P[k].z);
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-      const m = new THREE.Mesh(g, lLam('b2soil' + i, cols[i])); m.userData = {zoneB2:true}; gF.add(m); });
+      const m = new THREE.Mesh(g, lLam('b2soil' + i, cols[i])); m.userData = {zoneB2:true}; gLx.add(m); });
   }
   // рампа у ворот по оси А: высота ≈0,75 м над землёй, тёмная сталь (кадр 053)
   deck(-3.46, 51.2, 17.9, 3.1, Math.atan2(-.456, .89), 106.52, 'Рампа у ворот по оси А (настил)', 'Тёмный стальной настил, верх ≈0,75 м над землёй (кадр 053).');
@@ -1582,13 +1609,15 @@ ZONE_BUILDERS.push(function(){
 //   ws — 18 окон по 2 створки в ленте швейного цеха (кадр 050); redwall — красно-коричневая стена с бетонными плитами за газоном у курилки (кадр 023)
 ZONE_BUILDERS.push(function(){
   const Z = typeof S !== 'undefined' && S.camZbld; if (!Z) return;
-  const drop = (par, o) => { par.remove(o); o.traverse(q => { const i = pickables.indexOf(q); if (i >= 0) pickables.splice(i, 1); }); };
+  const drop = dropDeep;   // 10.12.2026 (ревью P4-6): и геометрия из видеопамяти, не только из списка кликабельных
   // ---- навес котельной ----
-  if (Z.nav && bMeshes[Z.nav.k]){
-    const N = Z.nav, b = S.buildings.find(q => q.k === N.k), old = bMeshes[N.k], grp = old.parent && old.parent !== gB ? old.parent : old;
+  // 10.12.2026 (ревью P4-26): котельная скрыта — bMeshes хранит модель прошлой сборки (уже без родителя); навес не строим, иначе он оставался на сцене до перезагрузки
+  const navB = Z.nav && S.buildings.find(q => q.k === Z.nav.k), navOld = Z.nav && bMeshes[Z.nav.k];
+  if (Z.nav && navOld && navB && !navB.hidden && navOld.parent){
+    const N = Z.nav, b = navB, old = navOld, grp = old.parent && old.parent !== gB ? old.parent : old;
     if (grp.parent) drop(grp.parent, grp);
     const g0 = gy(b.base), G2 = new THREE.Group(), ud = {kind:'b', b};
-    const [w0, w1] = N.wall, [f0, f1] = N.front, A = dAcc();
+    const NX = hEditXf(b), [w0, w1] = N.wall.map(NX.f), [f0, f1] = N.front.map(NX.f), A = dAcc();   // 10.12.2026 (ревью P4-18): навес едет и поворачивается с котельной
     const p3 = (p, z) => V(p[0], p[1], g0 + z), Lw = dLen(w0, w1), Ld = dLen(w0, f0);
     dTri(A, [p3(w0, N.zw), 0, 0], [p3(w1, N.zw), Lw, 0], [p3(f1, N.zf), Lw, Ld]); dTri(A, [p3(w0, N.zw), 0, 0], [p3(f1, N.zf), Lw, Ld], [p3(f0, N.zf), 0, Ld]);
     const roof = dMesh(A, dMat('roofmetal', N.c)); roof.userData = ud; G2.add(roof); pickables.push(roof);
@@ -1868,7 +1897,7 @@ function buildWorkshop(){
   const cInfo={sys:'каркас',title:'Стойка торцевого фахверка С1/С2',rows:[['Сечение','труба 120×4'],['Место','торец по оси 1 — в 2,48 и 5,6 м от оси А; торец по оси 10 — в 5,6 м (КР, разрез 4-4, фундаменты Ф2)']],src:SRC.kr};
   wbox(g.ws_frame,-.06,.06,2.42,2.54,0,ztc(2.48),st,cInfo);
   [0,49.5].forEach(s=>wbox(g.ws_frame,s-.06,s+.06,5.54,5.66,0,ztc(5.6),st,cInfo));
-  const fI={sys:'каркас',title:'Ферма Ф1, пролёт 11,2 м',rows:[['Сотрудник8 пояс','труба 100×80×5, +5,020'],['Верхний пояс','труба 120×80×5, уклон к оси А'],['Высота на опорах','1,15 м (ось А), 2,35 м (ось Б)'],['Раскосы, стойки','трубы 60×3 – 100×60×3'],['Масса','553,9 кг']],text:'Десять ферм, по одной на каждую ось 1–10. Решётка показана упрощённо.',src:SRC.kr};
+  const fI={sys:'каркас',title:'Ферма Ф1, пролёт 11,2 м',rows:[['Нижний пояс','труба 100×80×5, +5,020'],['Верхний пояс','труба 120×80×5, уклон к оси А'],['Высота на опорах','1,15 м (ось А), 2,35 м (ось Б)'],['Раскосы, стойки','трубы 60×3 – 100×60×3'],['Масса','553,9 кг']],text:'Десять ферм, по одной на каждую ось 1–10. Решётка показана упрощённо.',src:SRC.kr};
   const posts=[0,1.203,3.987,5.379,6.771,9.555,W], zig=[[.12,'t'],[1.203,'b'],[2.6,'t'],[3.987,'b'],[5.379,'t'],[6.771,'b'],[8.16,'t'],[9.555,'b'],[11.08,'t']];
   AX.forEach(s=>{
     wbeam(g.ws_frame,P(s,0,ZBC),P(s,W,ZBC),.1,.08,st,fI);wbeam(g.ws_frame,P(s,0,ztc(0)),P(s,W,ztc(W)),.12,.08,st,fI);
@@ -1923,7 +1952,7 @@ function buildWorkshop(){
   fence.add(new THREE.LineSegments(new THREE.EdgesGeometry(fence.geometry),new THREE.LineBasicMaterial({color:0x4f6f4f})));
   // ---------- electrical ----------
   const pw=S.proj.power;
-  const vruI={sys:'электрика',title:'ВРУ — вводно-распределительное устройство',rows:[['Установленная мощность',`${nf(pw['Ру'],2)} кВт`],['Расчётная мощность',`${nf(pw['Рр'],2)} кВт`],['Расчётный ток',`${nf(pw.Ip,1)} А, cos φ ${nf(pw.cos,2)}`],['Годовое потребление',`${nf(pw.year,1)} тыс. кВт·ч`],['Сотрудник17 по ТУ',`${nf(pw.tu_max,0)} кВт`],['Ввод',pw.cable],['Категория','III; аварийное освещение и пожарная сигнализация — I'],['Сеть','~400/230 В, 50 Гц, TN-C-S']],text:'ВРУ стоит у торцевой стены по оси 1, рядом со щитами ЩР, ЩВ, ЩО и ППУ. Питание от РУ-0,4 кВ существующей ТП 10/0,4 кВ. Какая именно ТП, в проекте не сказано.',src:SRC.e};
+  const vruI={sys:'электрика',title:'ВРУ — вводно-распределительное устройство',rows:[['Установленная мощность',`${nf(pw['Ру'],2)} кВт`],['Расчётная мощность',`${nf(pw['Рр'],2)} кВт`],['Расчётный ток',`${nf(pw.Ip,1)} А, cos φ ${nf(pw.cos,2)}`],['Годовое потребление',`${nf(pw.year,1)} тыс. кВт·ч`],['Сотрудник10 по ТУ',`${nf(pw.tu_max,0)} кВт`],['Ввод',pw.cable],['Категория','III; аварийное освещение и пожарная сигнализация — I'],['Сеть','~400/230 В, 50 Гц, TN-C-S']],text:'ВРУ стоит у торцевой стены по оси 1, рядом со щитами ЩР, ЩВ, ЩО и ППУ. Питание от РУ-0,4 кВ существующей ТП 10/0,4 кВ. Какая именно ТП, в проекте не сказано.',src:SRC.e};
   wbox(g.ws_el,.1,.5,7.55,8.35,0,2.0,0xd0d4d8,vruI);wbox(g.ws_el,.48,.52,7.6,8.3,1.75,1.9,0xe0a400,vruI);
   [['ЩР','Щит силовой ЩР',[['Установленная / расчётная','34,0 / 23,8 кВт'],['Нагрузка','розетки швейных машин 0,4 кВт, 220/380 В']],6.85,7.4],
    ['ЩВ','Щит ЩВ — вентиляция и тепловые завесы',[['Установленная / расчётная','24,08 / 9,65 кВт'],['Нагрузка','завесы КЭВ-9П3011Е 2 × 9 кВт и КЭВ-6П2211Е 6 кВт, вытяжные вентиляторы санузлов']],6.25,6.75],
@@ -2114,14 +2143,20 @@ function nGasAround(pts,near){const pts0=pts;
       const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t],t1=Math.max(0,hit.t1-1/n),t2=Math.min(1,hit.t2+1/n),E=at(t1),X=at(t2);
       const re=nOnRing(hit.G.O,E[0],E[1]),rx=nOnRing(hit.G.O,X[0],X[1]),mid=nRingPath(hit.G.O,re,rx);
       const seq=[[re.x,re.y]].concat(mid,[[rx.x,rx.y]]);if(!seq.every(q=>free(q[0],q[1],E[2])))break;ch=true;let tot=0;for(let i=1;i<seq.length;i++)tot+=nLen2(seq[i-1],seq[i]);
-      let run=0;if(t1>0)out.push(E);
+      let run=0;if(t1>0&&!nSegFree(a,[re.x,re.y,E[2]],free))out.push(E);   // 10.12.2026 (ревью P4-26): прямо на кольцо обхода, без лишнего излома в точке E (если путь свободен)
       seq.forEach((p,i)=>{if(i)run+=nLen2(seq[i-1],p);out.push([p[0],p[1],E[2]+(X[2]-E[2])*(tot?run/tot:0)])});
       a=[rx.x,rx.y,X[2]];if(t2>=1)break}
     out.push(b)}
   if(!ch)return pts0;
-  return out.filter((p,i)=>i===0||nLen2(out[i-1],p)>.02||Math.abs(out[i-1][2]-p[2])>.02)}
+  const Q2=out.filter((p,i)=>i===0||nLen2(out[i-1],p)>.02||Math.abs(out[i-1][2]-p[2])>.02);
+  // 10.12.2026 (ревью P4-26): точки на прямых (сгущение через 3 м, оставшееся на месте) и возвраты по той же прямой — убрать: под каждой точкой ставилась опора «на изломе»
+  const R=[Q2[0]];for(let k=1;k<Q2.length-1;k++){const p=R[R.length-1],q=Q2[k],c=Q2[k+1],L=nLen2(p,c);if(L<1e-6){R.push(q);continue}
+    const t=((q[0]-p[0])*(c[0]-p[0])+(q[1]-p[1])*(c[1]-p[1]))/(L*L),dx=p[0]+(c[0]-p[0])*t-q[0],dy=p[1]+(c[1]-p[1])*t-q[1];
+    if(Math.hypot(dx,dy)<.01&&Math.abs(p[2]+(c[2]-p[2])*t-q[2])<.02)continue;R.push(q)}   // и «шип» назад по той же прямой
+  if(Q2.length>1)R.push(Q2[Q2.length-1]);return R}
+function nSegFree(a,b,free){const n=Math.max(2,Math.ceil(nLen2(a,b)/.2));for(let s=1;s<n;s++){const t=s/n;if(!free(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t))return false}return true}
 function netDetail(){
-  for(let i=pickables.length-1;i>=0;i--)if(!pickables[i].parent)pickables.splice(i,1);   // objects left from the previous build
+  pickPrune();   // objects left from the previous build; 10.12.2026 (ревью P4-6): вложенные детали убранных групп — тоже (до корня, не только без родителя)
   nWalls=null;nGB=null;
   for(const t in gU)gU[t].clear();
   const U=S.utils,sup={},fit={};
@@ -2260,7 +2295,7 @@ function nEquip(){
     const m=nMesh(A,nMat(e.c||0x5b6f60,.08)),m2=nMesh(P,nMat(0x4a4f52,.05));m.userData=m2.userData={kind:'eq',e};gPow.add(m,m2);pickables.push(m,m2)}
 }
 // cables of the video cameras from the 2026 scheme (red on the scheme): thin red lines ≈2,8 m above the ground, one pick tube each
-function nParts(){   // 09.11.2026: оборудование из частей (короба и цилиндры), «Гефест-600» по картинке А. В. Сотрудник7
+function nParts(){   // 09.11.2026: оборудование из частей (короба и цилиндры), «Гефест-600» по картинке А. В. Сотрудник20
   for(const e of (S.equip2||[])){const [x0,y0]=e.at,g=nG(x0,y0);
     for(const q of e.parts){const A=nAcc();
       if(q.t==='box'){nBox(A,nP(x0+q.o[0],y0+q.o[1],g+q.o[2]),new THREE.Vector3(q.s[0]/2,0,0),new THREE.Vector3(0,q.s[2]/2,0),new THREE.Vector3(0,0,q.s[1]/2))}
@@ -2278,7 +2313,7 @@ function nTsh(){   // 14.11.2026: головная секция ТШ-15НМ на
     const m=new THREE.Mesh(geo,nMat(q.c,.08,true));m.userData={kind:'eq',e:T.e};grp.add(m);pickables.push(m);}
   gPow.add(grp);grp.updateMatrixWorld(true);
 }
-function nRadio(){   // 09.11.2026: радиомост по схеме А. В. Сотрудник7
+function nRadio(){   // 09.11.2026: радиомост по схеме А. В. Сотрудник20
   for(const R of (S.radio||[])){const e={name:R.name,note:R.note,src:R.src},A=nAcc(),pa=nP(R.a[0],R.a[1],R.za),pb=nP(R.b[0],R.b[1],R.zb);
     for(const p of [pa,pb]){nBox(A,p,new THREE.Vector3(.09,0,0),new THREE.Vector3(0,.15,0),new THREE.Vector3(0,0,.09));nCyl(A,p.clone().add(new THREE.Vector3(0,-.15,0)),p.clone().add(new THREE.Vector3(0,-.45,0)),.02,6)}
     const m=nMesh(A,nMat(0xeceff1,.1));m.userData={kind:'eq',e};gNet.add(m);pickables.push(m);
@@ -2311,7 +2346,7 @@ function nOverSupports(u,S_,F,r){
     if(nSkipP(u,p[0],p[1]))continue;
     const w=nNearWall(p[0],p[1],p[2]);if(w&&w.d<1.2)continue;
     const q=next||prev;nPost(S_,p[0],p[1],p[2],g,r,q[0]-p[0],q[1]-p[1])}
-  for(const q of (u.brk||[])){const w=nNearWall(q[0],q[1],q[2]);if(w&&w.d<2.5)nBracket(S_,q[0],q[1],q[2],w,r,q[3]||1,q[4]||0)}   // 09.11.2026: кронштейны на стене (А. В. Сотрудник7)
+  for(const q of (u.brk||[])){const w=nNearWall(q[0],q[1],q[2]);if(w&&w.d<2.5)nBracket(S_,q[0],q[1],q[2],w,r,q[3]||1,q[4]||0)}   // 09.11.2026: кронштейны на стене (А. В. Сотрудник20)
   // supports seen on photos (their own place and colour)
   for(const q of (u.posts||[])){const [x,y]=q.at,g=nG(x,y),A=nAcc();nPost(A,x,y,q.top,g,r,1,0);const m=nMesh(A,nMat(q.c||NC.post,.1));m.userData={kind:'u',u,name:u.name||UT.gas_over.name};gU.gas_over.add(m);pickables.push(m)}
   // valve and wall sleeve where a mapped pipe enters a building
@@ -2692,7 +2727,7 @@ function buildDG(b){
   gTP.add(root); root.traverse(o => { if (o.isMesh) pickables.push(o); }); bMeshes[b.k] = root;
 }
 
-/* ADMIN-RULE-2026-11-08 — правило владельца: команды Т. В. и А. В. Сотрудник7 равноправны (подробно — АДМИНИСТРАТОРЫ.md). */
+/* ADMIN-RULE-2026-11-08 — правило владельца: команды Т. В. и А. В. Сотрудник20 равноправны (подробно — АДМИНИСТРАТОРЫ.md). */
 /* ---------- автопарк на парковках (17.11.2026, Т. В.: «грузовые — у гаража в фирменных ливреях, легковые — на размеченной парковке у АБК,
    у каждой машины ТТХ») — данные S.fleet (build/fleet/fleet.py): форма, габарит, цвет, место и направление; ливрея — белый кузов,
    красная полоса RAL 3020 (как на складе № 1 и швейном цехе) и знак «Фабрикант» на бортах. Госномера не показываются. ---------- */
@@ -2809,7 +2844,8 @@ function flCar(c){
   return g;
 }
 function buildFleet(){
-  gFleet.children.slice().forEach(o => { gFleet.remove(o); o.traverse(m => { if (m.isMesh && m.geometry && m.geometry !== FL.wg && !m.geometry.parameters) m.geometry.dispose(); }); });
+  // 10.12.2026 (аудит): старые машины — геометрия в видеопамять обратно (раньше Box/Plane/Extrude не освобождались: +172 геометрии на каждое «Рельеф ×3»), из pickables — вон
+  gFleet.children.slice().forEach(o => { gFleet.remove(o); o.traverse(m => { const i = pickables.indexOf(m); if (i >= 0) pickables.splice(i, 1); if (m.isMesh && m.geometry && m.geometry !== FL.wg) m.geometry.dispose(); }); });
   for (const c of (S.fleet || [])){
     const g = flCar(c); g.position.copy(V(c.x, c.y, gy(zat(c.x, c.y)) + .02)); g.rotation.y = c.hd * Math.PI / 180;
     gFleet.add(g); g.traverse(o => { if (o.isMesh) pickables.push(o); });
@@ -3008,7 +3044,8 @@ function coverMesh(cv, hy){
   return {pos, edge};
 }
 const lam = c => new THREE.MeshLambertMaterial({color:c});
-function camVisual(c, on){
+function camVisual(c, on){ return camHook ? camHook.apply(this, arguments) : camVisualRaw.apply(this, arguments); }
+function camVisualRaw(c, on){
   if (camObjs[c.key]) dropCam(c.key);
   const g = camGeo(c), col = on ? ACC : CAMC;
   const grp = new THREE.Group(), fovg = new THREE.Group();
@@ -3198,7 +3235,7 @@ THIN_LAYERS.forEach(k=>{ const ch = CHIPS.find(c=>c[0]===k); if (!ch) return; ch
 /* ---------- parking in front of the administrative building (satellite image + general plan 03.26) ---------- */
 
 /* ---------- 27.11.2026: схема движения транспорта (Камаева, 11–12.11.2026), точность ±3–5 м ---------- */
-const TRAF = {"routes":[{"k":"g0","c":13849600,"lab":"Г","name":"ГП — Погрузка готовой продукции, маршрут грузовых машин. Куда: Склад готовой продукции №1","pts":[[107.8,-43.36],[58.44,-19.84],[73.92,10.69],[-28.26,59.4],[-25.67,72.74]]},{"k":"g1","c":12597547,"lab":"1","name":"ГП-1 — Погрузка готовой продукции, маршрут 1, грузовых машин. Куда: Цех порошковой покраски","pts":[[108.8,-39.14],[64.17,-17.87],[79.63,11.48],[6.39,46.38],[-27.92,-18.74],[-9.58,-27.48]]},{"k":"g2","c":9323693,"lab":"2","name":"ГП-2 — Погрузка готовой продукции, маршрут 2, грузовых машин. Куда: Транзитный склад операторских кресел","pts":[[118.79,-34.99],[110.62,-31.09],[119.46,-15.45],[128.33,1.39]]},{"k":"g3","c":12031243,"lab":"3","name":"ГП-3 — Погрузка готовой продукции, маршрут 3, грузовых машин. Куда: Пристройка (Н)","pts":[[117.71,-35.79],[63.52,-14.15],[82.78,21.27]]},{"k":"g4","c":7162945,"lab":"4","name":"ГП-4 — Погрузка готовой продукции, маршрут 4, грузовых машин. Куда: Цех мягкой мебели — одноэтажная часть","pts":[[117.9,-35.39],[62.91,-11.56],[74.88,14.59],[5.57,47.64],[-30.4,-19.5],[-75.97,1.05],[-70.5,12.5]]},{"k":"s1","c":2060241,"lab":"С1","name":"С-1 — Разгрузка снабжения, маршрут 1. Куда: Переход в столярный цех (часть лит. Е–Е3)","pts":[[118.77,-38.33],[66.18,-13.26],[80.87,14.64],[-20.31,61.65],[-35.66,44.45]]},{"k":"s2","c":954266,"lab":"С2","name":"С-2 — Разгрузка снабжения, маршрут 2. Куда: Цех мягкой мебели — одноэтажная часть","pts":[[123.32,-38.8],[64.88,-10.96],[79.33,16.48],[5.93,50.22],[-30.3,-18.54],[-53.56,-7.46],[-49.85,-0.43]]},{"k":"loop","c":3046706,"lab":"Заезд / выезд","name":"Заезд и выезд транспорта: въезд через ворота у КПП № 2, проезд по территории по кольцу, выезд через те же ворота. Длина кольца ≈ 880 м.","pts":[[161.52,-57.76],[67.28,-14.05],[80.96,11.93],[-73.37,84.28],[-86.54,59.27],[-138.97,83.05],[-162.53,38.31],[-34.84,-19.54],[1.77,44.25],[69.83,13.62],[54.37,-15.72],[155.94,-68.34]],"dash":1}],"zones":[{"c":16041008,"poly":[[-43.87,100.31],[-36.66,96.87],[-48.32,74.75],[-55.53,78.18]]},{"c":16041008,"poly":[[-38.56,54.45],[-3.95,37.96],[-7.0,32.18],[-41.6,48.68]]},{"c":16041008,"poly":[[-125.49,66.39],[-93.28,51.04],[-97.08,43.83],[-129.29,59.18]]},{"c":16041008,"poly":[[74.74,16.1],[91.56,8.08],[78.89,-15.97],[102.45,-27.2],[97.88,-35.86],[57.51,-16.61]]},{"c":3055183,"poly":[[-162.31,37.6],[-108.47,11.94],[-111.76,5.69],[-165.6,31.35]]},{"c":3055183,"poly":[[-199.58,10.23],[-195.73,8.4],[-207.14,-13.25],[-210.98,-11.41]]},{"c":3055183,"poly":[[-192.85,7.03],[-189.0,5.19],[-200.41,-16.45],[-204.25,-14.62]]},{"c":3055183,"poly":[[-186.12,3.82],[-182.27,1.99],[-193.68,-19.66],[-197.52,-17.83]]},{"c":3055183,"poly":[[-179.39,0.61],[-175.54,-1.22],[-186.95,-22.87],[-190.79,-21.03]]},{"c":3055183,"poly":[[-172.66,-2.6],[-168.81,-4.43],[-180.22,-26.07],[-184.06,-24.24]]}],"sign":[118.82,-33.8]};
+const TRAF = {"routes":[{"k":"g0","c":900000096,"lab":"Г","name":"ГП — Погрузка готовой продукции, маршрут грузовых машин. Куда: Склад готовой продукции №1","pts":[[107.8,-43.36],[58.44,-19.84],[73.92,10.69],[-28.26,59.4],[-25.67,72.74]]},{"k":"g1","c":900000097,"lab":"1","name":"ГП-1 — Погрузка готовой продукции, маршрут 1, грузовых машин. Куда: Цех порошковой покраски","pts":[[108.8,-39.14],[64.17,-17.87],[79.63,11.48],[6.39,46.38],[-27.92,-18.74],[-9.58,-27.48]]},{"k":"g2","c":9323693,"lab":"2","name":"ГП-2 — Погрузка готовой продукции, маршрут 2, грузовых машин. Куда: Транзитный склад операторских кресел","pts":[[118.79,-34.99],[110.62,-31.09],[119.46,-15.45],[128.33,1.39]]},{"k":"g3","c":900000098,"lab":"3","name":"ГП-3 — Погрузка готовой продукции, маршрут 3, грузовых машин. Куда: Пристройка (Н)","pts":[[117.71,-35.79],[63.52,-14.15],[82.78,21.27]]},{"k":"g4","c":7162945,"lab":"4","name":"ГП-4 — Погрузка готовой продукции, маршрут 4, грузовых машин. Куда: Цех мягкой мебели — одноэтажная часть","pts":[[117.9,-35.39],[62.91,-11.56],[74.88,14.59],[5.57,47.64],[-30.4,-19.5],[-75.97,1.05],[-70.5,12.5]]},{"k":"s1","c":2060241,"lab":"С1","name":"С-1 — Разгрузка снабжения, маршрут 1. Куда: Переход в столярный цех (часть лит. Е–Е3)","pts":[[118.77,-38.33],[66.18,-13.26],[80.87,14.64],[-20.31,61.65],[-35.66,44.45]]},{"k":"s2","c":954266,"lab":"С2","name":"С-2 — Разгрузка снабжения, маршрут 2. Куда: Цех мягкой мебели — одноэтажная часть","pts":[[123.32,-38.8],[64.88,-10.96],[79.33,16.48],[5.93,50.22],[-30.3,-18.54],[-53.56,-7.46],[-49.85,-0.43]]},{"k":"loop","c":3046706,"lab":"Заезд / выезд","name":"Заезд и выезд транспорта: въезд через ворота у КПП № 2, проезд по территории по кольцу, выезд через те же ворота. Длина кольца ≈ 880 м.","pts":[[161.52,-57.76],[67.28,-14.05],[80.96,11.93],[-73.37,84.28],[-86.54,59.27],[-138.97,83.05],[-162.53,38.31],[-34.84,-19.54],[1.77,44.25],[69.83,13.62],[54.37,-15.72],[155.94,-68.34]],"dash":1}],"zones":[{"c":900000099,"poly":[[-43.87,100.31],[-36.66,96.87],[-48.32,74.75],[-55.53,78.18]]},{"c":900000099,"poly":[[-38.56,54.45],[-3.95,37.96],[-7.0,32.18],[-41.6,48.68]]},{"c":900000099,"poly":[[-125.49,66.39],[-93.28,51.04],[-97.08,43.83],[-129.29,59.18]]},{"c":900000099,"poly":[[74.74,16.1],[91.56,8.08],[78.89,-15.97],[102.45,-27.2],[97.88,-35.86],[57.51,-16.61]]},{"c":3055183,"poly":[[-162.31,37.6],[-108.47,11.94],[-111.76,5.69],[-165.6,31.35]]},{"c":3055183,"poly":[[-199.58,10.23],[-195.73,8.4],[-207.14,-13.25],[-210.98,-11.41]]},{"c":3055183,"poly":[[-192.85,7.03],[-189.0,5.19],[-200.41,-16.45],[-204.25,-14.62]]},{"c":3055183,"poly":[[-186.12,3.82],[-182.27,1.99],[-193.68,-19.66],[-197.52,-17.83]]},{"c":3055183,"poly":[[-179.39,0.61],[-175.54,-1.22],[-186.95,-22.87],[-190.79,-21.03]]},{"c":3055183,"poly":[[-172.66,-2.6],[-168.81,-4.43],[-180.22,-26.07],[-184.06,-24.24]]}],"sign":[118.82,-33.8]};
 const gTraf = G('traffic'); let TRMODE='all';
 function trLabel(text, col){
   const c=document.createElement('canvas'); c.width=256; c.height=64; const x=c.getContext('2d');
@@ -3248,19 +3285,20 @@ function trafficExit(){ if(tvSaved){ for(const k in tvSaved) if(k!=='relief') se
 function trafficGroups(m){ TRMODE=m; buildTraffic(); }
 function trafficShot(){
   const sz=new THREE.Vector2(); renderer.getSize(sz); const pr=renderer.getPixelRatio(), asp=camera.aspect;
+  const vo=camera.view&&camera.view.enabled?Object.assign({},camera.view):null; camera.clearViewOffset();   // 10.12.2026 (ревью P4-19): сдвиг под нижнюю панель растягивал снимок для печати
   renderer.setPixelRatio(1); renderer.setSize(2400,1150,false); camera.aspect=2400/1150; camera.updateProjectionMatrix();
   const amb=new THREE.AmbientLight(0xffffff,.55), dir=new THREE.DirectionalLight(0xffffff,.5); dir.position.set(-300,600,200); scene.add(amb); scene.add(dir);
   const fog=scene.fog; scene.fog=null;
   renderer.render(scene,camera); const url=canvas.toDataURL('image/jpeg',.9);
   scene.remove(amb); scene.remove(dir); scene.fog=fog;
-  renderer.setPixelRatio(pr); renderer.setSize(sz.x,sz.y,false); camera.aspect=asp; camera.updateProjectionMatrix(); return url;
+  renderer.setPixelRatio(pr); renderer.setSize(sz.x,sz.y,false); camera.aspect=asp; if(vo) camera.setViewOffset(vo.fullWidth,vo.fullHeight,vo.offsetX,vo.offsetY,vo.width,vo.height); camera.updateProjectionMatrix(); return url;
 }
 function trafficPrint3D(){
   trafficView();
-  setTimeout(()=>{ const img=document.getElementById('ts3img'); img.src=trafficShot();
+  setTimeout(()=>{ const img=document.getElementById('ts3img');   // 10.12.2026 (ревью P4-26): снимок один — TSheet.open сам зовёт mode('all') → снимок ниже
     TSheet.open(trafficExit, m=>{ trafficGroups(m); img.src=trafficShot(); }); }, 450);
 }
-{ const b=document.getElementById('ts3btn'); if(b) b.addEventListener('click',()=>{ const mp=document.getElementById('morePanel'); if(mp&&mp.close) try{mp.close()}catch(e){}; trafficPrint3D(); }); }
+{ const b=document.getElementById('ts3btn'); if(b) b.addEventListener('click',()=>{ toggleMore(false); trafficPrint3D(); }); }   // 10.12.2026 (ревью P4-26): «Ещё слои» — div, close() у него нет; закрываем как везде
 const gPark = G('parking');
 function buildParking(){
   gPark.children.slice().forEach(m=>{ gPark.remove(m); m.geometry && m.geometry.dispose(); });
@@ -3635,7 +3673,7 @@ function szzInfo(u){
        <dt>Источники</dt><dd>${s.sources.total} выбросов (${s.sources.org} организованных, ${s.sources.unorg} неорганизованных), ${s.sources.noise} шума</dd>
        <dt>Выброс</dt><dd>${nf(s.emis.gs, 3)} г/с, ${nf(s.emis.ty, 1)} т/год, ${s.emis.n} веществ</dd></dl>
        <p>${esc(s.result)}</p>
-       ${ND ? `<p><b>Расчёт 2025 г.</b> 10 расчётных точек «Эколога» лежат точно на этой границе. Сотрудник17 на границе — ${nf(ND.summary.maxes.szz.sub[1], 2)} ПДК (${esc(subN25(ND.summary.maxes.szz.sub[0]))}), у жилья — ${nf(ND.summary.maxes.zhil.grp[1], 2)} ПДК. <button type="button" class="linkbtn" data-szz="ndv:0">Сводка 2025 г.</button></p>` : ''}
+       ${ND ? `<p><b>Расчёт 2025 г.</b> 10 расчётных точек «Эколога» лежат точно на этой границе. Сотрудник10 на границе — ${nf(ND.summary.maxes.szz.sub[1], 2)} ПДК (${esc(subN25(ND.summary.maxes.szz.sub[0]))}), у жилья — ${nf(ND.summary.maxes.zhil.grp[1], 2)} ПДК. <button type="button" class="linkbtn" data-szz="ndv:0">Сводка 2025 г.</button></p>` : ''}
        <p><b>Баланс территории в СЗЗ</b></p><table class="inv szzt">${s.balance.map(([n, a, p])=>`<tr><td>${esc(n)}</td><td class="mono">${nf(a, 0)} м²</td><td class="mono">${nf(p, 1)} %</td></tr>`).join('')}</table>
        <p><b>Нельзя размещать в СЗЗ</b> (п. 5 Правил, ПП РФ №222): жильё, школы и больницы, открытые спортсооружения, детский отдых, рекреацию и садоводство; производство и хранение лекарств, пищевые производства и оптовые продовольственные склады, водопроводные сооружения питьевой воды. Можно: здания управления и вахтовый персонал, гаражи и стоянки, склады непищевые, коммуникации, ЛЭП, подстанции, АЗС и СТО.</p>
        <p><b>Натурные исследования.</b> ${esc(s.monitor)}</p><p class="warn">${esc(s.deadline)}</p>
@@ -3781,10 +3819,10 @@ function ndvInfo(u){
     return {k:'Выбросы в атмосферу · 2025', t:'Инвентаризация и НДВ, 2025 г.', d:
       `<p>${esc(s.dev)}; ${esc(s.date)}.</p>
        ${s.objects.map(o=>`<p><b>${esc(o.name)}</b> — объект НВОС ${o.cat} категории, код <span class="mono">${o.code}</span></p><dl class="kv"><dt>Источники</dt><dd>${o.src} (${ruN(o.org, 'организованный', 'организованных', 'организованных')}, ${ruN(o.unorg, 'неорганизованный', 'неорганизованных', 'неорганизованных')})</dd><dt>Выброс</dt><dd>${nf(o.ty, 3)} т/год: твёрдые ${nf(o.solid, 3)}, газообразные и жидкие ${nf(o.gas, 3)}; ${esc(o.subst)}</dd><dt>Классы</dt><dd>${esc(o.classes)}</dd><dt>Нормативы</dt><dd>${esc(o.norm)}</dd>${o.place ? `<dt>Где</dt><dd>${esc(o.place)}</dd>` : ''}</dl>`).join('')}
-       <p><b>По сравнению с проектом СЗЗ 2019 г.:</b> было ${ruN(c.n19, 'источник', 'источника', 'источников')} и ${nf(c.ty19, 1)} т/год, стало ${c.n25} и ${nf(c.ty25, 1)} т/год (+${nf((c.ty25 / c.ty19 - 1) * 100, 0)} %). Сотрудник3 — ${c.new.length}, изменились — ${c.changed.length}, не вошли в инвентаризацию 2025 г. — ${c.gone.length}.</p>
-       <details class="info"><summary>Сотрудник3 источники (${c.new.length})</summary><div class="camlist">${c.new.map(id=>{ const x = ND.sources.find(o=>o.id === id); return `<button type="button" data-szz="i25:${id}"><b>${id}</b>${esc(x.outlet)} · ${esc(x.shop)}</button>`; }).join('')}</div></details>
+       <p><b>По сравнению с проектом СЗЗ 2019 г.:</b> было ${ruN(c.n19, 'источник', 'источника', 'источников')} и ${nf(c.ty19, 1)} т/год, стало ${c.n25} и ${nf(c.ty25, 1)} т/год (+${nf((c.ty25 / c.ty19 - 1) * 100, 0)} %). Сотрудник2 — ${c.new.length}, изменились — ${c.changed.length}, не вошли в инвентаризацию 2025 г. — ${c.gone.length}.</p>
+       <details class="info"><summary>Сотрудник2 источники (${c.new.length})</summary><div class="camlist">${c.new.map(id=>{ const x = ND.sources.find(o=>o.id === id); return `<button type="button" data-szz="i25:${id}"><b>${id}</b>${esc(x.outlet)} · ${esc(x.shop)}</button>`; }).join('')}</div></details>
        <details class="info"><summary>Нет в 2025 г. (${ND.gone.length})</summary><div class="camlist">${ND.gone.map(g=>`<button type="button" data-szz="isa:${g.id}"><b>${g.id}</b>${esc(g.outlet)} · ${esc(g.shop)}, ${fg(g.ty)} т/год</button>`).join('')}</div><p class="note">Откроется источник из проекта СЗЗ 2019 г.</p></details>
-       <p><b>Сотрудник17 на расчётных точках, доли ПДК</b> (промплощадка № 1)</p><table class="inv szzt"><tr><th>Где</th><th>вещество</th><th>группа суммации</th></tr>${mxs('szz', 'граница СЗЗ')}${mxs('zhil', 'жилая зона')}${mxs('park', 'парк')}${mxs('prom', 'забор предприятия')}</table>
+       <p><b>Сотрудник10 на расчётных точках, доли ПДК</b> (промплощадка № 1)</p><table class="inv szzt"><tr><th>Где</th><th>вещество</th><th>группа суммации</th></tr>${mxs('szz', 'граница СЗЗ')}${mxs('zhil', 'жилая зона')}${mxs('park', 'парк')}${mxs('prom', 'забор предприятия')}</table>
        <p>${esc(s.result)}</p>
        <p><b>Нормативы допустимых выбросов гальванического цеха на 2026–2032 гг.</b></p><table class="inv szzt"><tr><th>Вещество</th><th>класс</th><th>г/с</th><th>т/год</th></tr>${ND.norms.map(([c, n, kl, gs, ty])=>`<tr><td><span class="mono">${c}</span> ${esc(n)}</td><td>${kl}</td><td class="mono">${fg(gs)}</td><td class="mono">${fg(ty)}</td></tr>`).join('')}<tr><td><b>Итого</b></td><td></td><td></td><td class="mono"><b>0,519</b></td></tr></table>
        <p><b>СЗЗ и окружение.</b> ${esc(s.szz)} ${esc(s.zone)}</p>
@@ -3854,7 +3892,7 @@ function areaColors(){
 /* ===================== LABELS ===================== */
 const labelsEl = $('#labels');
 const rulLabels = [];
-const SHORT={b37n:'Мат. склад, 2 эт.',b43:'Цех металлоизделий',b38:'Мебельпромплюс',b30:'Гараж',b26:'Гальваника',b40:'Трубопрокатный стан',b37:'Мягкая мебель',b35:'Столярный цех',b22:'Имя2 мебель',b25:'Порошковая покраска',b31:'Механический цех',bProd:'Производственный цех',b29:'Участок операторских кресел',b18:'Цех поролона',b10:'Админ. здание',b45:'Склад',b15:'КПП',chapel:'Часовня',nSklad:'Склад №1',sklad2:'Склад №2 (2-й этап)',nGef:'Котельная «Гефест»',b57:'ТП-1',tp2:'ТП-2',tp3:'ТП-3',tr1:'Трансформатор',ws:'Швейный цех'};
+const SHORT={b37n:'Мат. склад, 2 эт.',b43:'Цех металлоизделий',b38:'Мебельпромплюс',b30:'Гараж',b26:'Гальваника',b40:'Трубопрокатный стан',b37:'Мягкая мебель',b35:'Столярный цех',b22:'Офисная мебель',b25:'Порошковая покраска',b31:'Механический цех',bProd:'Производственный цех',b29:'Участок операторских кресел',b18:'Цех поролона',b10:'Админ. здание',b45:'Склад',b15:'КПП',chapel:'Часовня',nSklad:'Склад №1',sklad2:'Склад №2 (2-й этап)',nGef:'Котельная «Гефест»',b57:'ТП-1',tp2:'ТП-2',tp3:'ТП-3',tr1:'Трансформатор',ws:'Швейный цех'};
 if (ND && ND.short) Object.assign(SHORT, ND.short);
 SHORT.dg1 = 'ДГУ 64 кВт';
 const bLab = {};
@@ -4022,7 +4060,7 @@ function goView(name, instant){
 document.querySelectorAll('.views button').forEach(b=>b.addEventListener('click', ()=>{ markPlace(null); setSolo(null); hideAll(); goView(b.dataset.view); }));
 
 // ---------- «К объекту» and «Только здание» ----------
-const PLACES = [['nSklad','Склад №1'],['nGef','Котельная'],['ws','Швейный цех'],['b10','Админ. здание'],['b15','КПП'],['b31','Механический цех'],['b43','Цех металлоизделий'],['b22','Имя2 мебель'],['b57','ТП-1'],['tp2','ТП-2'],['tp3','ТП-3'],['chapel','Часовня'],['__szz','СЗЗ'],['__ndv','Выбросы 2025'],['__site','Весь участок']];
+const PLACES = [['nSklad','Склад №1'],['nGef','Котельная'],['ws','Швейный цех'],['b10','Админ. здание'],['b15','КПП'],['b31','Механический цех'],['b43','Цех металлоизделий'],['b22','Офисная мебель'],['b57','ТП-1'],['tp2','ТП-2'],['tp3','ТП-3'],['chapel','Часовня'],['__szz','СЗЗ'],['__ndv','Выбросы 2025'],['__site','Весь участок']];
 const placesEl = $('#places'), placeBtn = {}, soloBtn = $('#solo');
 let lastPlace = null, soloK = null;
 function markPlace(k){ Object.entries(placeBtn).forEach(([key,b])=>b.classList.toggle('on', key===k)); }
@@ -4060,14 +4098,14 @@ soloBtn.addEventListener('click', ()=>{
 
 /* ===================== INFO TEXTS ===================== */
 const bname = k => { const b = S.buildings.find(o=>o.k===k); return b ? b.name : 'Территория'; };
-const mapLinks = (la,lo) => `<div class="links"><a href="https://yandex.ru/maps/?ll=${lo},${la}&z=19&l=sat&pt=${lo},${la},pm2rdm" target="_blank" rel="noopener">Сотрудник13 Карты</a><a href="https://www.google.com/maps/search/?api=1&query=${la},${lo}" target="_blank" rel="noopener">Google Карты</a></div>`;
+const mapLinks = (la,lo) => `<div class="links"><a href="https://yandex.ru/maps/?ll=${lo},${la}&z=19&l=sat&pt=${lo},${la},pm2rdm" target="_blank" rel="noopener">Яндекс Карты</a><a href="https://www.google.com/maps/search/?api=1&query=${la},${lo}" target="_blank" rel="noopener">Google Карты</a></div>`;
 function ll(x,y){const a=S.aff.ll;return [a[0][0]*x+a[0][1]*y+a[0][2],a[1][0]*x+a[1][1]*y+a[1][2]]}
 function ms(x,y){const a=S.aff.ms;return [a[0][0]*x+a[0][1]*y+a[0][2],a[1][0]*x+a[1][1]*y+a[1][2]]}
 function plen(pts){let L=0;for(let k=0;k+1<pts.length;k++)L+=Math.hypot(pts[k+1][0]-pts[k][0],pts[k+1][1]-pts[k][1]);return L}
 function wsPower(){const p=S.proj.power;return `<table class="inv">
  <tr><td>Установленная мощность</td><td>${nf(p['Ру'],2)} кВт</td></tr><tr><td>Расчётная мощность</td><td>${nf(p['Рр'],2)} кВт</td></tr>
  <tr><td>Расчётный ток</td><td>${nf(p.Ip,1)} А</td></tr><tr><td>cos φ</td><td>${nf(p.cos,2)}</td></tr>
- <tr><td>Годовое потребление</td><td>${nf(p.year,1)} тыс. кВт·ч</td></tr><tr><td>Сотрудник17 по ТУ №1 от 05.06.2023</td><td>${nf(p.tu_max,0)} кВт</td></tr></table>
+ <tr><td>Годовое потребление</td><td>${nf(p.year,1)} тыс. кВт·ч</td></tr><tr><td>Сотрудник10 по ТУ №1 от 05.06.2023</td><td>${nf(p.tu_max,0)} кВт</td></tr></table>
  <p>Питание 0,4 кВ от РУ-0,4 кВ существующей ТП 10/0,4 кВ кабелем ${esc(p.cable)}. Какая именно ТП, в проекте не сказано.</p>`}
 function srcText(b){ return b.src==='egrn'?'выписка ЕГРН от 01.11.2024 (технический план 2016 г.): 12 точек контура в МСК-62, точность 0,1 м; деление на части — по топосъёмке 2016 г.':b.src==='topo'?'топосъёмка 2016 г., подтверждён генпланом 03.26':b.src==='gp'?'генплан 26/08-РАВП-ПЗУ (03.26)':b.src==='proj'?(b.k==='ws'?'проект 75/23, место по контуру цеха на генплане 03.26':'проект 19/221 (размеры из АР)'):b.src==='tp'?'технический план 03.02.2021, точность 0,1 м':b.src==='proj2'?'проект 19/221, второй этап (на генплане 03.26 нет)':'по схеме камер, условно'; }
 /* literas, official names and areas from the property list of ЗАО «Жилпромсервис» (21.10.2026) */
@@ -4115,7 +4153,7 @@ function infoBuilding(b){
   return d;
 }
 // the warehouse: one row with today's stock from 1С, a tap opens «Склад» (22.10.2026); the numbers are put in by gen_app.py
-let STOCK = {"qty": 6592, "rub": 22397796, "d_day": -59, "d_month": -854, "date": "2026-10-27", "wh": "Рязань"}; const STOCK_BLD = 'nSklad';
+let STOCK = {"qty": 6592, "rub": 900000010, "d_day": -59, "d_month": -854, "date": "2026-10-27", "wh": "Рязань"}; const STOCK_BLD = 'nSklad';
 // 27.10.2026: fresher stock from the hosting (assets/live.js → st/ls.bin), when it is not older than the build's
 // 30.10.2026, пользователь: «почему склад за 27/10 на плане?» — событие t14live приходило раньше, чем загружалась модель (её код ждёт библиотеки),
 // и карточка склада оставалась со сборки. Теперь данные хостинга берутся и по событию, и напрямую (T14Live.load() отдаёт тот же ответ)
@@ -4242,9 +4280,18 @@ cardGo.addEventListener('click', ()=>{
   const bb = new THREE.Box3().setFromObject(lastPickObj), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
   focusOn(c, Math.min(40, Math.max(3, Math.max(sz.x, sz.z, sz.y*0.6)*0.6)));
 });
-function highlight(k){
-  for (const key in bMeshes){ const m = bMeshes[key]; if (!m || !m.material) continue;
-    (Array.isArray(m.material) ? m.material : [m.material]).forEach(x=>{ if (x.emissive) x.emissive.setHex(key === k ? 0x3a1d00 : 0x000000); }); }
+// 09.12.2026 (ревью no-func-assign): batch_part.js оборачивает подсветку через hlHook/camHook, а не переопределением объявлений
+var hlHook, camHook;
+// 09.12.2026 (ревью п. 1, CSP без 'unsafe-inline'): вместо onerror="…" у фото карточки — общий обработчик (ошибки картинок не всплывают — ловим на погружении)
+document.addEventListener('error', e => { const t = e.target; if (t && t.tagName === 'IMG' && t.hasAttribute('data-hide-err') && t.parentNode) t.parentNode.hidden = true; }, true);
+function highlight(k){ return hlHook ? hlHook.apply(this, arguments) : highlightRaw.apply(this, arguments); }
+// 10.12.2026 (ревью P4-26): у подробных моделей (админкорпус, пристройка, часовня, ферма, ТП по фото) в bMeshes — группа без своего материала:
+//   её обходим целиком. Сначала гасим все, потом зажигаем выбранное (общие материалы подробной модели не гасятся соседом по порядку обхода).
+function hlMats(m){ const r = []; const add = o=>{ if (o.material && !o.isLineSegments) (Array.isArray(o.material) ? o.material : [o.material]).forEach(x=>{ if (x && x.emissive) r.push(x); }); };
+  if (m.material) add(m); else m.traverse(add); return r; }
+function highlightRaw(k){
+  for (const key in bMeshes){ const m = bMeshes[key]; if (m && key !== k) hlMats(m).forEach(x=>x.emissive.setHex(0x000000)); }
+  const m = bMeshes[k]; if (m) hlMats(m).forEach(x=>x.emissive.setHex(0x3a1d00));
 }
 const kindName = b => b.kind==='dg' ? 'Дизельный генератор' : b.kind==='tp'||b.kind==='tr' ? 'Подстанция' : b.kind==='stage2' ? 'Проект, не построен' : b.kind==='canopy' ? 'Навес' : b.kind==='chimney' ? 'Сооружение' : b.kind==='porch' ? 'Крыльцо' : 'Здание';
 
@@ -4362,7 +4409,7 @@ function objAct(a, btn){
   if (a === 'reset'){ if (btn.dataset.sure !== '1'){ btn.dataset.sure = '1'; btn.textContent = 'Точно вернуть?'; return; } E.reset(id, `«${eb.name}»: как в документах`); TE = {}; objCard(); }
   if (a === 'plan'){
     if (sel.ek === 'ws'){ wsView(!wsInside); objCard(); return; }
-    if (planOn.has(sel.ek)) planOn.delete(sel.ek); else planOn.add(sel.ek); rebuildEdited();
+    if (planOn.has(sel.ek)) planOn.delete(sel.ek); else planOn.add(sel.ek); rebuildFreeGpu();
     if (planOn.has(sel.ek)){ const c = bCenter(sel.ek, 0); flyTo(c.clone().add(new THREE.Vector3(0, bRadius(sel.ek)*2.6, bRadius(sel.ek)*0.9)), c, 800); }
     objCard();
   }
@@ -4461,8 +4508,8 @@ function camInfo(c){
     <dt>Обзор</dt><dd>${lensText(c)}, ${Math.round(c.fov)}° по горизонтали, на ${DIRW[pt16(c.az)]} (${Math.round(c.az)}°), наклон ${Math.round(c.tilt)}°, высота ${fm(c.hr)} м</dd>
     ${c.orig ? `<dt>На схеме</dt><dd class="mono">${esc(c.orig)}</dd>` : ''}</dl>`;
   if (c.note2) d = `<p class="warn">Заметка: ${esc(c.note2)}</p>` + d;
-  if (c.photo) d = `<button type="button" class="photo" data-photo-open title="Открыть фото"><img src="${esc(photoSrc(c))}" alt="Фото с места: ${esc(c.name)}" loading="lazy" onerror="this.parentNode.hidden=true"></button>` + d;
-  if (c.src2026) d += '<p>' + ({'новая':'Новая камера на схеме видеокамер от 24.09.2026 (А. Сотрудник7); на схеме 2023 г. её не было.', 'перенесена':'На схеме от 24.09.2026 камера нарисована в другом месте, чем на схеме 2023 г.; место перенесено' + (c.was_pos ? '' : '') + '.',
+  if (c.photo) d = `<button type="button" class="photo" data-photo-open title="Открыть фото"><img src="${esc(photoSrc(c))}" alt="Фото с места: ${esc(c.name)}" loading="lazy" data-hide-err></button>` + d;
+  if (c.src2026) d += '<p>' + ({'новая':'Новая камера на схеме видеокамер от 24.09.2026 (А. Сотрудник20); на схеме 2023 г. её не было.', 'перенесена':'На схеме от 24.09.2026 камера нарисована в другом месте, чем на схеме 2023 г.; место перенесено' + (c.was_pos ? '' : '') + '.',
     'переименована':'На схеме от 24.09.2026 камера подписана по-новому' + (c.was ? ' (было «' + esc(c.was) + '»)' : '') + '.', 'новый IP':'На схеме от 24.09.2026 у камеры новый сетевой адрес.'}[c.src2026] || '') + '</p>';
   if (c.approx) d += '<p>Место по схеме условное: схема не в масштабе, а точка выходила за ограждение или здание вне съёмки.</p>';
   if (c.dup) d += '<p>На схеме у этой камеры тот же сетевой адрес, что у камеры ' + esc(typeof c.dup === 'string' ? c.dup : 'с другим номером') + '. Стоит проверить.</p>';
@@ -4705,7 +4752,7 @@ function modeClick(){
     const nmb = S.ncams.reduce((m,c)=>Math.max(m, Number((String(c.name).match(/^Камера (\d+)$/)||[])[1]||0)), 0) + 1;
     const key = 'n:' + Date.now().toString(36);
     Object.assign(rec, {name:'Камера ' + nmb, tilt:25, fov:100, lens:'2.8', range:15, x0:rec.x, y0:rec.y});
-    setMode(null); E.put(key, rec, 'Новая камера'); rebuildEdited(); LIST.build(); selectCam(key, false);
+    setMode(null); E.put(key, rec, 'Новая камера'); rebuildFreeGpu(); LIST.build(); selectCam(key, false);
   } else {
     const c = camByKey(sel.key), g = camObjs[c.key].g, d = h.point.clone().sub(g.p), hz = Math.hypot(d.x, d.z);
     const p = {range:Math.max(c.range, round2(Math.min(120, d.length()*1.15)))};
@@ -4866,7 +4913,7 @@ const LIST = {
     cams.filter(c=>!c.isNew).forEach(c=>{ const h = c.host ? bname(c.host) : 'Территория'; (byHost[h] = byHost[h] || []).push(c); });
     const nc = cams.filter(c=>c.isNew);
     let body = Object.keys(byHost).sort((a,b)=>a.localeCompare(b,'ru')).map(h=>sec('h:' + h, esc(h), byHost[h].length, `<ul>${sortCams(byHost[h]).map(c=>row(c)).join('')}</ul>`, false, 'grp')).join('');
-    if (nc.length) body += sec('h:new', 'Сотрудник3 камеры', nc.length, `<ul>${nc.map(c=>row(c)).join('')}</ul>`, true, 'grp');
+    if (nc.length) body += sec('h:new', 'Сотрудник2 камеры', nc.length, `<ul>${nc.map(c=>row(c)).join('')}</ul>`, true, 'grp');
     if (cams.length) parts.push(sec('cams', '<i class="camdot"></i>Камеры', q ? cams.length : CAMS.length, body || '', false, 'sec cams'));
     if (!parts.length) parts.push('<p class="none">Ничего не найдено</p>');
     parts.push('<button type="button" class="btn primary addcam" id="addCam">+ Добавить камеру</button>');
@@ -5063,7 +5110,7 @@ const TABLE = (()=>{
     ['Широта, долгота', 'Используются, только если X и Y пустые.'],
     ['Скрыта', '«да» — скрыть камеру на сайте, «нет» — показать.'],
     ['Только для чтения', 'Здание, Крепление, Сторона, Отметки, На схеме — сайт заполняет их сам, при загрузке они не читаются.'],
-    ['Форматы', 'Excel (.xlsx) или CSV с разделителем «;» или «,» — в кодировке UTF-8 или Windows-1251.']];
+    ['Форматы', 'Excel (.xlsx) или CSV с разделителем «;» или «,» — в сотрудник1 UTF-8 или Windows-1251.']];
   const lensNum = c => c.lens && c.lens !== 'x' && isFinite(Number(c.lens)) ? Number(c.lens) : 'свой';
   function camRow(c){
     const g = camObjs[c.key] ? camObjs[c.key].g : camGeo(c), [la, lo] = ll(c.x, c.y), [X, Y] = ms(c.x, c.y);
@@ -5347,7 +5394,16 @@ setTimeout(hideHint, 9000); controls.addEventListener('start', ()=>{ tween = nul
 
 /* ---------- edits → model ---------- */
 let rebuildRaf = 0;
-function scheduleRebuild(){ if (rebuildRaf) return; rebuildRaf = requestAnimationFrame(()=>{ rebuildRaf = 0; rebuildEdited(); if (sel && sel.kind === 'obj') highlight(sel.k); render(); if (!dragging) LIST.build(); }); }
+// 10.12.2026 (ревью P4-6): пересборка на каждый кадр перетаскивания убирает старые объекты через clear()/remove() без dispose — видеопамять росла
+//   с каждым шагом. После пересборки освобождаем геометрию, которой больше нет в сцене (общую, ещё используемую, не трогаем; материалы общие — не трогаем),
+//   и чистим список кликабельных от деталей убранных групп.
+function rebuildFreeGpu(){
+  const was = new Set(); scene.traverse(o=>{ if (o.geometry) was.add(o.geometry); });
+  rebuildEdited();
+  scene.traverse(o=>{ if (o.geometry) was.delete(o.geometry); });
+  was.forEach(g=>g.dispose()); pickPrune();
+}
+function scheduleRebuild(){ if (rebuildRaf) return; rebuildRaf = requestAnimationFrame(()=>{ rebuildRaf = 0; rebuildFreeGpu(); if (sel && sel.kind === 'obj') highlight(sel.k); render(); if (!dragging) LIST.build(); }); }
 E.on((why)=>{
   if (why === 'local' || why === 'undo' || why === 'reset' || why === 'import' || why === 'storage'){
     if (sel && sel.kind === 'obj'){ if (!E.previewing('b:'+sel.ek)) TE = savedRec('b:'+sel.ek); if (why !== 'local') cardEdit.dataset.for = ''; }
@@ -5370,6 +5426,8 @@ if (window.ResizeObserver) new ResizeObserver(resize).observe(app);
 function setSky(){ if (window.__t14skyTheme && window.__t14skyTheme()) return; scene.background = new THREE.Color(cssv('--scene') || '#dbe5e9'); }
 { const mq = matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', setSky); else if (mq.addListener) mq.addListener(setSky); }
 canvas.addEventListener('webglcontextlost', e=>{ e.preventDefault(); fail('Телефону не хватило памяти для 3D. Закройте другие вкладки и обновите страницу.'); started = false; }, false);
+// 10.12.2026 (аудит): iPhone возвращает 3D после сворачивания (контекст восстановлен) — убрать «не хватило памяти» и перерисовать, без перезагрузки страницы
+canvas.addEventListener('webglcontextrestored', ()=>{ const er = app.querySelector('.err'); if (er && /не хватило памяти/.test(er.textContent)) er.remove(); started = true; renderer.shadowMap.needsUpdate = true; try { kick(1500); } catch(_){} }, false);
 new MutationObserver(setSky).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
 
 initCams(); initAttached(); applyEditsData();
@@ -5429,7 +5487,7 @@ function frame(now){
 requestAnimationFrame(frame);
 started = true;
 { const bt = document.getElementById('boot'); if (bt) bt.remove(); }
-window.__t14 = {open:(k, f)=>openSZZ(k, f), rebuild:()=>rebuildEdited(), n:()=>({i25:gI25.children.length, r25:gR25.children.length, isa:lay.isa, isa25:lay.isa25, rt25:lay.rt25}), scene, renderer, S, E, CAMS:()=>CAMS, camObjs, selectObj, selectCam, enterCamView, exitCamView, goView, camera, controls, startPlace, sceneHit, setRay, modeClick, zat, gy, V, CX, CY,
+window.__t14 = {open:(k, f)=>openSZZ(k, f), rebuild:()=>rebuildFreeGpu(), n:()=>({i25:gI25.children.length, r25:gR25.children.length, isa:lay.isa, isa25:lay.isa25, rt25:lay.rt25}), scene, renderer, S, E, CAMS:()=>CAMS, camObjs, selectObj, selectCam, enterCamView, exitCamView, goView, camera, controls, startPlace, sceneHit, setRay, modeClick, zat, gy, V, CX, CY,
   TABLE, setLayer, blind:()=>blindStat, rulerAdd, rulerToggle, raysSee, areaOf, chipOn, lay};
 
 /* ===================== HEATING: is the boiler power enough? (chip «Отопление») =====================
@@ -5496,10 +5554,10 @@ function heatBox(b){
   const g = heatGroupOf(b.k); if (!g) return '';
   const r0 = g.inst - g.need0, r1 = g.inst - g.need1, res = heatRes(g), col = heatHex(g);
   const verdict = !g.inst ? 'источник тепла не указан' : res >= 0 ? `мощности хватает, запас ${nf(res, 0)} кВт` : `мощности не хватает: ${nf(-res, 0)} кВт`;
-  const units = g.units.map(u => `${u.n > 1 ? u.n + ' × ' : ''}${u.m}${u.z ? ' (ИЗАВ ' + u.z + ')' : ' (список А. В. Сотрудник7)'}`).join(', ');
+  const units = g.units.map(u => `${u.n > 1 ? u.n + ' × ' : ''}${u.m}${u.z ? ' (ИЗАВ ' + u.z + ')' : ' (список А. В. Сотрудник20)'}`).join(', ');
   const bl = g.b.map(k => { const x = S.buildings.find(o => o.k === k); return x ? (SHORT[k] || x.name) : null; }).filter(Boolean).join(', ');
   return `<details class="info heatsec"${chipOn.heatbal ? ' open' : ''} style="--hc:${col}"><summary>Отопление: ${esc(verdict)}</summary>
-    <dl class="kv"><dt>Котельная греет</dt><dd>${esc(bl)}</dd><dt>Что стоит</dt><dd>${esc(units || g.src)} — ${nf(g.inst, 0)} кВт</dd>${g.kotly ? `<dt>Котлы по списку А. В. Сотрудник7 (06.11.2026)</dt><dd>${esc(g.kotly)}</dd>` : ''}
+    <dl class="kv"><dt>Котельная греет</dt><dd>${esc(bl)}</dd><dt>Что стоит</dt><dd>${esc(units || g.src)} — ${nf(g.inst, 0)} кВт</dd>${g.kotly ? `<dt>Котлы по списку А. В. Сотрудник20 (06.11.2026)</dt><dd>${esc(g.kotly)}</dd>` : ''}
     <dt>Нужно при ${String(H.tout).replace('-', '−')} °C</dt><dd>${nf(g.need0, 0)} кВт без вытяжек, ${nf(g.need1, 0)} кВт с вытяжками</dd>
     <dt>Запас</dt><dd>${heatKw(r0)} без вытяжек, ${heatKw(r1)} с вытяжками</dd>
     ${g.gas ? `<dt>По расходу газа</dt><dd>≈ ${nf(g.gas, 0)} кВт в мороз (годовой расход из инвентаризации, пересчитанный на ${String(H.tout).replace('-', '−')} °C)</dd>` : ''}
@@ -5695,7 +5753,7 @@ function orgInfo(u){
   if (u.kind === 'drivers') return {k:'Гараж', t:ORG.gsm ? `Машины и техника · ${ORG.gsm.cars.length}` : `Водители · ${ORG.drivers.length} машин`, d:orgDrivers()};
   const it = u.it;
   if (it.kind === 'room') return orgRoomCard(it, u.fl);
-  const T = {stair:['Лестница', it.name === 'Запасная лестница' ? 'Запасная лестница в торце здания (по доске).' : 'Отчество42 лестница у входа (по доске).'],
+  const T = {stair:['Лестница', it.name === 'Запасная лестница' ? 'Запасная лестница в торце здания (по доске).' : 'Отчество40 лестница у входа (по доске).'],
              meet:['Переговорная', 'Переговорная комната (по доске).'], wc:['Туалет', 'Женский и мужской (по доске).'],
              other:['Помещение', 'На доске это место не подписано: здесь может быть подсобное помещение, холл или кабинет без сотрудников в списке.']}[it.kind] || [it.name, ''];
   return {k:`${u.fl} этаж`, t:T[0], d:`<p>${esc(T[1])}</p><p class="note">${esc(ORG.note)}</p>`};
@@ -5847,6 +5905,14 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
     v2d.addEventListener('click', ()=>{ location.href = 'plan.html'; }); views.appendChild(v2d);
   }
   [tTop, tSide].forEach(b=>{ if (b) b.hidden = true; });
+  // 10.12.2026, Т. В. (опрос): «Красивый вид» — вся площадка с запечённым светом и временем суток (t/b3d/index.html, там «Назад» — сюда).
+  //   Ссылка того же сайта без target: на iPhone с иконки переход остаётся в приложении. Адрес — index.html: сервис-воркер отдаёт t/b3d/ только так.
+  if (!window.__T14_FILE){
+    const bg = document.createElement('div'); bg.className = 'igroup ibeauty'; bg.style.marginTop = '16px';
+    const bv = irow('a', svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>'), '#ff9500', 'Красивый вид');
+    bv.href = 't/b3d/index.html'; bv.id = 'beautyLink'; bg.appendChild(bv); sv.appendChild(bg);
+    const bf = document.createElement('p'); bf.className = 'ifoot'; bf.textContent = 'Вся площадка с мягким светом и временем суток, окошки с данными — по нажатию на здание. Открывается дольше обычного вида.'; sv.appendChild(bf);
+  }
   sv.append(h4('К объекту'), places);
   const solo = places.querySelector('#solo');   // the sheet is not in the page yet: look inside it
   if (solo){
@@ -6667,7 +6733,7 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
     cardK.textContent = [kindName(b), lit, ar ? (ar.free ? ar.name : 'участок ' + ar.n) : ''].filter(Boolean).join(' · ');
     let sum = '';
     if (ar) sum = [ar.free ? '' : (ar.blocks || []).join(', '), (ar.approx ? '≈\u00a0' : '') + ar.staff + '\u00a0чел.', ar.night ? 'работает и\u00a0ночью' : ''].filter(Boolean).join('\u00a0· ');
-    else if (floorsEl) sum = `Имя2: ${b.floors || 3} ${plural(b.floors || 3, 'этаж', 'этажа', 'этажей')}, ${nStaff} ${plural(nStaff, 'сотрудник', 'сотрудника', 'сотрудников')}.`;
+    else if (floorsEl) sum = `Офис: ${b.floors || 3} ${plural(b.floors || 3, 'этаж', 'этажа', 'этажей')}, ${nStaff} ${plural(nStaff, 'сотрудник', 'сотрудника', 'сотрудников')}.`;
     else if (paras.length) sum = short(paras[0].textContent.split(/\.\s/)[0].replace(/\.$/, '') + '.', 110);
 
     const peopleT = floorsEl ? 'Этажи' : (ar || drvEl) ? 'Люди' : camsEl ? 'Камеры' : '';
@@ -6777,7 +6843,7 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
         `<div class="cc-bars">${s.balance.slice().sort((a, b) => b[2] - a[2]).map(x => `<div><span>${esc((t => t.charAt(0).toUpperCase() + t.slice(1))(x[0].replace(/^[А-ЯA-Z]+-\d+ — /, '')))}</span><em>${nf(x[2], 1)} %</em><i style="width:${(x[2] / mx * 100).toFixed(1)}%"></i></div>`).join('')}</div>`); })() : null;
     const banSec = banP ? section('shield', '#af52de', 'Что нельзя в зоне', '', null, [banP]) : null;
     const decSec = section('doc', '#30b0c7', 'Решение', dec ? dec[2] : '', null, null, `<p>${esc(s.decision || '')}</p>`);
-    const projSec = section('note', '#636366', 'Проект', '2019', null, null, rowsHTML([['Проект', s.title], ['Разработчик', s.dev], ['Карта границ', s.cad], ['Класс', s.cls], ['Разрешения', s.permits], ['Сотрудник92 по ПЗЗ', s.zone]]));
+    const projSec = section('note', '#636366', 'Проект', '2019', null, null, rowsHTML([['Проект', s.title], ['Разработчик', s.dev], ['Карта границ', s.cad], ['Класс', s.cls], ['Разрешения', s.permits], ['Зона по ПЗЗ', s.zone]]));
     const monSec = section('calendar', '#ff3b30', 'Натурные исследования', deadline ? 'срок ' + deadline : '', noRes ? 'bad' : null, null, `<p>${esc(s.monitor || '')}</p>${s.deadline ? `<p class="warn">${esc(s.deadline)}</p>` : ''}`);
     const notesSec = notesEl ? fromDetails(notesEl, 'note', '#8e8e93', 'Замечания к проекту', String((SZ.notes || []).length)) : null;
 
@@ -6816,8 +6882,8 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
 
 /* «Фабрика»: время суток и погода на площадке (23.10.2026, просьба «поставь на план актуальное время суток и погоду»).
    Солнце — по формулам NOAA для Поляны, ул. Терехина, 14 (54,7223 с. ш., 39,8346 в. д.); время — московское.
-   Сотрудник29 — MET Norway (api.met.no, данные CC BY 4.0), раз в 15 минут; последняя сводка хранится на устройстве (до 3 часов).
-   На techfabrikant.ru — Сотрудник13 Сотрудник29 через wx/f.php (там же — предупреждения). 26.10.2026 (пользователь): предупреждения только о грозе,
+   Погода — MET Norway (api.met.no, данные CC BY 4.0), раз в 15 минут; последняя сводка хранится на устройстве (до 3 часов).
+   На techfabrikant.ru — Яндекс Погода через wx/f.php (там же — предупреждения). 26.10.2026 (пользователь): предупреждения только о грозе,
    сильном снегопаде, шторме и урагане в ближайшие 24 часа — баннер вверху, метка на кнопке погоды; Гидрометцентр и OpenWeatherMap не показываем.
    window.T14SKY: state(), on(fn), mode() 'now' | 'day', setMode(m), mount('left' | 'right'), has3d.
    Один и тот же текст: внутри модели (index.html) и отдельным файлом assets/sky.js на странице плана. */
@@ -6881,7 +6947,7 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
   }
   // 26.10.2026 (пользователь): предупреждения — ТОЛЬКО гроза, сильный снегопад (снег/снегопад ≥ 7 мм за 12 ч), шторм (порывы ≥ 20 м/с),
   // ураган (порывы ≥ 33 м/с) в ближайшие 24 часа. Обычно их считает сервер (wx/f.php → alerts) — тогда сайт и боты пишут одно и то же;
-  // здесь — тот же расчёт на случай, когда сервера нет. rows: [t (мс), темп., ветер, символ, осадки мм, часов, порыв, условие Сотрудник13]
+  // здесь — тот же расчёт на случай, когда сервера нет. rows: [t (мс), темп., ветер, символ, осадки мм, часов, порыв, условие Яндекса]
   function dmhm(t){ var d = new Date(t + 3 * 3600e3); return ('0' + d.getUTCDate()).slice(-2) + '.' + ('0' + (d.getUTCMonth() + 1)).slice(-2); }
   function span(t0, t1){ return dmhm(t0) + ' с ' + hm(new Date(t0)) + ' до ' + (dmhm(t1 + 36e5) !== dmhm(t0) ? dmhm(t1 + 36e5) + ' ' : '') + hm(new Date(t1 + 36e5)) + ' МСК'; }
   function alerts(rows){
@@ -6952,9 +7018,9 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
   function load(){
     if (busy || (wxGot && Date.now() - wxGot < 14 * 6e4)) return; busy = true;
     var ctl = window.AbortController ? new AbortController() : null, to = setTimeout(function(){ if (ctl) ctl.abort(); }, 12000);
-    // 26.10.2026 (пользователь): погода на сайте — Сотрудник13 Сотрудник29; wx/f.php на хостинге (кэш 50 мин, ключ на сервере), MET — только если Сотрудник13 не ответил
+    // 26.10.2026 (пользователь): погода на сайте — Яндекс Погода; wx/f.php на хостинге (кэш 50 мин, ключ на сервере), MET — только если Яндекс не ответил
     // 03.11.2026, Т. В.: «куда делась погода? Была, потом исчезла» — на хостинге при сбое wx/f.php погода пропадала совсем: запасного пути не было.
-    // Теперь: Сотрудник13 (wx/f.php, 20 с) → MET Norway напрямую → последняя удачная сводка с телефона (до 12 ч) → прогноз из сборки.
+    // Теперь: Яндекс (wx/f.php, 20 с) → MET Norway напрямую → последняя удачная сводка с телефона (до 12 ч) → прогноз из сборки.
     if (/(^|\.)techfabrikant\.ru$/.test(location.hostname)) {
       clearTimeout(to); var ctl2 = window.AbortController ? new AbortController() : null, to2 = setTimeout(function(){ if (ctl2) ctl2.abort(); }, 20000);
       var good = function(w){ wx = w; wxGot = Date.now(); wxErr = ''; ls(K_WX, JSON.stringify({ w: w, got: wxGot })); };
@@ -7050,7 +7116,7 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
   }
   function close(){ if (win) { win.remove(); win = null; } if (pill) pill.setAttribute('aria-expanded', 'false'); }
   function open(){
-    close(); win = document.createElement('div'); win.className = 't14skyw ' + side; win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', 'Сотрудник29 на площадке');
+    close(); win = document.createElement('div'); win.className = 't14skyw ' + side; win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', 'Погода на площадке');
     // 29.10.2026 (прогон «нажать всё»): у окна погоды не было кнопки «Закрыть» и оно не закрывалось по Esc — кнопка × сверху, Esc закрывает
     win.addEventListener('click', function(e){ e.stopPropagation(); if (e.target.closest && e.target.closest('.skyx')) { close(); return; } var b = e.target.closest && e.target.closest('button[data-m]'); if (b) setMode(b.getAttribute('data-m')); });
     document.body.appendChild(win); fill(state()); load();
@@ -7083,9 +7149,9 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
           return '<tr><td>' + hm(new Date(r[0])) + '</td><td class="t">' + deg(r[1]) + '</td><td>' + esc(p.text || '') + (r[3] >= 0.1 ? ', ' + num1(r[3]) + ' мм' : '') + '</td><td class="wd">' + (r[4] != null ? Math.round(r[4]) + (r[5] != null && r[5] >= r[4] + 1 ? '–' + Math.round(r[5]) : '') + ' м/с' : '') + '</td></tr>'; }).join('') + '</table></div>';
     }
     var dm = function(iso){ if (isNaN(Date.parse(iso))) return '—'; var d = new Date(Date.parse(iso) + 3 * 3600e3); return ('0' + d.getUTCDate()).slice(-2) + '.' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + ' в ' + hm(new Date(Date.parse(iso))); };
-    var src = w ? (w.label ? 'Сотрудник29: ' + w.label + ', получена в ' + hm(new Date(st.wxGot)) + (st.wxErr ? ' — сейчас ' + st.wxErr : '') : w.baked ? 'Сотрудник29: MET Norway (yr.no) — прогноз от ' + (w.updated ? dm(w.updated) : '—') + '; эта версия сайта не выходит в интернет, прогноз обновляется раз в день'
-                           : 'Сотрудник29: MET Norway (yr.no), получена в ' + hm(new Date(st.wxGot)) + (st.wxErr ? ' — сейчас ' + st.wxErr : ''))
-                : (st.wxErr ? 'Сотрудник29 не загрузилась: ' + st.wxErr + '.' : 'Загружаю погоду…');
+    var src = w ? (w.label ? 'Погода: ' + w.label + ', получена в ' + hm(new Date(st.wxGot)) + (st.wxErr ? ' — сейчас ' + st.wxErr : '') : w.baked ? 'Погода: MET Norway (yr.no) — прогноз от ' + (w.updated ? dm(w.updated) : '—') + '; эта версия сайта не выходит в интернет, прогноз обновляется раз в день'
+                           : 'Погода: MET Norway (yr.no), получена в ' + hm(new Date(st.wxGot)) + (st.wxErr ? ' — сейчас ' + st.wxErr : ''))
+                : (st.wxErr ? 'Погода не загрузилась: ' + st.wxErr + '.' : 'Загружаю погоду…');
     var al = alOf(w), lv = al.reduce(function(a, x){ return Math.max(a, x.lv || 1); }, 0);
     win.innerHTML = '<button type="button" class="skyx" aria-label="Закрыть">×</button><h3>Поляны, ул. Терехина, 14</h3><div class="big">' + svg(iconFor(st)) + '<b>' + (tempOf(st) != null ? deg(tempOf(st)) : st.time) + '</b><span>' + esc(w ? w.text : st.phase) + '</span></div>' +
       (al.length ? '<div class="alerts' + (lv >= 2 ? ' l2' : '') + '"><b>Предупреждение · ближайшие 24 часа</b>' + al.map(function(a){ return '<div>' + esc(a.text) + '</div>'; }).join('') + '</div>' : '') +
@@ -7370,28 +7436,33 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
     st.batches = batches; st.items = items;
   }
   // a pass a few times a second: new or changed layers go «hot» (drawn as before), quiet ones are glued
-  let lastPass = 0;
+  // 10.12.2026 (аудит скорости): в полном покое (давно ни нажатий, ни изменений) проход раз в 2 с, а не 2 раза в секунду — обход ~7 000 объектов
+  //   съедал ~3 % процессора, пока модель просто стоит; после нажатия, правки или изменения слоя — снова каждые 0,5 с
+  let lastPass = 0, lastChange = 0;
   window.__t14batch = function(now, moving){
-    if (now - lastPass < (moving ? 1500 : 500)) return false; lastPass = now;
+    let ku = 0; try { ku = kickUntil; } catch (e) {}
+    const calm = !moving && now - lastChange > 5000 && performance.now() > ku + 2000;
+    if (now - lastPass < (moving ? 1500 : calm ? 2000 : 500)) return false; lastPass = now;
     let did = false, budget = G.size < 3 ? 6 : 3;          // at most two layers glued in one pass: no long freezes
     for (const top of scene.children){
       if (!top.isGroup || SKIP.has(top.name) || !top.visible) continue;
       let st = G.get(top); if (!st){ st = {sig: '', batches: [], hotUntil: 0, items: null}; G.set(top, st); }
       const {list, sig} = collect(top);
       if (list.length < 6) continue;
-      if (sig !== st.sig){ st.sig = sig; if (st.items) { unbatch(top, st); did = true; } st.hotUntil = now + 2000; continue; }
-      if (!st.items && now > st.hotUntil && budget > 0){ build(top, st, list); budget--; did = true; }
+      if (sig !== st.sig){ st.sig = sig; lastChange = now; if (st.items) { unbatch(top, st); did = true; } st.hotUntil = now + 2000; continue; }
+      if (!st.items && now > st.hotUntil && budget > 0){ build(top, st, list); budget--; did = true; lastChange = now; }
+      else if (!st.items) lastChange = now;   // ещё не склеен — проходы почаще
     }
     return did;
   };
   // selecting a building or a camera: its layer is redrawn as before at once (the highlight shows), then glued again with it
-  if (typeof highlight === 'function'){
-    const h0 = highlight;
-    highlight = function(k){ const r = h0.apply(this, arguments); const top = scene.getObjectByName('buildings'), st = top && G.get(top); if (st && st.items){ unbatch(top, st); st.sig = ''; st.hotUntil = performance.now() + 2000; } kick(600); return r; };
+  if (typeof highlightRaw === 'function'){
+    const h0 = highlightRaw;
+    hlHook = function(k){ const r = h0.apply(this, arguments); const top = scene.getObjectByName('buildings'), st = top && G.get(top); if (st && st.items){ unbatch(top, st); st.sig = ''; st.hotUntil = performance.now() + 2000; } kick(600); return r; };
   }
-  if (typeof camVisual === 'function'){
-    const c0 = camVisual;
-    camVisual = function(){ const r = c0.apply(this, arguments); for (const nm of ['cams', 'fov']){ const top = scene.getObjectByName(nm), st = top && G.get(top); if (st && st.items){ unbatch(top, st); st.sig = ''; st.hotUntil = performance.now() + 2000; } } kick(600); return r; };
+  if (typeof camVisualRaw === 'function'){
+    const c0 = camVisualRaw;
+    camHook = function(){ const r = c0.apply(this, arguments); for (const nm of ['cams', 'fov']){ const top = scene.getObjectByName(nm), st = top && G.get(top); if (st && st.items){ unbatch(top, st); st.sig = ''; st.hotUntil = performance.now() + 2000; } } kick(600); return r; };
   }
 
   // ---- 60 frames: the sharpness follows the phone (measured while the model moves) ----
@@ -7455,7 +7526,7 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
   }
   function remember(m){ const r = { m, c: m.color && m.color.isColor ? m.color.clone() : null, e: m.emissive && m.emissive.isColor ? m.emissive.clone() : null }; m.__t14c = r; crec.push(r); }
   const GLASS = m => m.transparent && m.opacity < .7;
-  function upgrade(m){
+  function upgrade0(m){   // 09.12.2026 (ревью no-func-assign): было upgrade, переопределялось ниже; теперь обёртка — своё объявление upgrade
     if (m.isMeshLambertMaterial || m.isMeshPhongMaterial) {
       const s = new THREE.MeshStandardMaterial({ color: m.color, map: m.map || null, vertexColors: m.vertexColors, transparent: m.transparent, opacity: m.opacity,
         side: m.side, depthWrite: m.depthWrite, depthTest: m.depthTest, alphaTest: m.alphaTest, polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor,
@@ -7478,11 +7549,11 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
     if (o.isMesh && out !== list) o.material = many ? out : out[0];
   }
   // общий материал разделяют сотни сеток: новый — один на старый
-  const swap = new Map(), upgrade0 = upgrade;
-  upgrade = function (m) { if (swap.has(m)) return swap.get(m); const u = upgrade0(m); swap.set(m, u);
+  const swap = new Map();
+  function upgrade(m) { if (swap.has(m)) return swap.get(m); const u = upgrade0(m); swap.set(m, u);
     if (u !== m) syncs.push({ o: m, n: u, op: m.opacity, tr: m.transparent, dw: m.depthWrite, dt: m.depthTest, vis: m.visible, side: m.side, ver: m.version,
       c: m.color ? m.color.getHex() : -1, e: m.emissive ? m.emissive.getHex() : -1 });
-    return u; };
+    return u; }
   let lastN = -1, scanT = 0;
   window.__t14pbrPrep = function (top) { const ter = scene.getObjectByName('terrain'), terSet = new Set(); if (ter) ter.traverse(o => terSet.add(o)); top.traverse(o => prep(o, terSet.has(o))); };
   function scan(now){
@@ -7596,7 +7667,7 @@ if (window.__t14) Object.assign(window.__t14, {orgShow, orgOpenRoom, orgRoomMesh
   window.__t14relief = true;
 
   // ---------- шум без швов на плитке: целочисленный хеш, гладкая интерполяция, период = целое число ячеек ----------
-  function hash(i, j, s){ let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+  function hash(i, j, s){ let h = (Math.imul(i, 900000100) + Math.imul(j, 900000101) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
   function vn(u, v, fu, fv, s){
     const x = u * fu, y = v * fv, x0 = Math.floor(x), y0 = Math.floor(y), tx = x - x0, ty = y - y0, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
     const g = (i, j) => hash(((i % fu) + fu) % fu, ((j % fv) + fv) % fv, s);

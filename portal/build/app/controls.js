@@ -124,7 +124,7 @@ class T14Controls {
   _begin(from){                         // (re)start the gesture for the pointers now down
     const P = [...this._pts.values()]; this._goal(); this._over = 0;
     if (P.length === 1){ const p = P[0]; this._g = {n:1, pan:p.pan, lx:p.x, ly:p.y, hist:from && from.hist ? from.hist : [], wait:from ? performance.now() + 180 : 0, two:!!(from && from.two)}; return; }
-    const [a, b] = P; this._g = {n:2, d:Math.hypot(a.x - b.x, a.y - b.y), lx:(a.x + b.x) / 2, ly:(a.y + b.y) / 2, mv:0, hist:[], two:true};
+    const [a, b] = P; this._g = {n:2, d:Math.hypot(a.x - b.x, a.y - b.y), lx:(a.x + b.x) / 2, ly:(a.y + b.y) / 2, an:Math.atan2(b.y - a.y, b.x - a.x), tw:0, twOn:false, mv:0, hist:[], two:true};
   }
   _down(e){
     if (!this.enabled) return;
@@ -156,6 +156,11 @@ class T14Controls {
       g.mv += Math.hypot(mx - g.lx, my - g.ly) + Math.abs(d - g.d);
       const dp = this._panBy(w, g.lx, g.ly, mx, my);
       if (g.d > 0 && d > 0) this._zoomAbout(w, mx, my, g.d / d);
+      // 10.12.2026 (Т. В.: «поворот двумя пальцами»): поворот пальцами вокруг середины между ними — как в картах; включается после ~7°, чтобы щипок не крутил вид
+      const an = Math.atan2(b.y - a.y, b.x - a.x); let da = an - g.an; da = Math.atan2(Math.sin(da), Math.cos(da)); g.an = an;
+      if (!g.twOn){ g.tw += da; if (Math.abs(g.tw) > .12){ g.twOn = true; da = g.tw; } else da = 0; }
+      if (da && d > 40){ const A = this._anchorAt(mx, my); w.th += da; if (A){ const o = w.t.clone().sub(A); o.y = 0; o.applyAxisAngle(this._up, da); w.t.x = A.x + o.x; w.t.z = A.z + o.z; this._clampT(w.t); } }
+      g.mv += Math.abs(da) * d / 2;
       g.d = d; g.lx = mx; g.ly = my; this._rec(0, 0, dp); this._changed = true;
     }
   }

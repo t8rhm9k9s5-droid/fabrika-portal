@@ -130,9 +130,10 @@ async function run() {
   const pulse = read('assets/pulse.js');
   assert.match(pulse, /K\('Исполнений'[^\n]+products\.html#s-catalog/);
   assert.match(pulse, /K\('Брак на складах'[^\n]+stock\.html#brak/);
-  for (const label of ['Отчёты офисов', 'Отчёты сегодня']) {
-    assert.ok(pulse.split('\n').some(s => s.includes("K('" + label + "'") && s.includes("sales.html#s-days-' + td")));
-  }
+  // 02.12.2026: карточку «Отчёты офисов» на главной заменили на «Прошлый месяц» (ссылка на #s-year); «Отчёты сегодня» остаётся
+  assert.ok(pulse.split('\n').some(s => s.includes("K('Отчёты сегодня'") && s.includes("sales.html#s-days-' + td")));
+  assert.ok(pulse.split('\n').some(s => s.includes("K('Прошлый месяц'") && s.includes("sales.html#s-year")));
+  assert.ok(!pulse.split('\n').some(s => s.includes("K('Отчёты офисов'")), 'карточку «Отчёты офисов» убрали 02.12');
   assert.match(read('assets/motion.js'), /Вечерние отчёты офисов[^\n]+sales\.html#s-days-' \+ iso/);
   const sections = read('build/razdel_frag.html');
   assert.ok(sections.includes("['Брак и рекламации на складах', 'stock.html#brak']"));

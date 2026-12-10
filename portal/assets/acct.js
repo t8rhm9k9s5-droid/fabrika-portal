@@ -64,10 +64,65 @@
   function idb() { return new Promise(function (ok, bad) { var r = indexedDB.open('t14', 1); r.onupgradeneeded = function () { r.result.createObjectStore('kv'); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { bad(r.error); }; }); }
   function kvGet(k) { return idb().then(function (db) { return new Promise(function (ok, bad) { var r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = function () { ok(r.result); }; r.onerror = function () { bad(r.error); }; }); }); }
   function kvSet(k, v) { return idb().then(function (db) { return new Promise(function (ok, bad) { var t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = function () { ok(); }; t.onerror = function () { bad(t.error); }; }); }); }
+  // 09.12.2026 (ревью, п. 2): токен личного входа и закрытые кэши (t14.admc, t14.secc.*) больше НЕ лежат в localStorage открытым текстом:
+  //   они в IndexedDB (kv: 'tokx', 'sc:<имя>'), зашифрованы AES-GCM неизвлекаемым ключом устройства (qldk — тот же, что у быстрого входа).
+  //   Копия базы на другом устройстве бесполезна, расширения/скрипты, читающие localStorage, токен не видят. От XSS на самой странице это
+  //   НЕ защищает (чужой скрипт на странице может вызвать те же функции) — от этого защищает CSP без 'unsafe-inline'.
+  //   tok() остаётся синхронным: токен держится в памяти страницы; пока он читается из базы (первые миллисекунды) — tok() отдаёт метку PEND
+  //   (если на устройстве есть вход: метка t14.tokx), а api() сама дожидается настоящего токена. ready — Promise «токен и кэши прочитаны».
+  function kvDel(k) { return idb().then(function (db) { return new Promise(function (ok) { var t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = function () { ok(); }; t.onerror = function () { ok(); }; }); }); }
+  function kvList(pre) { return idb().then(function (db) { return new Promise(function (ok) { var out = [], t = db.transaction('kv'), r = t.objectStore('kv').openCursor();
+    r.onsuccess = function () { var c = r.result; if (!c) return; if (typeof c.key === 'string' && c.key.indexOf(pre) === 0) out.push([c.key, c.value]); c.continue(); }; t.oncomplete = function () { ok(out); }; t.onerror = function () { ok(out); }; }); }); }
+  function kvDelPrefix(pre) { return kvList(pre).then(function (rows) { return Promise.all(rows.map(function (r) { return kvDel(r[0]); })); }); }
+  var PEND = '…tok', TOK = null, SC = {}, WQ = Promise.resolve();
+  function lsGet_(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function tokFlag(on) { try { if (on) localStorage.setItem('t14.tokx', '1'); else localStorage.removeItem('t14.tokx'); } catch (e) { /* */ } }
+  function devSeal(obj, aad) { return qlDev().then(function (k) { return gcm(k, te.encode(JSON.stringify(obj)), aad); }); }
+  function devOpen(buf, aad) { return qlDev().then(function (k) { return ungcm(k, buf, aad); }).then(function (raw) { return JSON.parse(td.decode(raw)); }); }
+  function wq(f) { WQ = WQ.then(f).catch(function () { /* нет базы — останется в памяти страницы */ }); return WQ; }
+  function tokStore(t) { return wq(function () { return t ? devSeal({ t: t }, 'fabrika-tok').then(function (b) { return kvSet('tokx', b); }) : kvDel('tokx'); }); }
+  function scStore(n, v) { return wq(function () { return devSeal(v, 'fabrika-sc:' + n).then(function (b) { return kvSet('sc:' + n, b); }); }); }
+  function scGet(n) { return Object.prototype.hasOwnProperty.call(SC, n) ? SC[n] : null; }
+  function scPut(n, v) { SC[n] = v; return scStore(n, v); }
+  function scDel(n) { delete SC[n]; try { localStorage.removeItem('t14.' + n); } catch (e) { /* */ } return wq(function () { return kvDel('sc:' + n); }); }
+  var READY = (function () {
+    var legacy = lsGet_('t14.tok'), lc = [];
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k === 't14.admc' || (k && k.indexOf('t14.secc.') === 0)) lc.push(k); } } catch (e) { /* */ }
+    if (legacy) { TOK = legacy; tokFlag(true); }   // первый запуск после обновления: перенос из localStorage, токен доступен сразу
+    lc.forEach(function (k) { try { SC[k.slice(4)] = JSON.parse(localStorage.getItem(k)); } catch (e) { /* битый кэш — не переносим */ } });
+    var mig = (legacy || lc.length) ? Promise.all([legacy ? tokStore(legacy) : null].concat(lc.map(function (k) { return SC[k.slice(4)] ? scStore(k.slice(4), SC[k.slice(4)]) : null; })))
+      .then(function () { return kvGet('tokx'); }).then(function (b) {
+        if (legacy && !b) return;   // база не записалась — старое место пока не трогаем (иначе выход из входа при каждом запуске)
+        try { localStorage.removeItem('t14.tok'); lc.forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* */ }
+      }) : Promise.resolve();
+    return mig.then(function () { return TOK === null ? kvGet('tokx') : null; })
+      .then(function (b) { return b ? devOpen(b, 'fabrika-tok').then(function (o) { if (TOK === null) TOK = (o && o.t) || ''; }) : null; })
+      .catch(function () { /* базы нет или ключ устройства сменился — входа нет */ })
+      .then(function () { return kvList('sc:'); })
+      .then(function (rows) { return Promise.all(rows.map(function (r) { var n = r[0].slice(3); if (Object.prototype.hasOwnProperty.call(SC, n)) return null; return devOpen(r[1], 'fabrika-sc:' + n).then(function (v) { if (!Object.prototype.hasOwnProperty.call(SC, n)) SC[n] = v; }, function () { /* */ }); })); })
+      .catch(function () { /* */ })
+      .then(function () { if (TOK === null) TOK = ''; if (!TOK) tokFlag(false); try { G.dispatchEvent(new Event('t14ready')); } catch (e) { /* */ } });
+  })();
   function me() { try { return JSON.parse(localStorage.getItem('t14.me') || 'null'); } catch (e) { return null; } }
-  function tok() { try { return localStorage.getItem('t14.tok') || ''; } catch (e) { return ''; } }
-  function saveMe(p, t) { try { localStorage.setItem('t14.me', JSON.stringify(p)); if (t) localStorage.setItem('t14.tok', t); } catch (e) { /* private mode */ } }
-  function forget() { try { localStorage.removeItem('t14.me'); localStorage.removeItem('t14.tok'); localStorage.removeItem('t14.glsum'); localStorage.removeItem('t14.glc'); localStorage.removeItem('t14.admc');   /* 16.11: кэш транспорта — при выходе (проверка GPT, PR №2) */ ['org', 'kos', 'ko', 'sim', 'tvt'].forEach(function (k) { localStorage.removeItem('t14.secc.' + k); }); } catch (e) { /* */ } return kvSet('uk', null).then(function () { return kvSet('uid', null); }); }
+  function tok() { if (TOK !== null) return TOK; return lsGet_('t14.tokx') === '1' ? PEND : ''; }
+  function tokP() { return READY.then(function () { return TOK || ''; }); }
+  // → Promise: токен записан (страница входа ждёт его перед переходом на портал)
+  function saveMe(p, t) { try { localStorage.setItem('t14.me', JSON.stringify(p)); localStorage.removeItem('t14.tok'); } catch (e) { /* private mode */ } if (!t) return WQ; TOK = t; tokFlag(true); return tokStore(t); }
+  // 10.12.2026 (ревью SITE-1, P4-15): выход стирает и ключи групп (kv 'sets' — их же держит Service Worker: ему сообщение 'dropsets', он забывает
+  //   их в памяти и убирает из кэша расшифрованные страницы чужих теперь групп), флаг t14.sec, ВСЕ закрытые кэши t14.secc.* / t14.admc
+  //   (и в sessionStorage) и ответы бота в памяти страницы (SECQ). Иначе следующий на этом устройстве (общий пароль) видел разделы ушедшего.
+  function lsDropSec(st) { try { for (var i = st.length - 1; i >= 0; i--) { var k = st.key(i); if (k === 't14.sec' || k === 't14.admc' || (k && k.indexOf('t14.secc.') === 0)) st.removeItem(k); } } catch (e) { /* */ } }
+  function swDropSets() { try { var c = navigator.serviceWorker && navigator.serviceWorker.controller; if (c) c.postMessage({ type: 'dropsets' }); } catch (e) { /* */ } }
+  function forget() {
+    TOK = ''; SC = {}; SECQ = {};
+    try { G.T14Acct._kr = {}; } catch (e) { /* */ }
+    try { localStorage.removeItem('t14.me'); localStorage.removeItem('t14.tok'); localStorage.removeItem('t14.tokx'); localStorage.removeItem('t14.glsum'); localStorage.removeItem('t14.glc'); localStorage.removeItem('t14.admc');   /* 16.11: кэш транспорта — при выходе (проверка GPT, PR №2) */ ['org', 'kos', 'ko', 'sim', 'tvt', 'strat'].forEach(function (k) { localStorage.removeItem('t14.secc.' + k); }); } catch (e) { /* */ }
+    try { localStorage && lsDropSec(localStorage); } catch (e) { /* */ }
+    try { sessionStorage.removeItem('t14.secc.strat'); lsDropSec(sessionStorage); } catch (e) { /* */ }
+    return wq(function () { return kvSet('uk', null).then(function () { return kvSet('uid', null); }).then(function () { return kvDel('tokx'); }).then(function () { return kvDelPrefix('sc:'); }).then(function () { return kvDel('sets'); }); })
+      .then(function () { swDropSets(); });
+  }
+  function tokFill(b) { return b && b.tok === PEND ? tokP().then(function (t) { var o = Object.assign({}, b); o.tok = t; return o; }) : Promise.resolve(b); }
 
   // ---- the server (the «Фабрика» Google Apps Script)
   var CFG = G.T14_ACCT_CFG || null, cfgP = null;
@@ -80,15 +135,18 @@
   function inApp() { return !!(navigator.serviceWorker && navigator.serviceWorker.controller) || /github\.io$/.test(location.hostname); }
   function noServer() { return inApp() ? 'Нет связи с сервером — проверьте интернет и откройте раздел ещё раз.' : 'Это работает в приложении «Фабрика» на телефоне (сайт с паролем).'; }
   function api(op, body) {
-    return cfg().then(function (c) {
+    return tokFill(body).then(function (b) { body = b; return cfg(); }).then(function (c) {
       if (!c || !c.url) throw new Error(noServer());
       return fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ op: op }, body || {})) });
     }).then(function (r) { if (!r.ok) throw new Error('Сервер ответил ' + r.status); return r.json(); }, function (e) { throw e && /работает в приложении|Нет связи с сервером/.test(e.message) ? e : new Error('Нет связи с сервером — проверьте интернет.'); })
       .then(function (j) { if (j && j.ok === false && j.error) throw new Error(j.error); return j; });
   }
   // 15.11.2026: доступ по группам — в k/<id>.bin после 32 байт ключа сайта идут ключи наборов групп (JSON); они ложатся в «sets» устройства
+  // 10.12.2026 (ревью SITE-1): набор ключей групп устройства всегда ЗАМЕНЯЕТСЯ ключами этого входа — без групп в k/<id>.bin он пустой
+  //   (раньше оставались ключи прошлого человека); _kr = {} — страница входа передаёт Service Worker'у «групп нет», а не «не знаю»
   function takeKr(raw) {
-    var u = new Uint8Array(raw); if (u.length <= 32) return Promise.resolve(raw);
+    var u = new Uint8Array(raw);
+    if (u.length <= 32) { try { G.T14Acct._kr = {}; } catch (e) { /* */ } return kvSet('sets', {}).catch(function () { /* без базы — Service Worker получит {} в сообщении */ }).then(function () { return raw; }); }
     var j = JSON.parse(td.decode(u.slice(32))), ids = Object.keys(j), sets = {};
     try { G.T14Acct._kr = j; } catch (e) { /* */ }   // 15.11.2026: странице входа — передать Service Worker'у в сообщении (Safari)
     return Promise.all(ids.map(function (k) { return S.importKey('raw', new Uint8Array(j[k].match(/../g).map(function (h) { return parseInt(h, 16); })), 'AES-GCM', false, ['decrypt']).then(function (ck) { sets[k] = ck; }); }))
@@ -119,10 +177,10 @@
       .then(function (raw) { slot = JSON.parse(td.decode(raw)); return aes(unb64(slot.K)); })
       .then(function (k) { Kkey = k; return siteKey(id, Kkey, r.kr); })
       .then(function (M) { return checkKey(M); })
-      .catch(function (e) { if (e && (e.message === 'nokey' || e.message === 'badkey')) throw new Error(r && r.st === 'pending' ? 'Сотрудник1 ещё не подтвердили — попробуйте позже.' : 'Ключ сайта сменился — подождите обновления сайта (каждый день в 18:00) или спросите администратора.'); throw e; })
+      .catch(function (e) { if (e && (e.message === 'nokey' || e.message === 'badkey')) throw new Error(r && r.st === 'pending' ? 'Запрос ещё не подтвердили — попробуйте позже.' : 'Ключ сайта сменился — подождите обновления сайта (каждый день в 18:00) или спросите администратора.'); throw e; })
       .then(function (M) {
         return kvSet('uk', Kkey).then(function () { return kvSet('uid', id); }).then(function () {
-          saveMe({ id: id, login: slot.login, name: r.name || slot.name, role: r.role, st: r.st }, slot.tok); return M;
+          return saveMe({ id: id, login: slot.login, name: r.name || slot.name, role: r.role, st: r.st }, slot.tok).then(function () { return M; });
         });
       });
   }
@@ -138,7 +196,7 @@
         return api('register', { id: id, login: o.login.trim(), name: o.name.trim(), salt: C.salt, iter: C.iter, ver: C.ver, slot: C.slot, kr: C.kr, seal: C.seal, tokh: C.tokh, reg: hex(reg) });
       }).then(function () { return aes(C._K); })
       .then(function (k) { return kvSet('uk', k); }).then(function () { return kvSet('uid', id); })
-      .then(function () { saveMe({ id: id, login: o.login.trim(), name: o.name.trim(), role: 'user', st: 'pending' }, C._tok); return M; });
+      .then(function () { return saveMe({ id: id, login: o.login.trim(), name: o.name.trim(), role: 'user', st: 'pending' }, C._tok); }).then(function () { return M; });
   }
   // the site key for an admin's phone (to give it to a new person)
   function myM() {
@@ -165,7 +223,7 @@
     var c, p = me(), C;
     return cfg().then(function (x) { c = x; return myM(); }).then(function (M) { return makeCreds(p.id, p.login, p.name, newPw, M, c.pub); })
       .then(function (x) { C = x; return api('mypw', { tok: tok(), id: p.id, salt: C.salt, iter: C.iter, ver: C.ver, slot: C.slot, kr: C.kr, seal: C.seal, tokh: C.tokh }); })
-      .then(function () { saveMe(p, C._tok); return aes(C._K); }).then(function (k) { return kvSet('uk', k); });
+      .then(function () { return saveMe(p, C._tok); }).then(function () { return aes(C._K); }).then(function (k) { return kvSet('uk', k); });
   }
   // ---------------- быстрый вход (14.11.2026, Т. В.: «в айфон и где есть Face ID — добавь: или пароль короткий для входа, или Face ID»)
   //   После входа паролем на ЭТОМ устройстве можно включить Face ID / Touch ID / отпечаток / Windows Hello (WebAuthn, ключ в устройстве)
@@ -173,11 +231,15 @@
   //   CryptoKey — копия базы на другом устройстве бесполезна) и ключом из кода (PBKDF2, 310 000 шагов) или из Face ID (расширение PRF,
   //   где браузер его даёт; иначе Face ID — обязательная проверка владельца перед расшифровкой). 5 неверных кодов подряд — быстрый вход
   //   стирается, нужен пароль. На сервер ничего нового не уходит: быстрый вход просто делает обычный вход паролем за человека.
+  var QLDK;   // 09.12.2026: один ключ устройства на страницу — два одновременных вызова не создают два разных ключа (токен и кэши шифруются им же)
   function qlDev() {
-    return kvGet('qldk').then(function (k) {
+    if (QLDK) return QLDK;
+    QLDK = kvGet('qldk').then(function (k) {
       if (k) return k;
       return S.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']).then(function (n) { return kvSet('qldk', n).then(function () { return n; }); });
     });
+    QLDK.catch(function () { QLDK = null; });
+    return QLDK;
   }
   // 15.11.2026, Т. В.: «убери пока Face ID, оставь на усмотрение пользователя — включить или отключить; по умолчанию его нет».
   //   Быстрый вход (Face ID / код) и замок портала работают, только если человек включил их в «Пароль приложения» на этом устройстве (t14.qlon).
@@ -302,7 +364,7 @@
     }
     return go(true);
   }
-  G.T14Acct = { cfg: cfg, api: api, me: me, tok: tok, saveMe: saveMe, forget: forget, signIn: signIn, register: register, sharedKey: sharedKey, checkKey: checkKey, secQuiet: secQuiet, secFill: secFill,
+  G.T14Acct = { cfg: cfg, api: api, me: me, tok: tok, tokP: tokP, ready: READY, PEND: PEND, sc: { get: scGet, put: scPut, del: scDel }, saveMe: saveMe, forget: forget, signIn: signIn, register: register, sharedKey: sharedKey, checkKey: checkKey, secQuiet: secQuiet, secFill: secFill,
     addUser: addUser, resetPw: resetPw, changePw: changePw,
     ql: { on: qlOn, enable: qlEnable, get: qlGet, off: qlOff, setPin: qlSetPin, setBio: qlSetBio, byPin: qlByPin, byBio: qlByBio, signIn: qlSignIn, bioName: bioName, bioOk: bioOk }, genPw: genPw, inApp: inApp, uid: uid, kvGet: kvGet, kvSet: kvSet, aes: aes, _t: { sealTo: sealTo } };
   // 13.11.2026, Т. В.: «в Людях первоначально происходит загрузка — загрузки быть не должно». Закрытые части «Структуры» (org, kos, ko, sim)
@@ -316,29 +378,30 @@
       if (!p || p.st === 'pending' || !tok()) return;
       var adm = p.role === 'admin';
       if (adm) {
-        var ac = null; try { ac = JSON.parse(localStorage.getItem('t14.admc') || 'null'); } catch (e) { ac = null; }
+        var ac = scGet('admc');
         if (!(ac && ac.id === p.id && Date.now() - ac.t < 10 * 60e3)) setTimeout(function () {
           api('users', { tok: tok() }).then(function (r) {
-            try { if (r && r.users) localStorage.setItem('t14.admc', JSON.stringify({ id: p.id, t: Date.now(), data: r })); } catch (e) { /* без кэша */ }
+            if (r && r.users) scPut('admc', { id: p.id, t: Date.now(), data: r });
           }, function () { /* нет связи — в следующий раз */ });
         }, 150);
       }
       if (!adm && (!f || f.id !== p.id || !inApp())) return;
       ['org', 'kos', 'ko', 'sim'].forEach(function (k, i) {
-        var c = null; try { c = JSON.parse(localStorage.getItem('t14.secc.' + k) || 'null'); } catch (e) { c = null; }
+        var c = scGet('secc.' + k);
         if (c && c.id === p.id && Date.now() - c.t < 10 * 60e3) return;
         setTimeout(function () {
           api('sec', { tok: tok(), part: k, ask: 0 }).then(function (r) {
             try {
-              if (r && r.data) localStorage.setItem('t14.secc.' + k, JSON.stringify({ id: p.id, t: Date.now(), data: r.data }));
-              else if (r && r.access === false) { ['org', 'kos', 'ko', 'sim'].forEach(function (x) { localStorage.removeItem('t14.secc.' + x); }); localStorage.removeItem('t14.sec'); }
+              if (r && r.data) { var dd = r.data; if (dd.dl && !adm) { dd = Object.assign({}, dd); delete dd.dl; } scPut('secc.' + k, { id: p.id, t: Date.now(), data: dd }); }   // 10.12.2026 (ревью P4-14): ключи выгрузки — только у администратора
+              else if (r && r.access === false) { ['org', 'kos', 'ko', 'sim'].forEach(function (x) { scDel('secc.' + x); }); localStorage.removeItem('t14.sec'); }
             } catch (e) { /* место в памяти — без кэша */ }
           }, function () { /* нет связи — в следующий раз */ });
         }, 300 + i * 400);
       });
     } catch (e) { /* без фоновой загрузки */ }
   }
-  if (document.readyState === 'complete') setTimeout(secWarm, 0); else G.addEventListener('load', secWarm);
+  function secWarmR() { READY.then(secWarm); }   // 09.12.2026: кэши читаются из базы — фоновая загрузка после них
+  if (document.readyState === 'complete') setTimeout(secWarmR, 0); else G.addEventListener('load', secWarmR);
 })(window);
 
 /* «Фабрика» — окна личного входа и помощника (22.10.2026): одинаковые на всех страницах и в модели.
@@ -419,7 +482,7 @@
     var p = A.me();
     var s = sheet('Личный вход', p ? null : 'Свой логин и пароль: вас видно по имени в чате, уведомления приходят лично вам.');
     if (p) return profile(s, p);
-    var seg = el('div', 'iseg', '<button type="button" aria-pressed="true">Войти</button><button type="button" aria-pressed="false">Сотрудник1 доступ</button>');
+    var seg = el('div', 'iseg', '<button type="button" aria-pressed="true">Войти</button><button type="button" aria-pressed="false">Запросить доступ</button>');
     var f1 = el('div', 'iform'), f2 = el('div', 'iform'); f2.hidden = true;
     s.body.append(seg, f1, f2);
     qlBlock(s, seg);
@@ -431,9 +494,9 @@
       var L0 = lg.lastChild.value, P0 = pw.lastChild.value;
       A.signIn(L0, P0).then(function () { G.dispatchEvent(new Event('t14acct')); qlOffer(s, L0.trim(), P0); }, function (e) { busy(go, false); msg(f1, e.message, true); });
     });
-    var nm = field('Имя и фамилия', 'text', 'Сотрудник2 Сотрудник2', 'name'), lg2 = field('Логин', 'text', 'латиницей, например ivanov', 'username'), p1 = field('Пароль', 'password', 'не короче 8 знаков', 'new-password'),
+    var nm = field('Имя и фамилия', 'text', 'Сотрудник1 Сотрудник1', 'name'), lg2 = field('Логин', 'text', 'латиницей, например ivanov', 'username'), p1 = field('Пароль', 'password', 'не короче 8 знаков', 'new-password'),
       p2 = field('Пароль ещё раз', 'password', '', 'new-password'), sp = field('Общий пароль сайта', 'password', 'тот, которым вы вошли', 'off'), go2 = btn('Отправить запрос', 'pri');
-    f2.append(el('div', 'igroup iflds'), el('div', 'igroup iflds'), el('p', 'ifoot', 'Общий пароль подтверждает, что вы с площадки. Сотрудник1 подтвердит администратор; после этого входите со своим логином.'), go2);
+    f2.append(el('div', 'igroup iflds'), el('div', 'igroup iflds'), el('p', 'ifoot', 'Общий пароль подтверждает, что вы с площадки. Запрос подтвердит администратор; после этого входите со своим логином.'), go2);
     f2.children[0].append(nm, lg2, p1, p2); f2.children[1].append(sp);
     go2.addEventListener('click', function () {
       var o = { name: nm.lastChild.value, login: lg2.lastChild.value, pw: p1.lastChild.value, shared: sp.lastChild.value };
@@ -441,7 +504,7 @@
       if (o.pw.length < 8) return msg(f2, 'Пароль — не короче 8 знаков.', true);
       if (o.pw !== p2.lastChild.value) return msg(f2, 'Пароли не совпадают.', true);
       msg(f2, ''); busy(go2, true, 'Отправляю…');
-      A.register(o).then(function () { f2.innerHTML = '<p class="idone">Сотрудник1 отправлен. Когда администратор подтвердит доступ, войдите здесь со своим логином и паролем.</p>'; G.dispatchEvent(new Event('t14acct')); }, function (e) { busy(go2, false); msg(f2, e.message, true); });
+      A.register(o).then(function () { f2.innerHTML = '<p class="idone">Запрос отправлен. Когда администратор подтвердит доступ, войдите здесь со своим логином и паролем.</p>'; G.dispatchEvent(new Event('t14acct')); }, function (e) { busy(go2, false); msg(f2, e.message, true); });
     });
   }
   function profile(s, p) {
@@ -453,7 +516,7 @@
     A.api('me', { tok: A.tok() }).then(function (r) { var q = Object.assign({}, p, { name: r.me.name, role: r.me.role, st: r.me.st }); A.saveMe(q); g.querySelector('.isub').textContent = 'логин ' + q.login + ' · ' + (q.role === 'admin' ? 'администратор' : 'сотрудник'); G.dispatchEvent(new Event('t14acct')); }, function (e) { if (/подтвержд/.test(e.message)) g.querySelector('.isub').textContent = 'логин ' + p.login + ' · ждёт подтверждения';
       // 02.11.2026 замечание 02: срок входа истёк (30 дней без пароля) или пароль сменили на другом устройстве — выйти и показать вход
       else if (/войдите заново|нет доступа/.test(e.message)) A.forget().then(function () { s.close(); toast(/нет доступа/.test(e.message) ? 'Личный вход отключён — обратитесь к администратору' : 'Срок входа истёк — войдите заново'); G.dispatchEvent(new Event('t14acct')); account(); }); });
-    var f = el('div', 'iform'), np = field('Сотрудник3 пароль', 'password', 'не короче 8 знаков', 'new-password'), go = btn('Сменить пароль');
+    var f = el('div', 'iform'), np = field('Сотрудник2 пароль', 'password', 'не короче 8 знаков', 'new-password'), go = btn('Сменить пароль');
     var out = btn('Выйти из личного входа', 'red');
     f.append(el('p', 'ihdr', 'Пароль'), el('div', 'igroup iflds'), go, out); f.children[1].append(np);
     s.body.appendChild(f);
@@ -468,6 +531,8 @@
         qs.textContent = !A.ql.on() ? 'Выключено — портал не блокируется и не спрашивает ' + A.ql.bioName() + ' или код. Включить можно в любой момент.'
           : q ? 'Каждый вход на портал здесь — по ' + [q.bio ? A.ql.bioName() : '', q.pin ? 'PIN-коду из ' + q.pin.n + ' цифр' : ''].filter(Boolean).join(' или ') + (q.np ? '. Пароль на устройстве не хранится: раз в 30 дней, когда истечёт личный вход, портал один раз спросит пароль.' : '. Пароль хранится только на этом устройстве, в зашифрованном виде.')
           : 'Включено, но ещё не настроено — выключите и включите снова: портал предложит ' + A.ql.bioName() + ' или PIN-код.';
+        // 09.12.2026 (ревью, п. 5): WebAuthn без PRF — второй ключ лежит рядом с шифром (защищает только ключ устройства) — честная пометка
+        if (A.ql.on() && q && q.bio && !q.bio.prf) { qs.appendChild(document.createElement('br')); qs.appendChild(document.createTextNode('Вход по биометрии: упрощённый режим (браузер без PRF)')); }
         return q;
       });
     }
@@ -805,7 +870,7 @@
         head('PIN-код для входа', (bio ? '' : 'На этом устройстве нет входа по биометрии. ') + 'Придумайте PIN-код из 4 цифр — он нужен при каждом входе на портал.');
         pad(function (v) {
           if (!a) {
-            if (/^(\d)\1+$/.test(v) || '01234567890'.indexOf(v) >= 0 || '9876543210'.indexOf(v) >= 0) return { bad: 'Слишком простой код — выберите другой.' };
+            if (/^(\d)\1+$/.test(v) || '900000001'.indexOf(v) >= 0 || '900000002'.indexOf(v) >= 0) return { bad: 'Слишком простой код — выберите другой.' };
             a = v; box.querySelector('h2').textContent = 'Повторите код'; return { clear: 1 };
           }
           if (v !== a) { a = ''; box.querySelector('h2').textContent = 'Код для входа'; return { bad: 'Коды не совпали — ещё раз.' }; }

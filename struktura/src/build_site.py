@@ -5,7 +5,7 @@ import os as _os
 _SRC = _os.path.dirname(_os.path.abspath(__file__))
 _ROOT = _os.path.dirname(_SRC)
 import base64, html
-from data_fabrikant import COMPANY, LEADERSHIP, DIRECTORS, SECRETARY, DEPARTMENTS, DEPT_ORDER, ROMANOV_V, AREAS, AREAS_STAFF, NIGHT, dept_count, count_people
+from data_fabrikant import COMPANY, LEADERSHIP, DIRECTORS, SECRETARY, DEPARTMENTS, DEPT_ORDER, EMPLOYEE10_V, AREAS, AREAS_STAFF, NIGHT, dept_count, count_people
 from build_sales_duties import PEOPLE as SALES_ROLES
 import sales_section as KO   # стили и скрипты раздела
 import ko_master as KOM       # сам раздел «Коммерческий отдел» — ko_master/*.html
@@ -17,7 +17,7 @@ esc = lambda s: html.escape(s or "", quote=True)
 TOTAL_STAFF = AREAS_STAFF
 EDITION = "08.12"   # редакция страницы: шапка и подвал (08.12.2026: состав сверен с порталом «Фабрика»; было 01.11)
 
-# REDACTED_B64_10 компоненты
+# REDACTED_B64_1 компоненты
 def contact_btn(value, kind):
     return (f'<button type="button" class="ct ct-{kind}" data-copy="{esc(value)}" title="Скопировать">'
             f'<span>{esc(value)}</span></button>')
@@ -101,16 +101,16 @@ def roles_section():
         out.append("</div>")
     return "".join(out)
 
-# REDACTED_B64_10 разделы
+# REDACTED_B64_1 разделы
 lead_cards = "".join(card(p, True) for p in LEADERSHIP)
 sec = SECRETARY
 sec_html = (f'<aside class="secnote" data-search="{esc((sec["name"] + " приёмная секретарь " + sec["role"] + " " + " ".join(sec["emails"] + sec["phones"])).lower())}">'
             f'<span class="lbl">Приёмная</span><b>{esc(sec["name"])}</b><span class="role">{esc(sec["role"])}</span>'
             f'<div class="cts">{contact_btn(sec["emails"][0], "mail")}{contact_btn(sec["phones"][0], "tel")}</div>'
             f'<p class="ex">{esc(sec["extra"])}</p></aside>')
-romanov_link = (f'<a class="area-link" href="#areas"><span>Производственные участки</span>'
+employee10_link = (f'<a class="area-link" href="#areas"><span>Производственные участки</span>'
                 f'<b>{len(AREAS)} участков · ≈ {TOTAL_STAFF} чел.</b></a>')
-dir_cards = "".join(card(p, True) for p in DIRECTORS if p is not ROMANOV_V) + card(ROMANOV_V, True, romanov_link, cls="romanov")
+dir_cards = "".join(card(p, True) for p in DIRECTORS if p is not EMPLOYEE10_V) + card(EMPLOYEE10_V, True, employee10_link, cls="employee10")
 
 masters = [a for a in AREAS if not a.get("free")]
 free = [a for a in AREAS if a.get("free")]
@@ -118,7 +118,7 @@ mx = max(a["staff"] for a in AREAS)
 bars = "".join(
     f'<li><span class="bn">{a["n"]}. {esc(a["title"])}</span><span class="bt"><i style="width:{a["staff"] / mx * 100:.1f}%"></i></span>'
     f'<span class="bv">{a["staff"]}</span></li>' for a in AREAS)
-makarova = DEPARTMENTS["prod"]["heads"][0]
+employee18 = DEPARTMENTS["prod"]["heads"][0]
 
 depts = "".join(dept_block(k, i) for i, k in enumerate(DEPT_ORDER, 1))
 
@@ -311,9 +311,9 @@ page = f"""<title>Оргструктура «Фабрикант»</title>
   <div class="row dir2">{dir_cards}</div>
 </section>
 <section id="areas">
-  <p class="eyebrow">Директор по производству · Сотрудник42 В. В.</p><h2>Производственные участки</h2>
+  <p class="eyebrow">Директор по производству · Сотрудник28 В. В.</p><h2>Производственные участки</h2>
   <p class="lead">{len(AREAS)} участков, стабильный состав ≈ {TOTAL_STAFF} человек. Численность приблизительная, по схеме участков. Мастера и телефоны сверены с оргструктурой.</p>
-  <div class="prodtop">{card(ROMANOV_V, True)}{card(makarova, True)}</div>
+  <div class="prodtop">{card(EMPLOYEE10_V, True)}{card(employee18, True)}</div>
   <h3 class="tier">Участки с мастерами и ответственными</h3>
   <div class="areas">{"".join(area_card(a) for a in masters)}</div>
   <h3 class="tier">Ночная смена</h3>

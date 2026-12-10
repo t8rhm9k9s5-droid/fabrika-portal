@@ -19,7 +19,7 @@
   function dt(ts) { if (!ts) return ''; var x = new Date(ts * 1000); return x.getDate() + ' ' + MON[x.getMonth()] + ' ' + x.getFullYear(); }
   function money(v) { return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
   function n(v, a, b, c) { return U().pl(v, a, b, c); }
-  var CO = [['production', 'Производство', 'Полный цикл: от трубы и каркаса до обивки'], ['/projects', 'Проекты', 'Имя2, кафе, отели — что уже сделали'],
+  var CO = [['production', 'Производство', 'Полный цикл: от трубы и каркаса до обивки'], ['/projects', 'Проекты', 'Офисы, кафе, отели — что уже сделали'],
             ['news', 'Новости', 'Новинки, ткани, акции'], ['documentation', 'Документация', 'ЭДО, рекламации, шаблоны'],
             ['vacancies', 'Вакансии', 'Работа в «Фабриканте»'], ['contacts', 'Контакты', 'Склады и офисы продаж в 9 городах']];
   function sub(on) {
@@ -52,7 +52,7 @@
       (b.hh ? '<p><a class="lnk" href="https://hh.ru/employer/' + b.hh + '" target="_blank" rel="noopener">Все вакансии компании на hh.ru</a></p>' : '');
     if (b.t === 'addr') return '<div data-addr="' + (b.only || '') + '"></div>';
     if (b.t === 'form') return '<div class="band"><div><h2>Стать партнёром</h2><p>Дилерам и проектным организациям — условия, образцы тканей и каталог. Напишите или позвоните, ответим в течение рабочего дня.</p></div>' +
-      '<div class="cta"><a class="btn pri" href="mailto:user7@example.org?subject=' + encodeURIComponent('Стать партнёром') + '">Написать</a><a class="btn" href="tel:+7 000 000-00-21">+7 000 000-00-18</a></div></div>';
+      '<div class="cta"><a class="btn pri" href="mailto:user7@example.org?subject=' + encodeURIComponent('Стать партнёром') + '">Написать</a><a class="btn" href="tel:+7 000 000-00-15">+7 000 000-00-09</a></div></div>';
     return '';
   }
   function addrList(S, only) {
@@ -201,7 +201,7 @@
       }).join('');
       return '<h1 class="ph1">Подбор по свойствам</h1><p class="lead2">Отметьте, что важно, — список обновится сразу.</p><form class="podbor" data-pb>' + fl +
         '<fieldset class="pf"><legend>Габариты, не больше</legend><div class="rng"><label>Ширина, мм <input type="number" inputmode="numeric" name="w" value="' + (wmax || '') + '" placeholder="любая"></label><label>Высота, мм <input type="number" inputmode="numeric" name="h" value="' + (hmax || '') + '" placeholder="любая"></label></div></fieldset>' +
-        '<p class="pcount"><b class="num">' + n(res.length, 'модель', 'модели', 'моделей') + '</b>' + (Object.keys(st).length || wmax || hmax ? ' · <a class="lnk" href="/fsu/podbor">Сбросить</a>' : '') + '</p></form>' +
+        '<p class="pcount"><b class="num">' + n(res.length, 'модель', 'модели', 'моделей') + '</b>' + (Object.keys(st).length || wmax || hmax ? ' · <a class="lnk" href="/fsu/podbor?all=1">Сбросить</a>' : '') + '</p></form>' +
         '<div class="grid">' + res.map(function (r) { return U().tile(D.BY[r.c]); }).join('') + '</div>';
     });
   }
@@ -211,7 +211,8 @@
     var f = d.querySelector('[data-pb]');
     if (f) f.addEventListener('change', function () {
       var p = new URLSearchParams(new FormData(f)); Array.from(p.keys()).forEach(function (k) { if (!p.get(k)) p.delete(k); });
-      history.replaceState(null, '', '/fsu/podbor' + (p.toString() ? '?' + p : '')); var y = window.scrollY; vPodbor(new URLSearchParams(location.search)); requestAnimationFrame(function () { window.scrollTo(0, y); });
+      p.set('all', '1');   // ревью 10.12 (P3-32): без параметров /fsu/podbor открывает мастер из 4 вопросов — старый подбор держим через ?all=1
+      history.replaceState(null, '', '/fsu/podbor?' + p); var y = window.scrollY; vPodbor(new URLSearchParams(location.search)); requestAnimationFrame(function () { window.scrollTo(0, y); });
     });
     var cq = d.querySelector('[data-cq]'), box = d.getElementById('cq');
     if (cq && box) { var tm; cq.addEventListener('submit', function (e) { e.preventDefault(); }); cq.q.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () {

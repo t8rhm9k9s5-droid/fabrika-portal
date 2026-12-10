@@ -24,6 +24,7 @@ import base64, datetime, email.utils, fcntl, hashlib, json, os, re, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 L = os.path.dirname(HERE)                                          # ~/.fabrika_live
 OUT = os.path.join(L, 'outbox')
+SENT_DUP_H = 6                                                   # 10.12.2026 ревью P4-40: дубль — то же письмо, отправленное за последние 6 часов
 CFG_FILE = os.path.join(HERE, 'mail_cfg.json')                     # code/mail_cfg.json — приходит пакетом кода (drive_pack.py --code)
 OFF = 'отключено: почта через Gmail'                               # состояние блоков, которым нужен IMAP, при read="gas"
 
@@ -98,9 +99,12 @@ def enqueue(subject, text, to=None, cc=None, att=None, html=None, reply_to=None,
     name = '%s_%s.json' % (_now().strftime('%Y%m%d-%H%M%S'), h)
     for f in os.listdir(OUT):                                      # то же письмо уже ждёт — второй раз не ставить
         if f.endswith('_%s.json' % h): return 'ok (очередь, уже есть)'
-    sd = os.path.join(OUT, 'sent')                                 # 03.12.2026 ревью п.2b: уже отправленное (outbox/sent/<дата>/) — тоже дубль, по тому же ключу h
+    sd = os.path.join(OUT, 'sent')                                 # 03.12.2026 ревью п.2b: уже отправленное (outbox/sent/<дата>/) — тоже дубль
+    lim = (_now() - datetime.timedelta(hours=SENT_DUP_H)).strftime('%Y%m%d-%H%M%S')   # 10.12.2026 ревью P4-40: только за последние часы, не «за всё время»
     for dd in (os.listdir(sd) if os.path.isdir(sd) else []):
-        if any(f.endswith('_%s.json' % h) for f in os.listdir(os.path.join(sd, dd))): return 'ok (очередь, уже отправлено)'
+        if dd.replace('-', '') < lim[:8]: continue
+        for f in os.listdir(os.path.join(sd, dd)):
+            if f.endswith('_%s.json' % h) and f[:15] >= lim: return 'дубль: то же письмо уже отправлено в %s:%s' % (f[9:11], f[11:13])   # не «ok»: вызывающий видит, что письма нет
     p = os.path.join(OUT, name)
     _write_json(p, it)                                             # 30.10.2026 аудит P9
     return 'ok (очередь)'
@@ -338,7 +342,7 @@ def work(send, log=lambda *a: None, budget=BUDGET, clock=time.time, only=None):
     return res
 
 
-# REDACTED_B64_10 send="bot": письма отправляет скрипт бота через Gmail (29.10.2026)
+# REDACTED_B64_1 send="bot": письма отправляет скрипт бота через Gmail (29.10.2026)
 # Формат — fabrika/notes/mail_via_gmail.md, «Интерфейс 1»; менять только вместе со скриптом бота.
 MO_ATT_MAX = 8 * 1024 * 1024                                       # вложений на письмо (байт): больше — письмо уходит без них, att_skipped
 MO_CAP = 12 * 1024 * 1024                                          # примерно байт писем в одном st/mo.bin; остальные — в следующий прогон

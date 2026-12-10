@@ -82,4 +82,6 @@ def run(L, log, jload, jsave, publish, iso):
             log('глонасс месяц', m, ': собрано', len(st['days']), 'дн., st/glm.bin опубликован')
         else: st['err'] = 'glm.bin не опубликован (нет ключа владельца?) — повтор в следующий прогон'
     jsave(name, st)
-    return {'state': 'готово' if st.get('published') else 'собираю', 'month': m, 'days': len(st['days']), 'need': need, 'now': got, 'err': err}
+    # 10.12.2026 ревью P4-46: причина сбоя — в состояние участка (раньше видна была только в glonass_month_<месяц>.json)
+    err = st.get('err') or ''
+    return {'state': 'готово' if st.get('published') else ('сбой: ' + err[:120]) if err else 'собираю', 'month': m, 'days': len(st['days']), 'need': need, 'now': got, 'err': err}

@@ -4,8 +4,8 @@ import os, sys, json, time, base64
 sys.path.insert(0, '/home/claude/fabrika/work/fsu'); sys.path.insert(0, '/home/claude/fabrika/work/prez')
 import api_int as A
 from PIL import Image
-def du(p):
-    im = Image.open(p).convert('RGB'); im.thumbnail((768, 768)); o = 'REDACTED_B64_36' + os.path.basename(p).split('.')[0] + '.jpg'; im.save(o, quality=85); return A.du(o)
+def du(p, job=''):
+    im = Image.open(p).convert('RGB'); im.thumbnail((768, 768)); o = 'REDACTED_B64_49%s_%s.jpg' % (job, os.path.basename(p).split('.')[0]); im.save(o, quality=85); return A.du(o)   # ревью 10.12 (P4-62): имя временного файла — по заданию
 def gen(key, variant, scene, refs, model='Изо'):
     out = '/home/claude/fabrika/work/prez/hq/cover_%s.png' % key
     prompt = ('Фото-образцы — стул «%s» нашего завода (конструкция и материалы). Сделай реалистичную фотографию интерьера: %s. '
@@ -13,24 +13,13 @@ def gen(key, variant, scene, refs, model='Изо'):
               'четыре ножки, подлокотников нет, ткань с мелкой фактурой хорошо видна. Стул стоит в ракурсе 3/4: повёрнут ровно на 45° так, что передний край сиденья смотрит в ЛЕВЫЙ нижний угол кадра, '
               'спинка справа сзади; камера немного выше сиденья. Стул на переднем плане, справа от центра, занимает около 55 %% высоты кадра, виден целиком. Реальный масштаб относительно мебели вокруг. '
               'Дневной свет, без людей, без текста и логотипов. Вертикальный кадр.') % (model, scene, model, variant)
-    imgs = [du(p) for p in refs]
-    r = {}
-    for a in range(3):
-        r = A.G.call('gptask', {'img': {'prompt': prompt, 'images': imgs, 'size': '1024x1536', 'quality': 'high'}})
-        if r.get('ok'): break
-        time.sleep(15)
-    if not r.get('ok'): return 'не принял'
-    g = {}
-    for i in range(150):
-        time.sleep(8); g = A.G.call('gptget', {'id': r['id']})
-        if g.get('status') in ('completed', 'failed', 'cancelled', 'incomplete'): break
-    if g.get('images'):
-        open(out, 'wb').write(base64.b64decode(g['images'][0]))
-        open(A.SPEND, 'a', encoding='utf-8').write(json.dumps({'t': time.strftime('%d.%m %H:%M'), 'usd': A.PRICE, 'what': 'cover int ' + key}) + '\n'); return 'готово'
-    return 'не вышло: %s %s' % (g.get('status'), str(g.get('err'))[:120])
+    imgs = [du(p, key) for p in refs]
+    b = A.generate(prompt, imgs, '1024x1536', 'cover int ' + key)   # ревью 10.12 (P4-62): общий модуль — «стоп», предел $30 под замком, без повторной оплаты
+    if isinstance(b, bytes): open(out, 'wb').write(b); return 'готово'
+    return 'не вышло: %s' % str(b)[:150]
 if __name__ == '__main__':
     import concurrent.futures as CF
-    S = 'REDACTED_B64_35'
+    S = 'REDACTED_B64_48'
     import prez as P
     idx = json.load(open(S + 'ph/idx.json')); K = {i: k for i, k, _, _ in idx['izo-stul-1944805354']}
     bl = ['/home/claude/fabrika/work/foto_34/izo-stul-1944805354.png', P.img(K[15], '')]

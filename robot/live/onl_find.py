@@ -54,6 +54,7 @@ def num(v):
         s = re.sub(r'[\s\xa0 ₽]|руб\.?', '', str(v)).replace(',', '.')
         try: x = float(s)
         except ValueError: return None
+    if x != x or x in (float('inf'), float('-inf')): return None   # 10.12.2026 ревью P4-45: «NaN», «inf» — не цена
     return int(x) if x.is_integer() else round(x, 2)
 
 
@@ -65,7 +66,7 @@ def dom(u):
 def closed(u): return any(c in dom(u) for c in CLOSED)
 
 
-# REDACTED_B64_11 разбор страницы (без ИИ)
+# REDACTED_B64_2 разбор страницы (без ИИ)
 def _walk(o, out):
     if isinstance(o, list):
         for x in o: _walk(x, out)
@@ -84,7 +85,7 @@ def _walk(o, out):
 
 def gtin_ok(g):
     """29.11.2026 (агент ceny): настоящий штрихкод (GTIN-8/12/13/14 с верной контрольной цифрой). Внутренний код магазина в sku
-    (ППР Имя5: sku 32003838) — не штрихкод: из-за него страница с нашим ШК в адресе раньше отбрасывалась как «другой ШК»"""
+    (ППР Маркет: sku 900000071) — не штрихкод: из-за него страница с нашим ШК в адресе раньше отбрасывалась как «другой ШК»"""
     g = str(g or '').strip()
     if not re.match(r'^(\d{8}|\d{12,14})$', g): return False
     d = [int(c) for c in g]
@@ -147,7 +148,7 @@ def fetch(u, timeout=20):
 SHUT = (401, 403, 429, 503, 'защита')                  # сайт не пускает робота — домен закрыт до завтра (не обходим)
 
 
-# REDACTED_B64_11 контроль качества
+# REDACTED_B64_2 контроль качества
 def accept(row, p, r, now):
     """план D: цена p для строки состояния row (РРЦ r) → ('ok'|'bad'|'wait', row)"""
     if r and not (LO * r <= p <= HI * r): row['bad'] = p; return 'bad', row
@@ -163,7 +164,7 @@ def accept(row, p, r, now):
     return 'ok', row
 
 
-# REDACTED_B64_11 поверх цен таблицы
+# REDACTED_B64_2 поверх цен таблицы
 def apply(base, st):
     """base — объект onl.bin от onl_sheet.py (sp — цены таблицы, ts — время таблицы); st — state/onl_find.json → новый объект onl.bin.
     Строка таблицы (ШК + продавец) берёт цену робота, если робот проверил её позже таблицы; строки робота, которых нет в таблице
@@ -178,9 +179,13 @@ def apply(base, st):
         if x and x.get('p') and str(x.get('t') or '') > ts:
             q['p'] = x['p']; q['src'] = 'робот'; tmax = max(tmax, x['t'])
         out.append(q)
+    newest = max((str(x.get('t') or '')[:10] for x in rows.values()), default='')   # 10.12.2026 ревью P4-45: от последней проверки робота
+    try: lim = (datetime.datetime.strptime(newest, '%Y-%m-%d') - datetime.timedelta(days=STALE_DAYS * 3)).strftime('%Y-%m-%d')
+    except ValueError: lim = ''
     for k in sorted(rows):
         x = rows[k]
         if k in seen or not x.get('p') or not x.get('add'): continue
+        if str(x.get('t') or '')[:10] < lim: continue          # ревью P4-45: строка робота, которую давно не подтверждали (товар пропал из Ozon), — не показывать
         out.append({'m': x.get('m'), 'bc': x.get('bc'), 's': x.get('s'), 'p': x['p'], 'r': x.get('r'), 'src': 'робот'})
         tmax = max(tmax, str(x.get('t') or ''))
     new = dict(base); new.update({'prices': out, 'sp': sp, 'ts': ts, 't': tmax or base.get('t')})
@@ -190,13 +195,13 @@ def apply(base, st):
 def pub_obj(o): return {k: v for k, v in o.items() if k != 'sp'}
 
 
-# REDACTED_B64_11 источники
+# REDACTED_B64_2 источники
 PACK1 = re.compile(r'(?:комплект|набор)\s*(?:из\s*)?(\d{1,2})\s*(?:шт|стул|кресл)', re.I)
 PACK2 = re.compile(r'(?<![\d.,])(\d{1,2})\s*шт\b', re.I)
 
 
 def pack(name):
-    """29.11.2026 (агент ceny): Ozon продаёт часть наших стульев комплектами («Имя2 стул комплект 4 шт. Самба…», «ОСЛО, комплект 2 шт.»),
+    """29.11.2026 (агент ceny): Ozon продаёт часть наших стульев комплектами («Офисный стул комплект 4 шт. Самба…», «ОСЛО, комплект 2 шт.»),
     а РРЦ таблицы — за штуку: цена и индексы Ozon делятся на число штук в комплекте → сколько штук (1, если не сказано)"""
     s = str(name or ''); m = PACK1.search(s) or PACK2.search(s)
     n = int(m.group(1)) if m else 1
@@ -261,7 +266,7 @@ def from_pages(sp, rows, st, now, t, today, budget=BUDGET):
     return n
 
 
-# REDACTED_B64_11 прогон
+# REDACTED_B64_2 прогон
 def sheet_rows(st):
     """строки для листа «Цены продавцов» (переносит задание online_prices): только проверенные роботом сегодня/вчера"""
     out = []
@@ -271,6 +276,19 @@ def sheet_rows(st):
         if x.get('res') in ('ok', 'bad', 'закрыт', 'нет цены'):
             out.append({k2: x.get(k2) for k2 in ('d', 'm', 'bc', 's', 'p', 'prev', 'r', 'av', 'how', 'u', 'res', 'add')})
     return out
+
+
+class onl_lock(object):
+    """10.12.2026 ревью P4-36: общий замок выкладки st/onl.bin (onl_find.py и onl_sheet.py работают в разных участках параллельно)"""
+    def __init__(self, L): self.p = os.path.join(L, 'state', 'onl_pub.lock'); self.f = None
+    def __enter__(self):
+        import fcntl
+        try:
+            os.makedirs(os.path.dirname(self.p), exist_ok=True); self.f = open(self.p, 'a+'); fcntl.flock(self.f, fcntl.LOCK_EX)
+        except OSError: self.f = None                      # без замка — как раньше (выкладка важнее)
+        return self
+    def __exit__(self, *a):
+        if self.f: self.f.close()
 
 
 def run(L, log, jload, jsave, publish, now=None, budget=BUDGET):
@@ -307,11 +325,14 @@ def run(L, log, jload, jsave, publish, now=None, budget=BUDGET):
     lim = (tm - datetime.timedelta(days=STALE_DAYS)).date().isoformat()
     res['stale'] = sum(1 for x in rows.values() if str(x.get('t') or '')[:10] < lim and x.get('res') != 'закрыт')
     res['closed'] = sorted((st.get('closed') or {}).keys())[:20]
-    new = apply(base, st)
-    if [new.get('prices'), new.get('t')] != [base.get('prices'), base.get('t')]:
-        if publish('onl.bin', pub_obj(new)):
-            jsave('onl_last.json', new); res['pub'] = new['t']
-            log('онлайн-цены (робот): st/onl.bin, цен робота %d, данные на %s' % (sum(1 for q in new['prices'] if q.get('src') == 'робот'), new['t']))
+    with onl_lock(L):                                      # 10.12.2026 ревью P4-36: основу перечитать под общим замком выкладки onl.bin —
+        b2 = jload('onl_last.json', None)                  #   пока качались страницы, onl_sheet.py мог выложить новую таблицу
+        if isinstance(b2, dict) and b2.get('arts'): base = b2
+        new = apply(base, st)
+        if [new.get('prices'), new.get('t')] != [base.get('prices'), base.get('t')]:
+            if publish('onl.bin', pub_obj(new)):
+                jsave('onl_last.json', new); res['pub'] = new['t']
+                log('онлайн-цены (робот): st/onl.bin, цен робота %d, данные на %s' % (sum(1 for q in new['prices'] if q.get('src') == 'робот'), new['t']))
     st['t'] = t
     jsave('onl_find.json', st)
     if _gd()._url() and now - float(st.get('up_ts') or 0) >= UP_EVERY:      # файл для Google Таблицы (задание online_prices)

@@ -28,7 +28,7 @@ if __name__ == '__main__':
     for cid, g in GROUPS.items():
         ms = [m for m in hist(cid, t0) if m['ts'] >= t0]; allm[cid] = ms
         for m in ms:
-            if re.search(r'Сотрудник7\s+Сотрудник47|Сотрудник47\s+Сотрудник7', m.get('name') or ''): admins.add(m.get('uid'))
+            if re.search(r'Сотрудник20\s+Сотрудник34|Сотрудник34\s+Сотрудник20', m.get('name') or ''): admins.add(m.get('uid'))
     for cid, g in GROUPS.items():
         ms = allm[cid]
         for i, m in enumerate(ms):

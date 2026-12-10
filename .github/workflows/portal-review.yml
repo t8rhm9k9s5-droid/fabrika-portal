@@ -1,5 +1,7 @@
 name: Portal review
 on:
+  push:
+    branches: [ 'portal-*', 'fix/*' ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:

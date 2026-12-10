@@ -413,7 +413,7 @@ h1{font-size:clamp(30px,5.2vw,56px)}
 .specA h4{margin:16px 0 6px;font-size:15px;color:var(--ink-2)}.specA dl{display:grid;grid-template-columns:1fr auto;gap:0;margin:0}
 .specA dt,.specA dd{margin:0;padding:10px 0;border-bottom:1px solid var(--line)}.specA dd{text-align:right}
 .docA{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;border-radius:18px;background:var(--stone);padding:0 18px;margin-bottom:10px;text-decoration:none;color:inherit}
-.lbA{position:fixed;inset:0;z-index:2147483600;background:#000;display:flex;flex-direction:column}.lbA[hidden]{display:none}
+.lbA{position:fixed;inset:0;z-index:900000125;background:#000;display:flex;flex-direction:column}.lbA[hidden]{display:none}
 .lbT{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;color:#fff;font-size:15px}
 .lbM{position:relative;flex:1 1 auto;min-height:0;padding:0 84px calc(14px + env(safe-area-inset-bottom,0px))}
 .lbM img{display:block;width:100%;height:100%;object-fit:contain}

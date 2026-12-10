@@ -17,7 +17,7 @@ PER_RUN = 300                                                   # 20.11.2026: п
 TOTAL_MAX = 12000 * 1024 * 1024                                 # 28.11.2026: было 8000 МБ — упёрлись: превью шли без уменьшения (Pillow не был в пути) и счёт не забывал убранные файлы
 PREVIEW = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.svg', '.pdf')
 REPORT_EXT = ('.xlsx', '.xls', '.pdf', '.csv', '.xml', '.json', '.txt', '.docx')
-REM_TO, REM_CC, REM_MAX = ['user35@example.org'], ['user8@example.org'], 3   # 27.11: itm@ в копию не ставим (правило Т. В.)
+REM_TO, REM_CC, REM_MAX = ['user40@example.org'], ['user8@example.org'], 3   # 27.11: itm@ в копию не ставим (правило Т. В.)
 STORE_DIRS = re.compile(r'^/stores/[^/]+\.xlsx$', re.I)               # 20.11.2026, Т. В.: раздел «Сайт» — магазины по городам (таблицы xlsx)
 THUMB_MIN, THUMB_PX = 350 * 1024, 2000                         # 28.11.2026: превью до 2000 px — сайт строит карточки из них (Т. В.: фото сайта не хуже 2K); было 1000 px
 BIG_MAX = 30 * 1024 * 1024                                     # главная картинка товара/проекта крупнее 3 МБ — скачать и уменьшить
@@ -75,11 +75,11 @@ def _remind(st, jsave, now, mail_send):
     #   всего не больше REM_MAX раз; пароль в письме не пишется — его вносит человек на хостинге
     today = now.strftime('%Y-%m-%d')
     if not mail_send or now.weekday() >= 5 or now.strftime('%H:%M') < '10:00' or st.get('rem_day') == today or int(st.get('rem_n') or 0) >= REM_MAX: return None
-    txt = ('Сотрудник2, добрый день!\n\nДля связи портала «Фабрика» с сайтом fabrikant.su по FTP роботу на хостинге techfabrikant.ru нужен файл доступа. '
+    txt = ('Сотрудник1, добрый день!\n\nДля связи портала «Фабрика» с сайтом fabrikant.su по FTP роботу на хостинге techfabrikant.ru нужен файл доступа. '
            'Пожалуйста, в панели хостинга (ISPmanager → «Менеджер файлов») в домашней папке, рядом с папкой www, создайте файл ftp.json с текстом:\n\n'
            '{"host": "<адрес FTP>", "user": "<логин FTP>", "pass": "<пароль FTP>"}\n\n'
            'Пароль FTP лучше перед этим сменить. В письма и чаты его не пишите — только в этот файл. Робот проверит связь сам в течение часа.\n\n'
-           'Спасибо!\nПортал «Фабрика» (по поручению Т. В. Сотрудник7)')
+           'Спасибо!\nПортал «Фабрика» (по поручению Т. В. Сотрудник20)')
     r = mail_send('FTP сайта fabrikant.su: нужен файл доступа ftp.json для портала', txt, REM_TO, REM_CC)
     if str(r).startswith('ok'): st['rem_day'] = today; st['rem_n'] = int(st.get('rem_n') or 0) + 1; jsave('ftp_state.json', st)
     return str(r)[:60]

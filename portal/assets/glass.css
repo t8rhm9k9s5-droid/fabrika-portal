@@ -30,8 +30,8 @@
 .pz-ch{display:flex;align-items:flex-end;gap:10px;height:220px;padding:6px 2px 0;border-bottom:1px solid rgba(60,70,80,.14)}
 .pz-ch div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
 .pz-ch b{width:100%;max-width:34px;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,#ff8a3d,#e8590c)}
-.pz-ch em{font:500 11.5px var(--f-body);color:var(--ios-2,#6b7280);font-style:normal;margin-bottom:4px;white-space:nowrap}
-.pz-chx{display:flex;gap:10px;padding:6px 2px 0}.pz-chx span{flex:1;min-width:0;text-align:center;font:400 11.5px var(--f-body);color:var(--ios-2,#6b7280);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pz-ch em{font:500 12px var(--f-body);color:var(--ios-2,#6b7280);font-style:normal;margin-bottom:4px;white-space:nowrap}
+.pz-chx{display:flex;gap:10px;padding:6px 2px 0}.pz-chx span{flex:1;min-width:0;text-align:center;font:400 12px var(--f-body);color:var(--ios-2,#6b7280);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pz-hb{display:grid;grid-template-columns:minmax(90px,150px) 1fr 64px;gap:8px;align-items:center;margin:7px 0;font:400 13px var(--f-body)}
 .pz-hb span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pz-hb .tr{position:relative;height:10px;border-radius:99px;background:rgba(118,118,128,.16)}
@@ -445,3 +445,19 @@ html body .pp-st b{color:var(--ds-warn)}
 /* заголовок карточки: текст прямо во flex-контейнере обрезался «по пикселю» (Онлайн · наши мо|, Гальваника и покр|) — блок с многоточием, значок в строке */
 html body .pk-t,html body .fhome .pk-t{display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html body .pk-t>svg{display:inline-block;vertical-align:-3px;margin-right:6px;flex:none}
+
+/* 10.12.2026, приёмка 2.41.14 (п. 4): текст помещается, а не уходит в «…». Вид портала прежний — меняются только пределы переноса и кегль подписи.
+   1) разделы с одной колонкой «Подразделы» (Изделия, Документы, Кому звонить): колонка на всю ширину (cross.md, byvshie → страницы) */
+.fhome .fh-cols.no-attn{grid-template-columns:minmax(0,1fr)!important}
+/* 2) длинное значение карточки (общий номер «8 (4912) 26-47-28») — мельче, в одну строку, не обрезается */
+.fhome .pk-v .pk-num{font-size:.56em;letter-spacing:-.02em;white-space:nowrap}
+/* 3) подписи карточек контрольных точек и пульса раздела — до 3 строк (было 2) */
+.fhome .pk-s,.pz-k .s{-webkit-line-clamp:3}
+/* 4) названия и описания разделов («Конструктор отчётов», «Финансы и экономика») — до 2 и 3 строк, слова не рвутся посередине без нужды */
+.fhome .fs b,.rz-map a b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:break-word;line-height:1.2;min-width:0}
+.fhome .fs small,.rz-map a small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:normal;overflow-wrap:break-word;min-width:0}
+/* 5) строки списков на ПК (карточки «Продажи», «Склад», «Документы»): заголовок и подпись — до 2 строк; на телефоне прежняя одна строка (решение 13.11) */
+@media (min-width:900px){
+  .irow .ititle,.irow .isub{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:break-word}
+  .pz-k .t,.fhome .pk-t{font-size:12.5px}
+}

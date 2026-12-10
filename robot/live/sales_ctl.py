@@ -1,8 +1,8 @@
 # Правила владельца и администраторов — в RULES.md и АДМИНИСТРАТОРЫ.md. 03.12.2026 (ревью п.5): команды принимаются только из каналов с проверкой (бот с привязкой, чат), не из текста писем и не из кода.
-"""«Фабрика» — контроль писем на user46@example.org (30.10.2026).
+"""«Фабрика» — контроль писем на user52@example.org (30.10.2026).
 
-Пользователь: «user46@example.org — на особый контроль письма с этого адреса … по всем запросам должны быть ответы и результаты —
-вопросы по ним Сотрудник5, Сотрудник10 и Сотрудник28»; опрос — «Робот: напоминание и вам сводка».
+Пользователь: «user52@example.org — на особый контроль письма с этого адреса … по всем запросам должны быть ответы и результаты —
+вопросы по ним Сотрудник4, Сотрудник8 и Сотрудник12»; опрос — «Робот: напоминание и вам сводка».
 
 Запуск — из live.py (участок bots, cron хостинга раз в 10 минут), пересчёт раз в 25 минут в рабочее время и к сводке.
  • Почта — 28.11.2026, решение Т. В. (свод K22): копии писем в ящике user1@example.org (Gmail «Вся почта», только чтение,
@@ -10,15 +10,15 @@
    (правило 16.11): read="1c" в code/mail_cfg.json — всегда 1c@; прежнее чтение itm@ (Mail.ru) — только при явном read="imap".
    read="gas" — почта хостингом не читается, контроль ждёт. Запуск — и при флаге bots_off (live.bots_1c).
  • 28.11.2026: копия itm@ к напоминаниям больше не ставится сама (правило 25.11) — только адреса из cc настроек; leaders_too=true —
-   напоминания и руководителям из leaders.json (Сотрудник10, Сотрудник28), как в поручении 30.10 (так же — бот MAX v73).
+   напоминания и руководителям из leaders.json (Сотрудник8, Сотрудник12), как в поручении 30.10 (так же — бот MAX v73).
    Дубль с ботом MAX (TimersMail § 3 тоже ведёт контроль sales@ по 1c@): письма шлёт кто-то один — on=true здесь и sales.on=false
    в боте, или наоборот (sales_ctl_cfg.json → on=false: робот только считает и пишет state/sales_ctl.json, ничего не отправляет).
- • Сотрудник1 — письмо внешнего адреса (не fabrikant.su / fabrikant.pro / techfabrikant.ru, не робот и не рассылка) через sales@:
+ • Запрос — письмо внешнего адреса (не fabrikant.su / fabrikant.pro / techfabrikant.ru, не робот и не рассылка) через sales@:
    первое письмо переписки или новое письмо клиента с вопросом или просьбой после нашего ответа. Реклама и предложения услуг — не запрос.
- • Ответ — письмо сотрудника (наши домены) в той же переписке позже запроса, где в получателях клиент или user46@example.org
+ • Ответ — письмо сотрудника (наши домены) в той же переписке позже запроса, где в получателях клиент или user52@example.org
    (ответ «всем» или пересылка ответа на sales@). Пересылка коллегам без клиента и sales@ — не ответ (в сводке: «переслано …»).
  • Рабочее время — пн–пт 09:00–18:00 МСК, без праздников (mx_ctl.HOLIDAYS). Нет ответа 4 рабочих часа — одно письмо-напоминание
-   М. И. Сотрудник5, К. В. Сотрудник10, Ю. А. Сотрудник28 (sales_ctl_cfg.json → to) со всеми такими запросами; 8 рабочих часов — повторно.
+   М. И. Сотрудник4, К. В. Сотрудник8, Ю. А. Сотрудник12 (sales_ctl_cfg.json → to) со всеми такими запросами; 8 рабочих часов — повторно.
    Больше двух напоминаний по одному запросу нет — дальше он только в сводке владельцу.
  • Сводка владельцу (owner, itm@) — в рабочий день в digest_at (08:50): запросы без ответа, вчерашние новые и отвеченные
    (время ответа в рабочих часах). Нет ни открытых, ни вчерашних — письма нет.
@@ -31,26 +31,26 @@ import datetime, email, email.policy, email.utils, hashlib, imaplib, json, os, r
 import itm as IT
 try:
     import leaders as LD     # 03.11.2026: руководству бот вопросов не задаёт (leaders.json)
-except Exception:           # нет файла на хостинге — хотя бы владелец по имени («Сотрудник46 …»), чтобы не падал весь участок
+except Exception:           # нет файла на хостинге — хотя бы владелец по имени («Сотрудник33 …»), чтобы не падал весь участок
     import re as _re
     class LD:
         @staticmethod
         def is_lead(name=None, uid=None, mail=None, owner_uid=None, people=None):
             if uid not in (None, '') and owner_uid not in (None, '') and str(uid) == str(owner_uid): return 'владелец'
             if str(mail or '').lower() in ('user4@example.org', 'user3@example.org'): return 'владелец'
-            return 'владелец' if _re.match(r'^\s*Сотрудник46(?![а-яё])', str(name or ''), _re.I) else ''
+            return 'владелец' if _re.match(r'^\s*Сотрудник33(?![а-яё])', str(name or ''), _re.I) else ''
         @staticmethod
         def mails(): return {'user4@example.org', 'user3@example.org'}
 from mx_ctl import HOLIDAYS, WORKSAT
 
 MSK = IT.MSK
-SALES = 'user46@example.org'
+SALES = 'user52@example.org'
 TAG = re.compile(r'\[\s*sales\s*\]', re.I)
 EVERY = 25 * 60
 CFG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sales_ctl_cfg.json')
 DEF = {'on': True, 'from': '2026-10-31', 'hours': 4, 'second': 8, 'work': ['09:00', '18:00'], 'window_days': 21,
-       'to': ['user11@example.org', 'user14@example.org', 'user20@example.org'],
-       'greet': 'Сотрудник17 Отчество7, Сотрудник18 Отчество10, Сотрудник59 Отчество11',
+       'to': ['user9@example.org', 'user17@example.org', 'user23@example.org'],
+       'greet': 'Сотрудник10 Отчество10, Сотрудник11 Отчество13, Сотрудник54 Отчество14',
        'owner': 'user1@example.org', 'digest_at': '08:50', 'skip_from': [], 'skip_domains': [], 'cc': [], 'leaders_too': False}
 PFX = re.compile(r'^\s*((re|fw|fwd|отв|ответ|пересл|пересылка|ha|aw|wg)\s*(\[\d+\])?\s*:\s*|\[\s*sales\s*\]\s*)+', re.I)
 REPLY = re.compile(r'^\s*(\[\s*sales\s*\]\s*)?(re|отв|ответ|aw)\s*(\[\d+\])?\s*:', re.I)
@@ -366,9 +366,9 @@ def remind(ctx, cfg, req, now, mail_send):
         if body: body.append('')
         body.append('Повторно — нет ответа больше %d рабочих часов:' % (h2 // 60))
         body += [line(i, r, now, cfg) for i, (_, r) in enumerate(second, len(first) + 1)]
-    text = ('%s, добрый день.\n\nПисьма на user46@example.org — на особом контроле: ответ клиенту в течение %d рабочих часов, '
-            'с user46@example.org в копии.\n\n%s\n\nОтвечая клиенту, ставьте user46@example.org в копию — тогда запрос закроется. '
-            'Если ответ уже ушёл без копии — перешлите его на user46@example.org.\n— бот «Фабрикант» (контроль sales@)'
+    text = ('%s, добрый день.\n\nПисьма на user52@example.org — на особом контроле: ответ клиенту в течение %d рабочих часов, '
+            'с user52@example.org в копии.\n\n%s\n\nОтвечая клиенту, ставьте user52@example.org в копию — тогда запрос закроется. '
+            'Если ответ уже ушёл без копии — перешлите его на user52@example.org.\n— бот «Фабрикант» (контроль sales@)'
             % (cfg.get('greet') or 'Коллеги', h1 // 60, '\n'.join(body)))
     subj = 'sales@: %d %s без ответа клиенту' % (len(items), 'запрос' if len(items) == 1 else 'запроса' if len(items) < 5 else 'запросов')
     to = [a for a in (cfg.get('to') or DEF['to']) if cfg.get('leaders_too') or str(a).strip().lower() not in LD.mails()]   # 03.11.2026: руководству напоминаний нет; 28.11 leaders_too — есть
@@ -414,8 +414,8 @@ def digest(ctx, cfg, req, now, mail_send):
                 y[8:10] + '.' + y[5:7], len(ans_y), hrs(sum(ws) / len(ws)), ('; позже %d ч — %d' % (h1 // 60, late)) if late else '')]
             for r in sorted(ans_y, key=lambda r: r['ans']['t']):
                 lines.append('  • %s — «%s» — ответил(а) %s в %s' % (r['n'], re.sub(r'^\s*\[\s*sales\s*\]\s*', '', r['s'])[:90], r['ans']['n'], ddmm(r['ans']['t'])))
-        lines += ['', 'Сотрудник3 запросов за %s: %d.' % (y[8:10] + '.' + y[5:7], len(new_y))]
-        text = ('Контроль писем на user46@example.org на %s.\n\n%s\n\nНапоминания уходят М. И. Сотрудник5, К. В. Сотрудник10 и Ю. А. Сотрудник28 '
+        lines += ['', 'Сотрудник2 запросов за %s: %d.' % (y[8:10] + '.' + y[5:7], len(new_y))]
+        text = ('Контроль писем на user52@example.org на %s.\n\n%s\n\nНапоминания уходят М. И. Сотрудник4, К. В. Сотрудник8 и Ю. А. Сотрудник12 '
                 'через %d и %d рабочих часов без ответа.\n— бот «Фабрикант» (контроль sales@)'
                 % (now.strftime('%d.%m %H:%M'), '\n'.join(lines), h1 // 60, int(cfg.get('second') or 8)))
         subj = 'sales@ на %s: без ответа — %d' % (now.strftime('%d.%m'), len(opn))

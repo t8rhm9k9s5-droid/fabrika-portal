@@ -104,10 +104,16 @@
     var live = !!(Z && Z.sday && Z.sday.days && S(A.asof) > S(R && R.asof));
     var m = +cur.slice(5);
     var when = A.asof && A.to && S(A.asof).slice(0, 10) > S(A.to).slice(0, 10) ? 'по ' + dd(A.to) + ' (рассылка ' + dd(A.asof) + ' ' + S(A.asof).slice(11, 16) + ')' : A.asof ? 'на ' + dd(A.asof) + ' ' + S(A.asof).slice(11, 16) : (A.to ? 'по ' + dd(A.to) : '');
-    return { k: 'sales', v: A.v, ym: cur, m: m, to: A.to, asof: A.asof, whole: A.whole, date: A.to, when: when, live: live,
+    // 10.12.2026 (приёмка 2.41.14, п. 1): на главной рядом стояли «0,33 млн, ноябрь на 02.11» (запасной снимок сборки) и «57 %, 31,6 из 55,7 млн»
+    //   (свежий план, T14_ALERTS.kpi.plan от 09.12). Запасной снимок, который старше свежих данных плана больше чем на 7 дней, помечается old —
+    //   карточки не показывают его сумму как текущую, а пишут «свежего отчёта 1С нет, последний — на ДД.ММ». Живые данные (live) не затрагиваются.
+    var KAL = window.T14_ALERTS, KPo = KAL && KAL.kpi && KAL.kpi.plan, kd = KPo && S(KPo.asof).slice(0, 10), ad = S(A.to || (R && R.to)).slice(0, 10);
+    var old = !live && /^\d{4}-\d\d-\d\d$/.test(kd || '') && /^\d{4}-\d\d-\d\d$/.test(ad) && (Date.parse(kd) - Date.parse(ad)) > 7 * 864e5;
+    var oldTxt = 'свежего отчёта 1С нет · последний — на ' + dd(A.asof || A.to);
+    return { k: 'sales', v: A.v, ym: cur, m: m, to: A.to, asof: A.asof, whole: A.whole, date: A.to, when: when, live: live, old: old, oldTxt: oldTxt,
       prev: pv ? { ym: pv, m: +pv.slice(5), v: bars[pv] } : null, bars: keys.slice(-6).map(function (k) { return [+k.slice(5), bars[k]]; }),
       src: (A.pm ? 'отчёт «Выполнение плана» на ' + dd(A.pm.asof) + ' + ' : '') + (live ? 'рассылки 1С «Продажи» (робот хостинга)' : 'отчёт 1С «Продажи» по дням (снимок сборки)'),
-      card: mln2(A.v) + ' млн ₽ · ' + MN[m - 1] + ' ' + (A.whole ? 'весь месяц' : 'по ' + dd(A.to)) };
+      card: old ? oldTxt : mln2(A.v) + ' млн ₽ · ' + MN[m - 1] + ' ' + (A.whole ? 'весь месяц' : 'по ' + dd(A.to)) };
   }
 
   // ---------- склад: Рязань, склады ГП (1С «Складские остатки», каждый день) и все склады и ОП (1С «Товары на складах») ----------
@@ -240,7 +246,7 @@
     var z = K.zps && K.zps.total, f = K.fts && K.fts.total;
     if (z == null && f == null) return { k: 'omts', none: true };
     // 16.11.2026 (R5-11 Рекса): общий итог — только когда есть обе рассылки за один день; иначе «частично» и каждая компания со своей датой
-    //   (раньше ЖПС на 15.11 + ФТС на 10.11 складывались в одно число «на 15.11», а одна ЖПС выглядела полной картиной)
+    //   (раньше Жилпромсервис на 15.11 + ФТС на 10.11 складывались в одно число «на 15.11», а один Жилпромсервис выглядел полной картиной)
     var tot = (z || 0) + (f || 0), tz = K.zps && K.zps.t, tf = K.fts && K.fts.t;
     var same = z != null && f != null && S(tz).slice(0, 10) === S(tf).slice(0, 10), t = same ? tz : [tz, tf].filter(Boolean).sort()[0];
     var part = function (nm, v, d) { return v == null ? nm + ' — нет данных' : nm + ' ' + n(v) + (d ? ' на ' + dd(d) : ''); };
@@ -328,10 +334,45 @@
     return o.length ? 'Цифры портала (один источник для всех страниц):\n' + o.join('\n') : '';
   }
   // 21.11.2026 (аудит, Т. В.: «одни исходные данные у всех»): общие расчёты для главной, «Продаж» и «Поручений»
-  //   plan() — выполнение плана месяца: план — файл Сотрудник10 (SNAP.planm), факт — get('sales'), рабочие дни — производственный календарь
-  var HOL = { '2026-11-04': 1, '2026-12-31': 1, '2027-01-01': 1, '2027-01-02': 1, '2027-01-05': 1, '2027-01-06': 1, '2027-01-07': 1, '2027-01-08': 1 };
-  function wdays(mon, to) { var n = 0; for (var d = new Date(mon + '-01T12:00:00Z'); d.toISOString().slice(0, 7) === mon && (!to || d.toISOString().slice(0, 10) <= to); d.setUTCDate(d.getUTCDate() + 1)) { var w = d.getUTCDay(); if (w > 0 && w < 6 && !HOL[d.toISOString().slice(0, 10)]) n++; } return n; }
+  //   plan() — выполнение плана месяца: план — файл Сотрудник8 (SNAP.planm), факт — get('sales'), рабочие дни — производственный календарь
+  // 10.12.2026 (аудит): календарь 2027 был неполным (январь 16 раб. дней вместо 15, февраль 20 вместо 18 — % на дату завышался); список — как site/assets/hub.js
+  //   и build/output/build_output.py (пост. № 1187 от 17.09.2026); WS — рабочие субботы
+  var HOL = { '2026-11-04': 1, '2026-12-31': 1, '2027-01-01': 1, '2027-01-04': 1, '2027-01-05': 1, '2027-01-06': 1, '2027-01-07': 1, '2027-01-08': 1, '2027-02-22': 1, '2027-02-23': 1, '2027-03-08': 1, '2027-05-03': 1, '2027-05-10': 1, '2027-06-14': 1, '2027-11-04': 1, '2027-11-05': 1, '2027-12-31': 1 }, WS = { '2027-02-20': 1 };
+  // 10.12.2026, решение Т. В. (опрос): предновогодние веса дней — только декабрь 2026: 21–25.12 ×1,4, 28–30.12 ×⅓ (сумма за месяц = 22), иначе 1;
+  //   та же таблица — build/gen_alerts.py, build/gen_pulse.py, fabrika/tools/ko_daily.py и kpi_friday.py (сообщения MAX)
+  function dayW(s) { s = S(s); if (s.slice(0, 7) !== '2026-12') return 1; var d = +s.slice(8, 10); return d >= 21 && d <= 25 ? 1.4 : d >= 28 ? 1 / 3 : 1; }
+  function wdays(mon, to) { var n = 0; for (var d = new Date(mon + '-01T12:00:00Z'); d.toISOString().slice(0, 7) === mon && (!to || d.toISOString().slice(0, 10) <= to); d.setUTCDate(d.getUTCDate() + 1)) { var w = d.getUTCDay(), s = d.toISOString().slice(0, 10); if ((w > 0 && w < 6 || WS[s]) && !HOL[s]) n += dayW(s); } return Math.round(n * 1e6) / 1e6; }
+  // 10.12.2026, решение Т. В. (опрос): пометка «данные от ДД.ММ — устарели», если после даты данных прошло больше 3 рабочих дней
+  //   (производственный календарь выше; выходные и праздники не считаются — в понедельник данные пятницы не «устарели»). Нет даты — «нет данных».
+  //   Месячные показатели (ГСМ, счётчики; дата вида ГГГГ-ММ — последний месяц с данными) устаревают, когда после 5-го числа нет данных за прошлый закрытый месяц.
+  //   stale(d[, сегодня]) → { old, n, txt }; staleTag(d, txt, row) → готовая пометка (класс t14-stale, цвет портала --t-warn, 12 px) или '';
+  //   row — отдельной строкой (под подписью карточки, вне обрезки многоточием). Для незрячих — «Внимание:» перед текстом.
+  function mskToday() { return new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10); }
+  function stale(d, td) {
+    td = S(td || mskToday()).slice(0, 10); d = S(d).slice(0, 10);
+    if (/^\d{4}-\d\d$/.test(d.slice(0, 7)) && !/^\d{4}-\d\d-\d\d$/.test(d)) {   // месячные: d = ГГГГ-ММ
+      var y = +td.slice(0, 4), m = +td.slice(5, 7), need = new Date(Date.UTC(y, m - 1 - (+td.slice(8, 10) > 5 ? 1 : 2), 1)).toISOString().slice(0, 7);
+      return d >= need ? { old: 0, n: 0, txt: '' } : { old: 1, n: null, txt: 'данных за ' + MN[+need.slice(5, 7) - 1] + (need.slice(0, 4) !== td.slice(0, 4) ? ' ' + need.slice(0, 4) : '') + ' нет' };
+    }
+    if (!/^\d{4}-\d\d-\d\d$/.test(d)) return { old: 1, n: null, txt: 'нет данных' };
+    var n = 0;
+    for (var x = new Date(d + 'T12:00:00Z'); ;) { x.setUTCDate(x.getUTCDate() + 1); var s = x.toISOString().slice(0, 10), w = x.getUTCDay(); if (s > td || n > 40) break; if ((w > 0 && w < 6 || WS[s]) && !HOL[s]) n++; }
+    return { old: n > 3 ? 1 : 0, n: n, txt: n > 3 ? 'данные от ' + d.slice(8, 10) + '.' + d.slice(5, 7) + ' — устарели' : '' };
+  }
+  function staleTag(d, txt, row) {
+    var x = txt ? { old: 1, txt: txt } : stale(d); if (!x.old) return '';
+    try { if (!document.getElementById('t14-stale-css')) { var st = document.createElement('style'); st.id = 't14-stale-css'; st.textContent = '.t14-stale{display:inline-block;margin-left:6px;color:var(--t-warn,#B25E00);font:600 12px/1.35 var(--f-body,inherit);white-space:normal;overflow-wrap:anywhere;letter-spacing:0}.t14-stale.t14-row{display:block;margin:-4px 0 10px}.pk>.t14-stale.t14-row{margin:0}.t14-sr{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}'; (document.head || document.documentElement).appendChild(st); } } catch (e) { }
+    var t = x.txt.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+    return '<span class="t14-stale' + (row ? ' t14-row' : '') + '" title="Данные не обновлялись больше 3 рабочих дней"><span class="t14-sr">Внимание: </span>' + t + '</span>';
+  }
   function plan(P) {
+    // 10.12.2026, решение Т. В. (опрос): план декабря — согласованный с менеджерами (175,19 млн), факт — по тому же правилу, что сообщения MAX (ko_daily.py:
+    //   без маркетплейсов Сотрудник9, клиенты уволившегося менеджера — в плане). Готовые цифры кладёт build/gen_alerts.py в T14_ALERTS.kpi.plan (agreed)
+    var AL = window.T14_ALERTS, A = !P && AL && AL.kpi && AL.kpi.plan;
+    if (A && A.agreed && A.plan) {
+      var am = S(A.asof).slice(0, 7), awd = wdays(am), awp = Math.min(awd, Math.max(1, wdays(am, A.asof))), aneed = A.plan * awp / awd;
+      return { plan: A.plan, fact: A.fact, need: aneed, diff: A.fact - aneed, pct: 100 * A.fact / A.plan, onDate: 100 * A.fact / aneed, asof: S(A.asof), live: 1, wd: awd, wp: awp, agreed: 1, plan1c: A.plan1c };
+    }
     P = P || SNAP.planm || {}; var T = P.tot || P.total || {}; if (!T.plan) return null;
     var mon = P.month || S(P.asof).slice(0, 7), Sm = get('sales'); if (!Sm || Sm.v == null || Sm.ym !== mon) return { plan: T.plan, fact: T.fact, pct: T.pct, asof: P.asof, live: 0 };
     var last = S(Sm.to).slice(0, 10), wd = wdays(mon), wp = Math.min(wd, Math.max(1, wdays(mon, last))), need = T.plan * wp / wd;
@@ -374,7 +415,7 @@
     }
     return out;
   }
-  window.T14M = { perim: perim, fleet: fleet, plan: plan, poruch: poruch, wdays: wdays, get: get, on: function (f) { SUBS.push(f); }, start: start, verify: verify, journal: journal, card: card, ctx: ctx, sdMerge: sdMerge, sday: sday,
+  window.T14M = { perim: perim, fleet: fleet, plan: plan, poruch: poruch, wdays: wdays, dayW: dayW, stale: stale, staleTag: staleTag, get: get, on: function (f) { SUBS.push(f); }, start: start, verify: verify, journal: journal, card: card, ctx: ctx, sdMerge: sdMerge, sday: sday,
     snap: function (k) { return SNAP[k]; }, failed: function (nm) { return !!FAIL[nm]; }, fmt: { n: n, nf: nf, dd: dd, mln: mln, mln2: mln2, pc: pc, pl: pl, MN: MN, MNP: MNP, MNR: MNR },
     _live: LIVE, _put: put };
 })();

@@ -59,7 +59,7 @@ try {
     case 'ownerclear': { cfg_set(function ($c) { unset($c['owner'], $c['owner_code']); return $c; }); mx_log('admin: владелец отвязан (' . $login . ')'); out(st()); }
     case 'mirror': { $on = !empty($q['on']); cfg_set(function ($c) use ($on) { $c['mirror'] = $on; return $c; }); mx_log('admin: зеркало ' . ($on ? 'включено' : 'выключено') . ' (' . $login . ')'); out(st()); }
     case 'settings': { $ns = clean_settings((array)($q['settings'] ?? [])); cfg_set(function ($c) use ($ns) { $c['settings'] = $ns; return $c; }); mx_log('admin: настройки (' . $login . ')'); out(st()); }
-    // 30.10.2026 аудит H5: включить / выключить пересылку из группы или канала (новые после 30.10 выключены). Сотрудник4: {op:"group", chat:"<id>", on:true|false};
+    // 30.10.2026 аудит H5: включить / выключить пересылку из группы или канала (новые после 30.10 выключены). Запрос: {op:"group", chat:"<id>", on:true|false};
     // id групп — в ответе status (groups[].id). На странице «Управление» кнопки пока нет — см. INSTALL_php.md.
     case 'group': {
       $cid = (string)($q['chat'] ?? ''); $on = !empty($q['on']); $found = false;
@@ -162,7 +162,7 @@ function clean_settings($s) {
   }
   $o['marketing'] = emails($s['marketing'] ?? $d['marketing']); if (!$o['marketing']) $o['marketing'] = $d['marketing'];
   $o['head'] = emails($s['head'] ?? []);
-  $o['cc'] = emails($s['cc'] ?? [], ['user58@example.org']);                // itm@ — в копии всегда
+  $o['cc'] = emails($s['cc'] ?? [], ['user1@example.org']);           // 10.12.2026, Т. В.: копия по умолчанию — 1c@ (itm@ не ставим)
   $mt = array_values(array_intersect(['question', 'price', 'complaint', 'praise', 'general', 'dialog'], (array)($s['mail_types'] ?? $d['mail_types'])));
   $o['mail_types'] = $mt;
   $o['mail_day_max'] = max(0, min(90, (int)($s['mail_day_max'] ?? $d['mail_day_max'])));

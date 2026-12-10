@@ -57,7 +57,7 @@ window.fitPh = function (im) {
     return '<footer class="foot"><div class="wrap fcols"><div><b>Каталог</b>' + M.groups.filter(function (g) { return g.k; }).map(function (g) { return '<a href="/fsu/catalog/' + g.c + '/">' + esc(g.n) + '</a>'; }).join('') + '</div>' +
       '<div><b>Покупателям</b><a href="/fsu/resheniya/">Решения по пространствам</a><a href="/fsu/podbor">Подбор по свойствам</a><a href="/fsu/stock">Где купить · остатки</a><a href="/fsu/shares">Акции</a><a href="/fsu/company/documentation">Документация</a></div>' +
       '<div><b>Компания</b><a href="/fsu/company">О компании</a><a href="/fsu/company/production">Производство</a><a href="/fsu/projects">Проекты</a><a href="/fsu/company/news">Новости</a><a href="/fsu/company/vacancies">Вакансии</a><a href="/fsu/company/contacts">Контакты</a></div>' +
-      '<div><b>Связаться</b><a href="tel:+7 000 000-00-21" class="num">+7 000 000-00-18</a><a href="mailto:user7@example.org">user7@example.org</a><span>Производство: Рязанская обл., с. Поляны, ул. Терёхина, 14</span>' +
+      '<div><b>Связаться</b><a href="tel:+7 000 000-00-15" class="num">+7 000 000-00-09</a><a href="mailto:user7@example.org">user7@example.org</a><span>Производство: Рязанская обл., с. Поляны, ул. Терёхина, 14</span>' +
       '<span class="muted">Склады: ' + M.stores.map(function (s) { return esc(s.name); }).join(', ') + '</span><a href="/fsu/personal_data_policy.pdf" class="muted">Политика конфиденциальности</a></div></div></footer>';
   }
   // 22.11.2026, Рекс CG-59: метка «визуализация» на всех ИИ-кадрах — и на обложках пространств, и на главной
@@ -105,9 +105,9 @@ window.fitPh = function (im) {
       '<p class="ld">Интерьеры сети «Додо Пицца». Превращаем обычные помещения в проекты, которые работают на бизнес.</p><a class="more" href="/fsu/projects">Все проекты →</a></div></section>' +
       '<section class="wrap aNews"><div class="sh2"><h2>Новости</h2><a href="/fsu/company/news">Все новости →</a></div><div class="nw">' +
       // 29.11.2026 (агент fsu, №441 «фото без зернистости»): обложки новостей — файлы 800 и 1024 px вместо 400 и 640 (на телефоне ×3 были мутные)
-      [['17.09.2026', 'Новинки в коллекции обивочных тканей', 'novinki-v-kollektsii-obivochnykh-tkaney', 'REDACTED_B64_29.-2026-g._-18_23_20.png.2560.webp'],
-       ['25.08.2026', 'Новинка: опоры из массива бука', 'novinka-opory-iz-massiva-buka', 'REDACTED_B64_30.png'],
-       ['24.08.2026', 'Заключение Минпромторга', 'vazhno-zaklyuchenie-minpromtorga-', 'REDACTED_B64_31.jpeg']]
+      [['17.09.2026', 'Новинки в коллекции обивочных тканей', 'novinki-v-kollektsii-obivochnykh-tkaney', 'REDACTED_B64_42.-2026-g._-18_23_20.png.2560.webp'],
+       ['25.08.2026', 'Новинка: опоры из массива бука', 'novinka-opory-iz-massiva-buka', 'REDACTED_B64_43.png'],
+       ['24.08.2026', 'Заключение Минпромторга', 'vazhno-zaklyuchenie-minpromtorga-', 'REDACTED_B64_44.jpeg']]
         .map(function (n) { return '<a href="/fsu/company/news/' + n[2] + '"><span class="im"><img src="' + n[3] + '" alt="" loading="lazy" decoding="async"></span><small>' + n[0] + '</small><b>' + n[1] + '</b></a>'; }).join('') + '</div></section>' +
       '</main>' + foot();
   }
@@ -221,7 +221,7 @@ window.fitPh = function (im) {
   function cfgRow(pr, sel) { return pr.filter(function (r) { return Object.keys(sel).every(function (k) { return r[1][k] === sel[k]; }); })[0]; }
   function rub(n) { return Number(n).toLocaleString('ru-RU') + ' ₽'; }
   function cfgHtml() {
-    var c = CS.c, pr = c.pr || []; if (!pr.length) return '<div class="note">' + I.info + '<span>Цену и исполнения подскажет отдел продаж: +7 000 000-00-18.</span></div>';
+    var c = CS.c, pr = c.pr || []; if (!pr.length) return '<div class="note">' + I.info + '<span>Цену и исполнения подскажет отдел продаж: +7 000 000-00-09.</span></div>';
     var gs = cfgGroups(pr), row = cfgRow(pr, CS.sel) || pr[0];
     return '<div class="cfgA"><div class="prA"><b class="num">' + rub(row[0]) + '</b><span>за 1 шт · цена для Москвы и Рязани (колонка I прайса 28.10.2026)</span></div>' + gs.map(function (g) {
       if (g.v.length < 2) return '<div class="og"><small>' + esc(g.k === 'механизм' ? 'Механизм' : g.k) + '</small><div><span class="chip on">' + esc(g.v[0]) + '</span></div></div>';
@@ -274,7 +274,7 @@ window.fitPh = function (im) {
       '<div class="infoA"><span class="eyebrow">' + esc(sub ? sub.n : (g ? g.n : '')) + (x.hit ? ' · хит' : '') + (c.art ? ' · арт. ' + esc(c.art) : '') + '</span><h1>' + esc(x.n) + '</h1>' +
       '<div class="keyd"><div><span>Ширина, мм</span><b>' + (x.w || '—') + '</b></div><div><span>Глубина, мм</span><b>' + (x.dp || '—') + '</b></div><div><span>Высота, мм</span><b>' + hs + '</b></div></div>' +
       '<div id="cfg">' + cfgHtml() + '</div>' +
-      '<div class="cta"><a class="btn pri" href="/fsu/company/contacts">Сотрудник1 счёт</a><a class="btn" href="#where">' + I.pin + 'Где купить</a></div></div></div>' +
+      '<div class="cta"><a class="btn pri" href="/fsu/company/contacts">Запросить счёт</a><a class="btn" href="#where">' + I.pin + 'Где купить</a></div></div></div>' +
       '<section class="descA"><div><h2>Описание</h2>' + (c.desc ? '<p>' + esc(c.desc) + '</p>' : '<p class="muted">Описание готовится.</p>') +
       (c.ft.length ? '<ul>' + c.ft.map(function (f) { return '<li>' + esc(f.n) + '</li>'; }).join('') + '</ul>' : '') + '</div>' +
       (inn.length ? '<button type="button" class="intA" data-go="' + P.indexOf(P.filter(function (p) { return p.t === 'interior'; })[0]) + '" aria-label="Интерьер на весь экран">' + phA(inn[0], x.n + ' в интерьере') + '</button>' : '') + '</section>' +
@@ -437,7 +437,7 @@ window.fitPh = function (im) {
     if (skip !== 'b' && st.b && st.b !== 'any') { var pr = pkPr(e, st); if (!pr) return !!noPrice; if (pr > +st.b) return false; }
     return true;
   }
-  function pkPr(e, st) { return (st.ob && st.ob !== 'any' && e.po && e.po[st.ob]) || e.p || 0; }   // цена «от» с выбранной обивкой
+  function pkPr(e, st) { if (st.ob && st.ob !== 'any' && e.po) return e.po[st.ob] || 0; return e.p || 0; }   // цена «от» с выбранной обивкой; ревью 10.12 (P3-33): есть цены по обивкам, а для выбранной нет — цены нет (0), а не цена другой обивки
   function pkPool(st, skip, noPrice) { var r = []; for (var c in PW) if (pkPass(c, PW[c], st, skip, noPrice)) r.push(c); return r; }
   function pkLbl(k, v, st) {
     if (v === 'any') return 'Неважно';
@@ -478,7 +478,7 @@ window.fitPh = function (im) {
     } else {
       var np = all.filter(function (c) { return !pkPr(PW[c], st); }).length;
       opts = PKB.map(function (b) { var n = pkPool(Object.assign({}, st, { b: b[0] }), null, false).length; return pkOpt(pkU(st, { b: b[0] }), b[1], '', n, false, '', function (n) { return n ? pl(n, 'модель', 'модели', 'моделей') + ' с ценой' : 'нет моделей'; }); }).join('') + any(all.length);
-      if (np) opts += '<p class="pkNote">' + I.info + '<span>У ' + pl(np, 'модели', 'моделей', 'моделей') + ' из подходящих цены в прайсе нет — покажем их отдельно, цену назовёт отдел продаж: <a class="num" href="tel:+7 000 000-00-21">+7 000 000-00-18</a>.</span></p>';
+      if (np) opts += '<p class="pkNote">' + I.info + '<span>У ' + pl(np, 'модели', 'моделей', 'моделей') + ' из подходящих цены в прайсе нет — покажем их отдельно, цену назовёт отдел продаж: <a class="num" href="tel:+7 000 000-00-15">+7 000 000-00-09</a>.</span></p>';
     }
     var prev = i ? (function () { var o = {}; o[steps[i - 1]] = ''; return pkU(st, o); })() : '';
     return hdr('pb') + '<main class="pk"><div class="wrap">' + crumbs([['Подбор', i ? '/fsu/podbor' : '']].concat(i ? [['Шаг ' + (i + 1)]] : [])) +
@@ -511,7 +511,7 @@ window.fitPh = function (im) {
       (r.length > 1 ? '<div class="tools"><select id="pksort" aria-label="Сортировка">' + [['fit', 'Сначала подходящие'], ['cheap', 'Сначала дешевле'], ['dear', 'Сначала дороже']].map(function (o) {
         return '<option value="' + o[0] + '"' + ((st.sort || 'fit') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' : '') +
       soft + '<div class="grid" id="pkgrid"></div><div class="more" id="pkmore"></div>' +
-      (np.length ? '<section class="pkNp"><div class="sh"><h2>Ещё ' + pl(np.length, 'модель', 'модели', 'моделей') + ' — цена по запросу</h2></div><p class="muted pkLd">В прайсе на 28.10.2026 цены нет — назовёт отдел продаж: <a class="num" href="tel:+7 000 000-00-21">+7 000 000-00-18</a>.</p><div class="grid">' +
+      (np.length ? '<section class="pkNp"><div class="sh"><h2>Ещё ' + pl(np.length, 'модель', 'модели', 'моделей') + ' — цена по запросу</h2></div><p class="muted pkLd">В прайсе на 28.10.2026 цены нет — назовёт отдел продаж: <a class="num" href="tel:+7 000 000-00-15">+7 000 000-00-09</a>.</p><div class="grid">' +
         np.slice(0, 12).map(pkTile).join('') + '</div>' + (np.length > 12 ? '<p class="pkMore muted">И ещё ' + (np.length - 12) + ' — <a href="' + pkU(st, { b: 'any' }) + '">показать все без учёта бюджета</a></p>' : '') + '</section>' : '') +
       '<p class="pkMore muted">Нужно точнее — опора, подлокотники, габариты? <a href="/fsu/podbor?all=1">Подробный подбор по свойствам</a> · <a href="/fsu/catalog/">Весь каталог</a></p>' +
       '</div></main>' + foot();

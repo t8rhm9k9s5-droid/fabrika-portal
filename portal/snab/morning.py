@@ -15,7 +15,7 @@ def short(s): return re.sub(r'\s*\(.*?\)', '', s).replace('Текстильны�
 def build(day):
     d = datetime.strptime(day, '%Y-%m-%d'); ddmm = d.strftime('%d%m'); dm = d.strftime('%d.%m')
     live = json.load(open(f'{D0}/live/{day}.json'))
-    docs = live.get('docs', [])
+    docs = [x for x in live.get('docs', []) if not x.get('dup')]   # ревью 10.12 (P4-60): документ-повтор не считаем второй раз
     plan, src, reg_docs = None, '', set()
     p = f'{D0}/data_{ddmm}.py'
     if os.path.exists(p):
@@ -46,9 +46,11 @@ def build(day):
 if __name__ == '__main__':
     a = sys.argv[1:]
     if a and a[0] == 'post':
+        import subprocess   # ревью 10.12 (P4-61): письма ОМТС о скачке цены, отложенные в тихие часы, уходят утром — и без отдельного шага задачи
+        _f = subprocess.run([sys.executable, os.path.join(D0, 'snab_prices.py'), 'flush'], capture_output=True, text=True, timeout=300); print('flush:', (_f.stdout + _f.stderr).strip()[-300:] or 'очередь пуста')
         day = a[1] if len(a) > 1 else prev_day(); text = build(day); import mxcall
         head = text.split('\n')[0]
-        M = json.loads(mxcall.call({'op': 'read', 'cid': '-100000000003', 'n': 40})).get('msgs') or []
+        M = json.loads(mxcall.call({'op': 'read', 'cid': '-900000081', 'n': 40})).get('msgs') or []
         if any(m.get('bot') and (m.get('text') or '').startswith(re.sub(r'<[^>]+>', '', head)[:40]) for m in M):
             print('итог за этот день уже в группе — не дублирую'); sys.exit(0)
         for i in range(4):

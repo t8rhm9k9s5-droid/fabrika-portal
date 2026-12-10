@@ -20,9 +20,21 @@ B = '/home/claude/app_build'
 SITE = os.environ.get('T14_SITE') or '/home/claude/site_zip'
 OUT = os.environ.get('T14_PWA_OUT') or f'{B}/pwa/terekhina14'   # 09.12.2026: T14_SITE / T14_PWA_OUT / T14_RS — пробная сборка в свою папку, не трогая выложенную и release_state.json
 STAMP = time.strftime('%Y%m%d%H%M')
+# 10.12.2026 (P4-28, п. 6): перед удалением папки — убедиться, что это папка сборки (ошибка в T14_PWA_OUT не должна стереть чужое)
+_o = os.path.realpath(OUT); _b = os.path.realpath(f'{B}/pwa')
+if not (_o.startswith(_b + os.sep) or (len([x for x in _o.split(os.sep) if x]) >= 3 and re.search(r'pwa|terekhina14', os.path.basename(_o)) and not os.path.realpath(SITE).startswith(_o + os.sep) and not os.path.realpath(B).startswith(_o + os.sep))):
+    sys.exit(f'build_pwa: папка сборки {OUT!r} не внутри {B}/pwa и в имени нет «pwa» — не удаляю. Укажите T14_PWA_OUT внутри {B}/pwa/.')
 if os.path.exists(OUT): shutil.rmtree(OUT)
-shutil.copytree(SITE, OUT, ignore=lambda d, n: ['fsu'] if os.path.abspath(d) == os.path.abspath(SITE) else [])
-if os.path.isdir(f'{SITE}/fsu'): shutil.copytree(f'{SITE}/fsu', f'{OUT}/fsu', copy_function=os.link)   # 20.11.2026: копия fabrikant.su — жёсткими ссылками (место на диске)
+# 10.12.2026 (аудит места, решение Т. В.): библиотека документов — ОДНА копия. fsu, library, maxdocs (≈2,3 ГБ) не копируются, а связываются жёсткими ссылками с site_zip;
+#   ни одна ступень дальше (build_pwa, overlay_live, build_enc, csp_pub) в эти файлы не пишет — только читает (проверка — precheck «ссылки на библиотеку»).
+#   Другая файловая система → обычная копия. Выключить: T14_NOLINK=1.
+_LINK = ('fsu', 'library', 'maxdocs')
+def _lnk(s, d):
+    try: os.link(s, d)
+    except OSError: shutil.copy2(s, d)
+shutil.copytree(SITE, OUT, ignore=lambda d, n: [x for x in _LINK if x in n] if os.path.abspath(d) == os.path.abspath(SITE) and not os.environ.get('T14_NOLINK') else (['fsu'] if os.path.abspath(d) == os.path.abspath(SITE) else []))
+for _d in _LINK:
+    if os.path.isdir(f'{SITE}/{_d}') and not os.path.isdir(f'{OUT}/{_d}'): shutil.copytree(f'{SITE}/{_d}', f'{OUT}/{_d}', copy_function=_lnk)
 os.remove(f'{OUT}/README.txt')
 shutil.copytree(f'{B}/fonts_www', f'{OUT}/fonts', dirs_exist_ok=True)   # the local fonts (@fontsource, OFL) — app_build/fonts_www; с 29.10 их же кладёт build_site.py (один набор на сайт)
 
@@ -102,7 +114,7 @@ for page in glob.glob(f'{OUT}/*.html'):
     head = head.replace('<body>', '<body><link rel="stylesheet" href="fonts/fonts.css"><script src="assets/pwa.js"></script><script src="assets/app.js"></script>', 1)
     s = head + rest
     s = s.replace("one('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js').catch(()=>window.__T14_FILE ? Promise.reject(1) : one('lib/xlsx.full.min.js'))",
-                  "one('lib/xlsx.full.min.js')")
+                  "one('assets/xlsx.min.js')")   # 10.12.2026 (аудит скорости): тот же файл, что у калькулятора (assets/xlsx.min.js = lib/xlsx.full.min.js) — один экземпляр в памяти телефона
     s = s.replace("'/_blob/' + encodeURIComponent(c.photo)", "((window.T14_BLOB || {})[c.photo] || 'archive/' + encodeURIComponent(c.photo) + '.jpg')")
     if "'/_blob/' + encodeURIComponent(c.photo)" in _cg1_read_file(page, encoding='utf-8') or 'T14_BLOB' in s:
         s = s.replace('<body>', '<body><script>window.T14_BLOB=' + json.dumps(BLOB, separators=(',', ':')) + '</script>', 1)
@@ -140,13 +152,27 @@ _wr(_th.replace('<html lang="ru"><head><meta charset="utf-8">', '<html lang="ru"
        .replace('<title>Фабрика</title>', '<title>Фабрика — тест главной</title>', 1),
     f'{OUT}/t/home.html', 'w', encoding='utf-8')
 
+# 10.12.2026: проба «красивое 3D» у камеры 003 — скрытая страница t/b3d/index.html (только за входом, ссылки в меню нет); источник — build/test_beauty/release/t/b3d
+if os.path.isdir('/home/claude/build/test_beauty/release/t/b3d'): shutil.copytree('/home/claude/build/test_beauty/release/t/b3d', f'{OUT}/t/b3d', dirs_exist_ok=True)
+
+def _on_open(rel):   # 10.12.2026 (аудит скорости): не в обязательную загрузку, а «при открытии» (см. ниже)
+    if re.search(r'\.live[-_]?\d|(^|/)_before', rel): return True
+    if rel.startswith('proj/') or rel in ('assets/runet_offers.json', 'lib/xlsx.full.min.js'): return True
+    return rel.startswith('plans/') and rel.endswith('.jpg') and not rel.endswith('_t.jpg') and os.path.isfile(f'{OUT}/{rel[:-4]}_t.jpg')
+
+
 # service worker: everything except the archive documents is saved on install; documents are saved when opened (or all at once)
 pre = []
 for root, _, files in os.walk(OUT):
     for f in files:
         rel = os.path.relpath(os.path.join(root, f), OUT).replace(os.sep, '/')
         if rel in DOC_FILES or rel in ('sw.js', 'README.txt'): continue
-        if rel.startswith(('fsu/', 'library/', 'assets/libredwg/', 'reports/')): continue   # 08.12.2026: файлы «Аналитики и отчётов» (~7 МБ) — как библиотека, при открытии   # 29.11.2026: модуль чтения DWG (12 МБ) — только при открытии чертежа в калькуляторе площадей   # 20.11.2026, Т. В. «на 1–2 Мбит/с должно летать»: копия сайта (≈430 МБ) и библиотека (≈275 МБ) — не в обязательную загрузку на телефон, сохраняются при открытии
+        if rel.startswith(('fsu/', 'library/', 'assets/libredwg/', 'reports/', 't/b3d/', 'maxdocs/')): continue
+        # 10.12.2026 (аудит скорости, Т. В.: «на 1–2 Мбит/с должно летать»): из обязательной загрузки на телефон — то, что нужно только по нажатию:
+        #   крупные листы планов (plans/*.jpg, у которых есть уменьшенная копия *_t.jpg — она остаётся), файлы расчётов proj/ (скачиваются кнопкой),
+        #   все предложения Рунета (assets/runet_offers.json, грузится по нажатию в «Продажах»), второй экземпляр xlsx (lib/xlsx.full.min.js = assets/xlsx.min.js),
+        #   старые копии страниц (*.live0212…, _before…). Всё это открывается как раньше — с хостинга при первом открытии и дальше из памяти телефона.
+        if _on_open(rel): continue   # 08.12.2026: файлы «Аналитики и отчётов» (~7 МБ) — как библиотека, при открытии   # 29.11.2026: модуль чтения DWG (12 МБ) — только при открытии чертежа в калькуляторе площадей   # 20.11.2026, Т. В. «на 1–2 Мбит/с должно летать»: копия сайта (≈430 МБ) и библиотека (≈275 МБ) — не в обязательную загрузку на телефон, сохраняются при открытии
         pre.append(rel)
 # сначала то, что нужно для входа и главной: страницы корня и общие файлы, потом остальное
 pre.sort(key=lambda r: (0 if '/' not in r and r.endswith('.html') else 1 if r.startswith(('assets/', 'lib/', 'fonts/', 'icons/')) else 2, r))
@@ -206,8 +232,9 @@ os.replace(_RS + '.tmp', _RS)
 print('уведомления:', 'всем (%s)' % _st.get('why') if _public else 'только данные, без рассылки всем (изменено файлов %d, рассылок сегодня %d)' % (_changed, _n))
 # 09.12.2026, Т. В.: кнопка «Загрузить на устройство» — библиотека, отчёты и чтение DWG (в предзагрузку не входят) тоже сохраняются на устройство:
 #   они в списке документов (DOC_H) — открываются из копии, пока файл на сайте тот же. fsu/ (копия fabrikant.su, ≈1,9 ГБ) — нет, страницам портала не нужна.
-EXTRA_FILES = sorted(os.path.relpath(os.path.join(r, f), OUT).replace(os.sep, '/') for d in ('library', 'reports', 'assets/libredwg') for r, _, fs in os.walk(f'{OUT}/{d}') for f in fs
-                     if not re.search(r'\.before[-_]|\.(bak|orig)$', f) and f != '.DS_Store')
+EXTRA_FILES = sorted(os.path.relpath(os.path.join(r, f), OUT).replace(os.sep, '/') for d in ('library', 'reports', 'assets/libredwg', 'maxdocs', 'plans', 'proj') for r, _, fs in os.walk(f'{OUT}/{d}') for f in fs
+                     if not re.search(r'\.before[-_]|\.(bak|orig)$', f) and f != '.DS_Store'
+                     and (d not in ('plans', 'proj') or _on_open(os.path.relpath(os.path.join(r, f), OUT).replace(os.sep, '/'))))   # 10.12.2026: листы планов и расчёты — документы «при открытии»
 OFF_FILES = pre + DOC_FILES + EXTRA_FILES; OFF_SZ = {p: os.path.getsize(f'{OUT}/{p}') for p in OFF_FILES}
 OFF_PLAN = {'n': len(OFF_FILES), 'mb': round(sum(OFF_SZ.values()) / 1e6)}
 sw = _cg1_read_file(f'{B}/pwa_sw.js', encoding='utf-8')

@@ -55,6 +55,17 @@ def main():
     if not (pkg.endswith('.pkg') and os.path.exists(pkg) and os.path.exists(sig)): raise SystemExit('нужны .pkg и .sig рядом: ' + pkg)
     kd = json.loads(pathlib.Path(os.path.join(A, 'deploy_secret.json')).read_text(encoding='utf-8'))['k_deploy']
     ku = ku_of(kd)
+    # 10.12.2026 (аудит места): перед отправкой — целостность. Обрезанный (нехватка места, обрыв) или подменённый пакет хостинг всё равно
+    #   отклонит, но уже после загрузки и с «тихим» пропуском; проверяем здесь: подпись v2 совпадает, пакет расшифровывается в целый zip.
+    import io, zipfile; sys.path.insert(0, A); import drive_pack as dp
+    pb = pathlib.Path(pkg).read_bytes(); sg = pathlib.Path(sig).read_text().strip(); kb = bytes.fromhex(kd)
+    if sg != dp.sig_v2(kb, os.path.basename(pkg), pb) and sg != dp.sig_v1(kb, pb): raise SystemExit('up_pack: подпись не сходится с пакетом (обрезан/подменён) — не отправляю: ' + pkg)
+    try:
+        with zipfile.ZipFile(io.BytesIO(dp.unpack(pb, kb))) as z:
+            badz = z.testzip()
+    except zipfile.BadZipFile as e: badz = str(e)
+    if badz: raise SystemExit('up_pack: пакет повреждён (%s) — не отправляю: %s' % (badz, pkg))
+    del pb
     ctx = ssl.create_default_context(cafile=CA) if os.path.exists(CA) and a.url.startswith('https') else None
     r1 = send_file(pkg, ku, a.url, a.chunk, ctx, log=lambda s: print(s, file=sys.stderr))
     r2 = send_file(sig, ku, a.url, a.chunk, ctx, log=lambda s: print(s, file=sys.stderr))   # подпись — последней: deploy.py ждёт пару

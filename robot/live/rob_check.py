@@ -61,7 +61,7 @@ def _today_file(R, name, day, what):
     return None if t[:10] == day.isoformat() else '%s — файл от %s' % (what, _dm(_d(t)) if t else '—')
 
 
-# REDACTED_B64_10 сверки (R — чтение st/<имя>.bin, day — проверяемый рабочий день, pw — прошлый рабочий день)
+# REDACTED_B64_1 сверки (R — чтение st/<имя>.bin, day — проверяемый рабочий день, pw — прошлый рабочий день)
 def c_ozon(R, day, pw, now):
     bad = [x for x in (_today_file(R, 'oz.bin', day, 'Ozon остатки'), _today_file(R, 'ozh.bin', day, 'Ozon аналитика')) if x]
     o = R('ozd.bin')
@@ -249,6 +249,9 @@ def run(now, read, is_workday, prev_workday, alert, jload, jsave, publish, log, 
             text = re.sub(r'\s+', ' ', 'Фабрика: проверка роботов (%s) — не сошлось: %s.' % (due[-1], '; '.join(parts)))[:900]
             r = alert('rob_check:%s:%s' % (today.isoformat(), due[-1]), text) if ON else 'dry'
             sent = {'t': iso(now), 'n': len(fresh), 'r': str(r)[:120], 'text': text}
+            # 10.12.2026 ревью P4-45: «сообщено» — только если оповещение ушло (или отложено до утра / уже было); иначе повтор в следующее окно
+            delivered = str(r).startswith(('отложено', 'повтор', 'dry')) or bool(re.search(r'(письмо|MAX):? ok', str(r)))
+            if not delivered: sent['err'] = 'оповещение не ушло'; fresh = []
             for d, _, key, _ in fresh:
                 dd = days.setdefault(d, {'slots': {}, 'sent': {}, 'told': []})
                 if key not in dd['told']: dd['told'].append(key)
